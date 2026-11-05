@@ -28,7 +28,7 @@ git clone https://gitcode.com/Ascend/MindSpeed-LLM.git outputs/MindSpeed-LLM
 git -C outputs/MindSpeed-LLM checkout ade52cf3fd027bc998dc43d328d44243d1de5603
 
 hf download Qwen/Qwen3-8B --local-dir outputs/model-assets/qwen8 \
-  --include config.json 'tokenizer*' vocab.json merges.txt 'chat_template*'
+  --include config.json 'tokenizer*' vocab.json merges.txt 'chat_template*' special_tokens_map.json added_tokens.json
 
 EXP=experiments/2026-11-05-a3-static/run.py
 python "$EXP" qwen8 --upstream outputs/MindSpeed-LLM \
@@ -42,7 +42,7 @@ python "$EXP" qwen8 --upstream outputs/MindSpeed-LLM \
 ## 要采什么
 
 - **每张卡的相位与计数器。** 在前向前、反向后、优化器更新后、梯度清理后采四次。记录全局进程号、本地进程号和逻辑设备号，以及框架已分配、内存池保留、从本步开始的已分配峰值，单位字节。
-- **每张卡的分项账本。** `rank-*.jsonl` 记录本地模型参数、梯度、模型缓冲、优化器持有的参数及 AdamW 张量状态。按底层内存块去重。结合引用、实际精度、分片、补齐和设备放置，归入主文档的 (Y_{k,1}) 到 (Y_{k,7})。例如优化器与模型引用同一块权重时，只在 (Y_{k,1}) 算一次。
+- **每张卡的分项账本。** `rank-*.jsonl` 记录本地模型参数、梯度、模型缓冲、优化器持有的参数及 AdamW 张量状态。按底层内存块去重。结合引用、实际精度、分片、补齐和设备放置，归入[主文档](../../docs/显存建模.md)的 $Y_{k,1}$ 到 $Y_{k,7}$。例如优化器与模型引用同一块权重时，只在 $Y_{k,1}$ 算一次。
 - **生命周期与差额。** 同一地址可能在释放后被复用。四个相位的快照用于定位候选，是否贯穿整个训练步由实现和分配、释放事件确认。框架内部通信桶、预留辅助缓冲及未暴露的格式数据需从源码或内存事件核对。仍未确认的项标为待核实。设备总占用、分配器保留量、动态峰值分别列出。
 
 交接回传每组的 `run.json`、脱敏后的 `resolved.yaml`、逐卡逐项预测与实测表、未归属项以及失败日志摘要。逐卡表至少含进程号、设备号、分项、预测字节、确认字节和证据位置。完整轨迹、原始地址、机器名、绝对路径、权重和原始日志留在服务器 `outputs/`，回传报告只用脱敏信息。未完成的用例注明失败阶段和可复跑的配置。
