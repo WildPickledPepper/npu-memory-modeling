@@ -1,0 +1,331 @@
+{
+  "snapshot_sha256": "bf83ff68b529d9bd4152d4152b3197e88a6bd2ff8796c81d6709f82993260b5a",
+  "config": {
+    "model": "resnet50",
+    "num_classes": 10,
+    "input_shape": [
+      1,
+      3,
+      244,
+      244
+    ],
+    "target_shape": [
+      1,
+      10
+    ],
+    "dtype": "float32",
+    "loss": "cross_entropy",
+    "optimizer": "Adam",
+    "optimizer_foreach": true,
+    "zero_grad_set_to_none": true,
+    "steps": 3,
+    "inplace_relu": true
+  },
+  "predicted_summary": {
+    "num_ops": 2086,
+    "num_tensors": 3002,
+    "num_params": 161,
+    "num_buffers": 159,
+    "param_bytes": 94114088,
+    "buffer_bytes": 212904,
+    "init_bytes": 94326992,
+    "global_peak_bytes": 471498460,
+    "global_peak_op": "adam._foreach_sqrt:fc.bias",
+    "global_peak_phase": "optimizer_step",
+    "global_peak_step": 1,
+    "global_peak_op_idx": 1012,
+    "global_peak_breakdown": {
+      "param": 94114088,
+      "buffer": 212904,
+      "input": 714472,
+      "activation": 0,
+      "grad": 94114088,
+      "optim_state": 188228820,
+      "optim_temp": 94114088
+    },
+    "steps": [
+      {
+        "step": 1,
+        "forward_peak_bytes": 199651552,
+        "forward_peak_op": "fc",
+        "forward_peak_op_idx": 496,
+        "backward_peak_bytes": 264805600,
+        "backward_peak_op": "bwd:layer3.0.conv2",
+        "backward_peak_op_idx": 600,
+        "pre_adam_bytes": 189155552,
+        "adam_peak_bytes": 471498460,
+        "adam_peak_op": "adam._foreach_sqrt:fc.bias",
+        "adam_peak_op_idx": 1012,
+        "adam_peak_breakdown": {
+          "param": 94114088,
+          "buffer": 212904,
+          "input": 714472,
+          "activation": 0,
+          "grad": 94114088,
+          "optim_state": 188228820,
+          "optim_temp": 94114088
+        },
+        "post_adam_pre_zero_bytes": 377384372,
+        "post_zero_grad_bytes": 282555812
+      },
+      {
+        "step": 2,
+        "forward_peak_bytes": 387880372,
+        "forward_peak_op": "fc",
+        "forward_peak_op_idx": 1192,
+        "backward_peak_bytes": 453034420,
+        "backward_peak_op": "bwd:layer3.0.conv2",
+        "backward_peak_op_idx": 1296,
+        "pre_adam_bytes": 377384372,
+        "adam_peak_bytes": 471498460,
+        "adam_peak_op": "adam._foreach_sqrt:fc.bias",
+        "adam_peak_op_idx": 1547,
+        "adam_peak_breakdown": {
+          "param": 94114088,
+          "buffer": 212904,
+          "input": 714472,
+          "activation": 0,
+          "grad": 94114088,
+          "optim_state": 188228820,
+          "optim_temp": 94114088
+        },
+        "post_adam_pre_zero_bytes": 377384372,
+        "post_zero_grad_bytes": 282555812
+      },
+      {
+        "step": 3,
+        "forward_peak_bytes": 387880372,
+        "forward_peak_op": "fc",
+        "forward_peak_op_idx": 1727,
+        "backward_peak_bytes": 453034420,
+        "backward_peak_op": "bwd:layer3.0.conv2",
+        "backward_peak_op_idx": 1831,
+        "pre_adam_bytes": 377384372,
+        "adam_peak_bytes": 471498460,
+        "adam_peak_op": "adam._foreach_sqrt:fc.bias",
+        "adam_peak_op_idx": 2082,
+        "adam_peak_breakdown": {
+          "param": 94114088,
+          "buffer": 212904,
+          "input": 714472,
+          "activation": 0,
+          "grad": 94114088,
+          "optim_state": 188228820,
+          "optim_temp": 94114088
+        },
+        "post_adam_pre_zero_bytes": 377384372,
+        "post_zero_grad_bytes": 282555812
+      }
+    ]
+  },
+  "actual_summary": {
+    "total_trace_events": 9700,
+    "alloc_free_events": 6432,
+    "init_bytes": 94326992,
+    "global_peak_bytes": 471498368,
+    "global_peak_idx": 2599,
+    "global_peak_frames": [
+      "adam.py:_multi_tensor_adam:706",
+      "adam.py:adam:876",
+      "optimizer.py:maybe_fallback:154",
+      "adam.py:step:244",
+      "optimizer.py:_use_grad:91",
+      "optimizer.py:wrapper:493"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "start_idx": 329,
+        "last_fwd_idx": 741,
+        "first_adam_idx": 2007,
+        "first_zero_idx": 2933,
+        "last_zero_idx": 3260,
+        "end_idx": 3261,
+        "forward_peak_bytes": 218828984,
+        "forward_peak_idx": 734,
+        "forward_peak_frame": "functional.py:batch_norm:2822",
+        "backward_peak_bytes": 269835024,
+        "backward_peak_idx": 1422,
+        "backward_peak_frame": "cpp_autograd",
+        "pre_adam_bytes": 189155592,
+        "adam_peak_bytes": 471498368,
+        "adam_peak_idx": 2599,
+        "adam_peak_frame": "adam.py:_multi_tensor_adam:706",
+        "post_adam_pre_zero_bytes": 377383768,
+        "post_zero_grad_bytes": 282555168
+      },
+      {
+        "step": 2,
+        "start_idx": 3261,
+        "last_fwd_idx": 3657,
+        "first_adam_idx": 4919,
+        "first_zero_idx": 5514,
+        "last_zero_idx": 5841,
+        "end_idx": 5842,
+        "forward_peak_bytes": 407057160,
+        "forward_peak_idx": 3650,
+        "forward_peak_frame": "functional.py:batch_norm:2822",
+        "backward_peak_bytes": 458063200,
+        "backward_peak_idx": 4334,
+        "backward_peak_frame": "cpp_autograd",
+        "pre_adam_bytes": 377383768,
+        "adam_peak_bytes": 471498368,
+        "adam_peak_idx": 5180,
+        "adam_peak_frame": "adam.py:_multi_tensor_adam:706",
+        "post_adam_pre_zero_bytes": 377383768,
+        "post_zero_grad_bytes": 282555168
+      },
+      {
+        "step": 3,
+        "start_idx": 5842,
+        "last_fwd_idx": 6232,
+        "first_adam_idx": 7494,
+        "first_zero_idx": 8088,
+        "last_zero_idx": 8409,
+        "end_idx": 9700,
+        "forward_peak_bytes": 407057160,
+        "forward_peak_idx": 6225,
+        "forward_peak_frame": "functional.py:batch_norm:2822",
+        "backward_peak_bytes": 458063200,
+        "backward_peak_idx": 6909,
+        "backward_peak_frame": "cpp_autograd",
+        "pre_adam_bytes": 377383768,
+        "adam_peak_bytes": 471498368,
+        "adam_peak_idx": 7754,
+        "adam_peak_frame": "adam.py:_multi_tensor_adam:706",
+        "post_adam_pre_zero_bytes": 377383768,
+        "post_zero_grad_bytes": 283269680
+      }
+    ]
+  },
+  "step1_phase_comparison": [
+    {
+      "phase": "init (model params + buffers)",
+      "predicted_bytes": 94326992,
+      "actual_bytes": 94326992,
+      "predicted_mib": 89.9572,
+      "actual_mib": 89.9572,
+      "diff_bytes": 0,
+      "diff_mib": 0.0,
+      "rel_err_pct": 0.0,
+      "predicted_location": "init_buffer:layer4.2.bn3",
+      "actual_location": "main:26"
+    },
+    {
+      "phase": "step1 forward peak",
+      "predicted_bytes": 199651552,
+      "actual_bytes": 218828984,
+      "predicted_mib": 190.4026,
+      "actual_mib": 208.6916,
+      "diff_bytes": -19177432,
+      "diff_mib": -18.289,
+      "rel_err_pct": -8.764,
+      "predicted_location": "fc",
+      "actual_location": "functional.py:batch_norm:2822"
+    },
+    {
+      "phase": "step1 backward peak",
+      "predicted_bytes": 264805600,
+      "actual_bytes": 269835024,
+      "predicted_mib": 252.5383,
+      "actual_mib": 257.3347,
+      "diff_bytes": -5029424,
+      "diff_mib": -4.7964,
+      "rel_err_pct": -1.864,
+      "predicted_location": "bwd:layer3.0.conv2",
+      "actual_location": "cpp_autograd"
+    },
+    {
+      "phase": "step1 pre-adam (params+grads+inputs)",
+      "predicted_bytes": 189155552,
+      "actual_bytes": 189155592,
+      "predicted_mib": 180.3928,
+      "actual_mib": 180.3928,
+      "diff_bytes": -40,
+      "diff_mib": -0.0,
+      "rel_err_pct": -0.0,
+      "predicted_location": "bwd:drop_leaf_grad",
+      "actual_location": "end_of_line_13"
+    },
+    {
+      "phase": "step1 adam_step GLOBAL PEAK",
+      "predicted_bytes": 471498460,
+      "actual_bytes": 471498368,
+      "predicted_mib": 449.656,
+      "actual_mib": 449.6559,
+      "diff_bytes": 92,
+      "diff_mib": 0.0001,
+      "rel_err_pct": 0.0,
+      "predicted_location": "adam._foreach_sqrt:fc.bias",
+      "actual_location": "adam.py:_multi_tensor_adam:706"
+    },
+    {
+      "phase": "step1 post-adam pre-zero_grad",
+      "predicted_bytes": 377384372,
+      "actual_bytes": 377383768,
+      "predicted_mib": 359.9018,
+      "actual_mib": 359.9012,
+      "diff_bytes": 604,
+      "diff_mib": 0.0006,
+      "rel_err_pct": 0.0,
+      "predicted_location": "adam._multi_tensor_adam_update",
+      "actual_location": "before_line_15"
+    },
+    {
+      "phase": "step1 post-zero_grad (steady baseline)",
+      "predicted_bytes": 282555812,
+      "actual_bytes": 282555168,
+      "predicted_mib": 269.4662,
+      "actual_mib": 269.4656,
+      "diff_bytes": 644,
+      "diff_mib": 0.0006,
+      "rel_err_pct": 0.0,
+      "predicted_location": "end_train_one_step:step1",
+      "actual_location": "end_of_line_15"
+    }
+  ],
+  "step2_phase_comparison": [
+    {
+      "phase": "step2 forward peak",
+      "predicted_bytes": 387880372,
+      "actual_bytes": 407057160,
+      "predicted_mib": 369.9115,
+      "actual_mib": 388.2,
+      "diff_bytes": -19176788,
+      "diff_mib": -18.2884,
+      "rel_err_pct": -4.711,
+      "predicted_location": "fc",
+      "actual_location": "functional.py:batch_norm:2822"
+    },
+    {
+      "phase": "step2 backward peak",
+      "predicted_bytes": 453034420,
+      "actual_bytes": 458063200,
+      "predicted_mib": 432.0473,
+      "actual_mib": 436.8431,
+      "diff_bytes": -5028780,
+      "diff_mib": -4.7958,
+      "rel_err_pct": -1.098,
+      "predicted_location": "bwd:layer3.0.conv2",
+      "actual_location": "cpp_autograd"
+    },
+    {
+      "phase": "step2 adam_step GLOBAL PEAK",
+      "predicted_bytes": 471498460,
+      "actual_bytes": 471498368,
+      "predicted_mib": 449.656,
+      "actual_mib": 449.6559,
+      "diff_bytes": 92,
+      "diff_mib": 0.0001,
+      "rel_err_pct": 0.0,
+      "predicted_location": "adam._foreach_sqrt:fc.bias",
+      "actual_location": "adam.py:_multi_tensor_adam:706"
+    }
+  ],
+  "notes": [
+    "Model static params+buffers match to the exact byte (94,326,992 B = 89.96 MiB).",
+    "Global peak location matches Adam._multi_tensor_adam (foreach=True allocating temporary sqrt/denom tensors across all 161 params simultaneously).",
+    "Step 1 Adam global peak matches within ~92 B (471,498,460 B predicted vs 471,498,368 B actual, <0.001%), with tiny scalar/shape differences from Adam step scalar representation.",
+    "Forward peak delta (~18.29 MiB) comes from CANN internal operator workspace allocated via torch_npu caching allocator inside batch_norm (visible as transient 16,777,728 B alloc/free pairs in the snapshot)."
+  ]
+}

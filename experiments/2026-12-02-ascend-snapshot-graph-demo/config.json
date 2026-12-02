@@ -1,0 +1,30 @@
+{
+  "experiment": "2026-12-02-ascend-snapshot-graph-demo",
+  "description": "Offline static computation-graph + tensor liveness prediction for a real Ascend NPU (torch_npu) training snapshot.",
+  "snapshot": {
+    "source_repo": "https://github.com/Ascend/msinsight",
+    "source_path": "scripts/MemSnapDump/test/test-data/snapshot_1768383987920985470.pkl",
+    "raw_url": "https://raw.githubusercontent.com/Ascend/msinsight/master/scripts/MemSnapDump/test/test-data/snapshot_1768383987920985470.pkl",
+    "local_cache_path": ".cache/ascend-snapshot/snapshot_1768383987920985470.pkl",
+    "sha256": "bf83ff68b529d9bd4152d4152b3197e88a6bd2ff8796c81d6709f82993260b5a",
+    "observed_env": {
+      "python": "3.11",
+      "torch": "2.6",
+      "backend": "torch_npu",
+      "script": "memory_leaks_demo.py"
+    }
+  },
+  "workload": {
+    "model": "resnet50",
+    "num_classes": 10,
+    "input_shape": [1, 3, 244, 244],
+    "target_shape": [1, 10],
+    "dtype": "float32",
+    "loss": "cross_entropy",
+    "optimizer": "Adam",
+    "optimizer_foreach": true,
+    "zero_grad_set_to_none": true,
+    "steps": 3,
+    "inplace_relu": true
+  }
+}
