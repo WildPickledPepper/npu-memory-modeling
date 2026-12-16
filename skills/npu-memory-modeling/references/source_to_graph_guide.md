@@ -104,7 +104,20 @@ Whenever `modeling_*.py` calls a kernel not in the standard list (e.g., Triton/A
 ## 5. Compact Multi-Layer JSON (`dims` + `repeat` + `first_replace`)
 
 1. Declare scalar integers once under `"dims": {"B": 1, "S": 2048, ...}` and write arithmetic expressions in shapes like `["B*S", "H"]` or `["2*I", "H"]`.
-2. Add `"repeat": {"count": 24, "index_var": "i", "start": 0, "first_replace": {"layer.-1.out": "emb.out"}}` on parameter groups, buffers, or `ModuleBlock`s. Both `{i}`, `{i-1}`, and `{i+1}` expand deterministically.
+2. Use `repeat` on parameters, buffers or blocks. `{i}`, `{i-1}` and `{i+1}` refer to the current, previous and next index. For blocks only, `first_replace` replaces exact string values after formatting the first iteration.
+3. For interleaved wraps, use one group as an item of the graph's `blocks` array. This skeleton omits operators; add the actual `ops` to each child. A group takes only `repeat` and a nonempty list of plain blocks, without nested repeats.
+
+```json
+{
+  "repeat": {"count": 22, "first_replace": {"layer.-1.out": "emb.out"}},
+  "blocks": [
+    {"name": "attn.{i}", "wrap_unit": "attn.{i}", "inputs": ["layer.{i-1}.out"], "outputs": ["attn.{i}.out"]},
+    {"name": "mlp.{i}", "wrap_unit": "mlp.{i}", "inputs": ["attn.{i}.out"], "outputs": ["layer.{i}.out"]}
+  ]
+}
+```
+
+Execution order is `attn.0`, `mlp.0`, `attn.1`, `mlp.1`, etc. Two independent `repeat` entries instead expand all attention blocks before any MLP blocks.
 
 ---
 

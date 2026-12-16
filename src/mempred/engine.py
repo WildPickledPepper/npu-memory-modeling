@@ -103,6 +103,38 @@ def _collect_live_saved_block_ids(saved_blocks: Dict[str, List[OpSavedState]]) -
     return ids
 
 
+def _prepare_wrap_units(
+    ctx: GraphExecContext,
+    runtime: FSDP2Runtime,
+    block_units: List[List[str]],
+    pos: int,
+    pending: Dict[str, Tuple[List[int], List[int]]],
+    depth: int,
+    *,
+    backward: bool = False,
+) -> None:
+    """Consume this block's gathers and refill the window in execution order."""
+    current = block_units[pos]
+    enter = runtime.pre_backward if backward else runtime.pre_forward
+    for unit in reversed(current) if backward else current:
+        ready = (unit, pending.pop(unit)) if unit in pending else None
+        weights, _ = enter(unit, prefetched=ready)
+        if weights:
+            ctx.unit_weight_ids[unit] = weights
+
+    if len(pending) >= depth:
+        return
+    ahead = range(pos - 1, -1, -1) if backward else range(pos + 1, len(block_units))
+    for index in ahead:
+        upcoming = block_units[index]
+        for unit in reversed(upcoming) if backward else upcoming:
+            if unit in current or unit in pending:
+                continue
+            pending[unit] = runtime.unshard(unit, prefetch=True)
+            if len(pending) == depth:
+                return
+
+
 def _run_micro_forward(
     micro: int,
     graph_spec: ModelGraphSpec,
@@ -184,7 +216,7 @@ def _run_micro_forward(
     checkpoints: Dict[str, List[Tuple[str, int, Tuple[int, ...], str]]] = {}
     ckpt_boundary_specs: Dict[str, List[Tuple[Tuple[int, ...], str, int]]] = {}
     saved_blocks: Dict[str, List[OpSavedState]] = {}
-    prefetched: Optional[Tuple[str, Tuple[List[int], List[int]]]] = None
+    prefetched_fwd: Dict[str, Tuple[List[int], List[int]]] = {}
 
     for pos, blk in enumerate(stage_blocks):
         b_units = block_units_list[pos]
@@ -199,21 +231,7 @@ def _run_micro_forward(
                     boundary_entries.append((in_name, ts.block_id, ts.shape, ts.dtype))
                     boundary_specs.append((ts.shape, ts.dtype, g.blocks[ts.block_id].nbytes))
 
-        # Pre-forward unshard
-        for u in b_units:
-            used_pref = prefetched if (prefetched is not None and prefetched[0] == u) else None
-            if used_pref is not None:
-                prefetched = None
-            w_ids, _ = fsdp_rt.pre_forward(u, prefetched=used_pref)
-            if w_ids:
-                ctx.unit_weight_ids[u] = w_ids
-
-        # Optional forward prefetch for next distinct wrap unit
-        if plan.fwd_prefetch > 0 and prefetched is None and pos + 1 < len(stage_blocks):
-            for nxt_u in block_units_list[pos + 1]:
-                if nxt_u not in b_units and nxt_u in units:
-                    prefetched = (nxt_u, fsdp_rt.unshard(nxt_u, prefetch=True))
-                    break
+        _prepare_wrap_units(ctx, fsdp_rt, block_units_list, pos, prefetched_fwd, plan.fwd_prefetch)
 
         op_states: List[OpSavedState] = []
         for node in blk.ops:
@@ -280,7 +298,6 @@ def _run_micro_backward(
     g: MemoryGraph,
     fsdp_rt: FSDP2Runtime,
     act_offload: ActivationOffloadRuntime,
-    units: Dict[str, WrapUnit],
     is_last_micro: bool,
 ) -> None:
     _ = graph_spec
@@ -317,7 +334,7 @@ def _run_micro_backward(
     ckpt_block_order = [stage_blocks[p].name for p in reversed(range(len(stage_blocks))) if stage_blocks[p].checkpoint]
     ckpt_pos_map = {name: idx for idx, name in enumerate(ckpt_block_order)}
 
-    prefetched_bwd: Optional[Tuple[str, Tuple[List[int], List[int]]]] = None
+    prefetched_bwd: Dict[str, Tuple[List[int], List[int]]] = {}
     bwd_positions = list(reversed(range(len(stage_blocks))))
 
     for b_idx, pos in enumerate(bwd_positions):
@@ -325,20 +342,7 @@ def _run_micro_backward(
         b_units = block_units_list[pos]
         g.phase = "backward"
 
-        for u in reversed(b_units):
-            used_pref = prefetched_bwd if (prefetched_bwd is not None and prefetched_bwd[0] == u) else None
-            if used_pref is not None:
-                prefetched_bwd = None
-            w_ids, _ = fsdp_rt.pre_backward(u, prefetched=used_pref)
-            if w_ids:
-                ctx.unit_weight_ids[u] = w_ids
-
-        if plan.bwd_prefetch > 0 and prefetched_bwd is None and b_idx + 1 < len(bwd_positions):
-            nxt_units = block_units_list[bwd_positions[b_idx + 1]]
-            for nxt_u in reversed(nxt_units):
-                if nxt_u not in b_units and nxt_u in units:
-                    prefetched_bwd = (nxt_u, fsdp_rt.unshard(nxt_u, prefetch=True))
-                    break
+        _prepare_wrap_units(ctx, fsdp_rt, block_units_list, pos, prefetched_bwd, plan.bwd_prefetch, backward=True)
 
         if blk.checkpoint:
             raw_ckpts = checkpoints.pop(blk.name, [])
@@ -485,8 +489,7 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     g,
                     fsdp_rt,
                     act_offload,
-                    units,
-                    is_last_micro=(b_i == plan.grad_accum_steps - 1),
+                    is_last_micro=(b_i == 0),
                 )
         elif plan.pp_schedule == "1f1b" and plan.pp_size > 1:
             num_warmup = min(plan.grad_accum_steps, max(1, plan.pp_size - plan.pp_stage - 1))
@@ -535,7 +538,6 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     g,
                     fsdp_rt,
                     act_offload,
-                    units,
                     is_last_micro=(b_i == plan.grad_accum_steps - 1),
                 )
             for b_i in sorted(in_flight.keys()):
@@ -546,7 +548,6 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     g,
                     fsdp_rt,
                     act_offload,
-                    units,
                     is_last_micro=(b_i == plan.grad_accum_steps - 1),
                 )
         else:
@@ -574,7 +575,6 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     g,
                     fsdp_rt,
                     act_offload,
-                    units,
                     is_last_micro=(m_idx == plan.grad_accum_steps - 1),
                 )
 

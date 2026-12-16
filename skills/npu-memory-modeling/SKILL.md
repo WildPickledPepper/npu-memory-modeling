@@ -63,12 +63,14 @@ python ./scripts/predict_memory.py verify-manifest \
 ```
 
 ### Step 4: Audit Trainer Source & Compose `TrainingPlan` + `RuntimeSpec`
+If the trainer or wrapper source is missing, name the fallback and its assumptions in `ModelGraphSpec.unknown_items`, e.g. `"FSDPTurbo source unavailable; using pytorch_2.10_fsdp2 as a baseline. Prefetch defaults and shard retention unverified."` Do not infer a runtime contract from a framework name or a matching peak.
+
 Answer these **6 Framework Source Audit Questions** by reading the training script and framework code, then compose a `TrainingPlan` (+ inline `runtime_spec` or standalone `--runtime-spec <spec.json>`):
 
 1. **Per-Tensor Sharding Scope**: Are `weight`, `grad`, `optimizer` globally sharded, partially TP-sharded (e.g. FFN-only via `tp_default_all_params=false` + `tp_rules`), or independently sharded (`param_shard_mode`, `grad_shard_mode`, `opt_shard_mode`, `ep_size`)?
 2. **Resident Static State (`Y1..Y7`)**: Which gradient buffers persist across steps even if `zero_grad(set_to_none=True)` is called (`persistent_grad_buffer`: DDP Reducer buckets, FSDP1 `FlatParameter`, ZeRO-3 partitioned grads, Megatron `main_grad`)? Are there fixed communication buckets (`resident_buffers` like DeepSpeed `reduce_bucket_size * 2`)?
 3. **Separate Autograd `.grad` Copy**: Does DDP/Accelerate allocate a separate `param.grad` alongside persistent buckets (`gradient_as_bucket_view=False` -> `separate_param_grad_copy=true`)?
-4. **Forward / Backward Collectives Retention**: Does `post_forward` free temporary `all_gather` comm buffers when `reshard_after_forward=False` (`keep_comm_buffer_on_noreshard=false`)? Does 2D HSDP defer DP `all_reduce` of FP32 RS shards until `_root_post_backward_final_callback` (`defer_dp_allreduce_to_root`)?
+4. **Forward / Backward Collectives Retention**: How many distinct wrap units are prefetched in each direction (`fwd_prefetch`, `bwd_prefetch`)? When are `all_gather` buffers freed? Are `reduce_scatter` outputs retained until the root callback (`defer_dp_allreduce_to_root`), even with one replica?
 5. **Optimizer Scratch Allocation Mode**: How does `optimizer.step()` allocate temporaries (`foreach_1x` for PyTorch foreach AdamW, `single_per_param`, `flat_single_2x_plus_fp32_grad` for DeepSpeed ZeRO flattened sub-groups, or `fused_0x`)?
 6. **Pipeline Schedule, Gradient Accumulation & Custom Hooks**:
    - Does `gradient_accumulation` sync on every microbatch (PyTorch FSDP2 default `grad_sync_mode="every_microbatch"`, draining `pending_rs` at each microbatch's `_root_post_backward_final_callback` while keeping accumulated `.grad` shards) or defer HSDP sync via `no_sync` (`grad_sync_mode="last_microbatch"`)?
@@ -77,6 +79,8 @@ Answer these **6 Framework Source Audit Questions** by reading the training scri
 Check ALL `TrainingPlan` field names, exact defaults, and graph-vs-plan boundary rules in [Schema & Field Reference](./references/schema_and_fields.md), and concrete trainer recipes (`PyTorch FSDP1`, `HuggingFace Accelerate`, `Partial TP`, `DeepSpeed ZeRO-1/2/3`, `MindSpeed/Megatron DistOpt`) in [Framework Profiles & RuntimeSpec Guide](./references/framework_profiles.md) and [custom_runtime_spec_example.json](./examples/custom_runtime_spec_example.json). Keep `base_runtime_bytes = 0` unless explicitly known.
 
 ### Step 5: Compute Static Ledger, Run Timeline Sweep & Seal Artifacts
+`static --compact` keeps the summary and totals but omits `entries` and `group_bytes`. Omit this flag to audit individual storage entries.
+
 ```bash
 python ./scripts/predict_memory.py static \
   --model-graph <model_graph.json> \

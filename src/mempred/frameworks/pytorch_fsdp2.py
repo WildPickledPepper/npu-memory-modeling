@@ -687,13 +687,13 @@ class FSDP2Runtime:
                     else:
                         self.g.release(f"fsdp.free_rs_buf.{uname}", [rs_buf], module=uname, external=True)
 
-            # 5. HSDP deferred DP AllReduce (both pure-NPU and CPU-offload)
-            if self.p.effective_hsdp_defer_sync:
+            # A single replica can retain RS outputs without a replica AllReduce.
+            if self.p.effective_hsdp_defer_sync and (grad_shards > 1 or self.p.dp_replicas > 1):
                 _enqueue_or_release_rs_buf()
                 if shard_out is not None:
                     if uname in self.pending_hsdp_shards:
                         self.g.emit(
-                            f"hsdp.add_tied.{uname}",
+                            f"hsdp.add_tied.{uname}" if self.p.dp_replicas > 1 else f"fsdp.accumulate_rs.{uname}",
                             module=uname,
                             inputs=[shard_out, self.pending_hsdp_shards[uname]],
                             free_ids=[shard_out],
@@ -714,16 +714,7 @@ class FSDP2Runtime:
                                 pinned=True,
                             )
                             if cast_g is not None:
-                                if uname in self.accum_grads:
-                                    self.g.emit(
-                                        f"grad.accumulate.{uname}",
-                                        module=uname,
-                                        inputs=[cast_g, *self.accum_grads[uname]],
-                                        free_ids=[cast_g],
-                                        external=True,
-                                    )
-                                else:
-                                    self.accum_grads[uname] = [cast_g]
+                                self._accumulate_into_resident_grad_or_keep(uname, [cast_g], shard_bytes=shard_grad_bytes)
                 return
 
             # 6. Immediate DP AllReduce
@@ -768,15 +759,21 @@ class FSDP2Runtime:
         if self.hooks is not None:
             self.hooks.run("final_callback", module="runtime")
         if self.pending_hsdp_shards:
+            cb_prefix = "hsdp" if self.p.dp_replicas > 1 else "fsdp"
             self.g.emit(
-                "hsdp.root_post_backward_final_callback",
-                module="hsdp",
+                f"{cb_prefix}.root_post_backward_final_callback",
+                module=cb_prefix,
                 inputs=list(self.pending_hsdp_shards.values()),
                 external=True,
             )
             for uname, bid in list(self.pending_hsdp_shards.items()):
-                free_after = self.p.cpu_offload_params or (uname in self.accum_grads)
-                op_name = f"hsdp.all_reduce_and_d2h.{uname}" if self.p.cpu_offload_params else f"hsdp.all_reduce.{uname}"
+                # With matching dtypes the RS output itself becomes the gradient.
+                free_after = self.p.cpu_offload_params or self.p.grad_dtype != self.p.reduce_dtype
+                if self.p.dp_replicas > 1:
+                    op_name = f"hsdp.all_reduce_and_d2h.{uname}" if self.p.cpu_offload_params else f"hsdp.all_reduce.{uname}"
+                else:
+                    action = "d2h" if self.p.cpu_offload_params else ("release_rs" if free_after else "grad")
+                    op_name = f"fsdp.final_callback_{action}.{uname}"
                 self.g.emit(
                     op_name,
                     module=uname,
@@ -785,9 +782,7 @@ class FSDP2Runtime:
                     external=True,
                 )
                 if not free_after:
-                    self.g.blocks[bid].category = "gradient"
-                    self.g.blocks[bid].pinned = True
-                    self.accum_grads.setdefault(uname, []).append(bid)
+                    self._accumulate_into_resident_grad_or_keep(uname, [bid], shard_bytes=self.g.blocks[bid].nbytes)
             self.pending_hsdp_shards.clear()
         if self.hooks is not None:
             self.hooks.release("final_callback", module="runtime")

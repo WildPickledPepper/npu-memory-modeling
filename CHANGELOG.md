@@ -1,5 +1,12 @@
 # 更新记录
 
+## 2026-12-16（多步预取与归约分片生命周期）
+
+- 前、反向按不同包装单元分别预取，支持深度大于 1；单副本可显式保留归约分片至反向结束，不产生跨副本 AllReduce。
+- 修正流水线先填充后排空（`fill_drain`）倒序反向时的末次回调，以及原地清零时静态梯度账本与动态存储不一致的问题。
+- 计算图新增 `repeat` + `blocks` 交错展开；`static --compact` 同时省略 `entries` 和 `group_bytes`。
+- [验证记录](skills/npu-memory-modeling/references/validation_matrix.md) 分列原始盲测和事后复跑，未将缺少源码验证的框架假设设为默认值。
+
 ## 2026-12-16 (v2.5 可组合 RuntimeSpec 与多框架/多并行修复)
 
 - **新增声明式框架原语 `RuntimeSpec` 与可扩展 CLI/AST 流水线**：

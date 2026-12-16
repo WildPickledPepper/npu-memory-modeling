@@ -442,7 +442,6 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
         add_group(p.module_group, "gradient_capacity", g_bytes)
         is_res_grad = (not plan.cpu_offload_params) and (
             plan.effective_persistent_grad_buffer
-            or (not plan.zero_grad_set_to_none)
             or (p.name in greedy_res_grads)
         )
         if is_res_grad:

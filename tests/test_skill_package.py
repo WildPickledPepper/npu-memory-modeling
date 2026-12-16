@@ -100,7 +100,8 @@ def test_skill_cli_script_runs_diverse_examples_without_pythonpath(tmp_path: Pat
         assert compact_data["resident_steady_bytes"] == static_data["resident_steady_bytes"]
         assert compact_data["summary"]["local_shard_elements"] > 0
         assert "resident_steady_gib" in compact_data["summary"]
-        assert "group_bytes" not in compact_data
+        assert static_data["entries"] and static_data["group_bytes"]
+        assert compact_data == {k: v for k, v in static_data.items() if k not in ("group_bytes", "entries")}
 
         out_dir = tmp_path / f"out-{tag}"
         subprocess.run(

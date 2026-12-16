@@ -138,12 +138,15 @@ class TrainingPlan:
             if getattr(self, k) <= 0:
                 raise ValueError(f"{k} must be > 0, got {getattr(self, k)}")
 
+        for key in ("fwd_prefetch", "bwd_prefetch"):
+            depth = getattr(self, key)
+            if type(depth) is not int or depth < 0:
+                raise ValueError(f"{key} must be a non-negative integer, got {depth!r}")
+
         non_neg_ints = (
             "pp_stage",
             "rank",
             "device_id",
-            "fwd_prefetch",
-            "bwd_prefetch",
             "resident_grad_budget_bytes",
             "base_runtime_bytes",
             "init_workspace_bytes",
@@ -206,7 +209,7 @@ class TrainingPlan:
             return self.hsdp_defer_replica_sync
         rs = self.resolved_runtime_spec()
         if rs.defer_dp_allreduce_to_root is not None:
-            return bool(rs.defer_dp_allreduce_to_root) and self.dp_replicas > 1
+            return rs.defer_dp_allreduce_to_root
         return self.sharding_strategy in ("fsdp2", "hsdp") and self.dp_replicas > 1
 
     @property

@@ -12,7 +12,6 @@ from .schema import (
     BufferSpec,
     ModelManifest,
     ParameterSpec,
-    expand_repeated_specs,
     format_index_template,
     normalize_dtype,
     resolve_shape,
@@ -190,9 +189,10 @@ def _expand_repeated_blocks(raw_blocks: List[Dict[str, Any]]) -> List[Dict[str, 
     for blk in raw_blocks:
         rep = blk.get("repeat")
         if rep is None:
+            if "blocks" in blk:
+                raise ValueError("A block group requires repeat")
             out.append(blk)
             continue
-        base = {k: v for k, v in blk.items() if k != "repeat"}
         if isinstance(rep, int):
             count, var_name, start, first_repl = rep, "i", 0, {}
         elif isinstance(rep, dict):
@@ -203,11 +203,20 @@ def _expand_repeated_blocks(raw_blocks: List[Dict[str, Any]]) -> List[Dict[str, 
         else:
             raise ValueError(f"Unsupported block repeat spec: {rep!r}")
 
+        if "blocks" in blk:
+            templates = blk["blocks"]
+            if set(blk) != {"repeat", "blocks"} or not isinstance(templates, list) or not templates:
+                raise ValueError("A repeat group must contain only repeat and a non-empty blocks list")
+            if any(not isinstance(t, dict) or "repeat" in t or "blocks" in t for t in templates):
+                raise ValueError("A repeat group requires plain ModuleBlocks, not nested groups or repeats")
+        else:
+            templates = [{k: v for k, v in blk.items() if k != "repeat"}]
+
         for idx in range(start, start + count):
-            item = format_index_template(base, var_name, idx)
+            items = format_index_template(templates, var_name, idx)
             if idx == start and first_repl:
-                item = _apply_string_replacements(item, first_repl)
-            out.append(item)
+                items = _apply_string_replacements(items, first_repl)
+            out.extend(items)
     return out
 
 

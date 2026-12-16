@@ -47,7 +47,7 @@ When encountering a framework not in the table above (e.g., **PyTorch FSDP1**, *
 
 ### Q4. How do `post_forward` & HSDP sync behave?
 - `"keep_comm_buffer_on_noreshard": false` (PyTorch 2.10 FSDP2 default): even when `reshard_after_forward=false`, temporary `AllGather` comm buffers are released right after copy-out, retaining only unpacked weights.
-- `"defer_dp_allreduce_to_root": true`: holds FP32 `reduce_scatter` shards (alongside BF16 `.grad` shards on pure-NPU) until `_root_post_backward_final_callback`.
+- `{"defer_dp_allreduce_to_root": true}` holds `reduce_scatter` outputs until the root backward callback. With `dp_replicas=1` this models retention only: no replica AllReduce is emitted. Offloaded shards transfer to CPU at the callback. On device, FP32 reduction and BF16 gradients may coexist; matching dtypes can reuse the shard. With `null`, only multi-replica FSDP2/HSDP defers by default. This is separate from overlap of the full reduction input (`async_reduce_scatter_overlap`).
 
 ### Q5. How does the optimizer allocate temporary scratch (`optimizer_temp_mode`)?
 - `"foreach_1x"`: PyTorch multi-tensor `_foreach_sqrt` (`1×` single moment tensor size across updated params).

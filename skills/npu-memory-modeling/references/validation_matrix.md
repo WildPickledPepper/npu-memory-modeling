@@ -74,3 +74,20 @@ Evaluated offline (0 calibration, 0 crashes) with composable `RuntimeSpec` rules
 - **Root-cause fixes & re-verification** (using the blind Agent's `ModelGraphSpec`):
   - Fixing per-microbatch `_root_post_backward_final_callback` draining (`grad_sync_mode="every_microbatch"`) eliminates the leaked `fsdp.foreach_reduce.embedding` buffer across microbatches: `ga2/4/8` `step2:forward` drops from `9.2058 GiB` to **`7.2488 GiB`** (`-0.03%` vs measured `7.2511 GiB`) and peak triggers hit **`embedding.forward.backward`** across all 4 cases (`ga1` `-10.29%`, `ga2/4/8` `-10.04%` under pure ATen + `dual_buffer=true`).
   - With explicit backend kernel & buffer attributes (`all_gather_dual_buffer=false` + `embedding` `backward_accum_dtype="fp32"`): `ga1` predicts **`9.6911 GiB`** (vs `9.7117 GiB`, **`-0.21%`**) and `ga2/4/8` predict **`9.9357 GiB`** (vs `9.9563 GiB`, **`-0.21%`**), **`4/4` trigger hits** (`EmbeddingBackward0 -> embedding_dense_backward`).
+
+## 6. Prefetch windows and single-replica shard retention (2026-12-16)
+
+FSDPTurbo 0.1.0, torch 2.10.0+cpu, torch_npu 2.10.0.post7, transformers 5.2.0. Four shards, one replica. Compare logical device bytes against each rank's step-2 maximum `allocated` across forward, backward, optimizer and zero-grad. Rank and physical device are separate fields. Errors are `(prediction − measurement) / measurement`; MAPE averages absolute errors, not bytes.
+
+TinyLlama-1.1B, 22 layers, batch 1, sequence 1024, checkpointing, BF16 weights/gradients/moments, FP32 reduction, foreach AdamW, no offload, dual AllGather buffers. `pf0/1/2` use matching forward/backward depths on whole layers; `fine` uses depth 1 with separate attention and MLP wraps. Rank 0 (device 4), GiB per device:
+
+| Case | Original sealed | New window only | Window + retention | Measured | Retention error |
+|---|---:|---:|---:|---:|---:|
+| pf0 | 2.8086 | 2.8086 | 3.7310 | 3.8211 | −2.36% |
+| pf1 | 3.0527 | 3.0527 | 3.9752 | 3.8211 | +4.03% |
+| pf2 | 3.0527 | 3.2002 | 4.0816 | 3.8455 | +6.14% |
+| fine | 2.8403 | 2.8403 | 3.7950 | 3.7059 | +2.40% |
+
+Only the first prediction column was sealed before inspection (rank 0 MAPE 22.65%). Both reruns use the same graphs and plans; the last adds `{"defer_dp_allreduce_to_root":true}` to `runtime_spec`. Across ranks 0–3 (devices 4–7), post-hoc MAPE was 21.69% without retention and 3.73% with it. All 16 snapshots indicate `SoftmaxBackward0`, not a specific layer. The retention hypothesis does not reproduce the measured `pf0`/`pf1` tie and is not a verified framework preset.
+
+Separate `turbo` diagnostic: 9 configurations × 4 ranks, same software and metric. Generic HF recipe (`build_hf_causal_lm_graph`, eager attention/experts, raw CE), sampled sequence length, checkpoint, EP and offload settings, `fwd_prefetch=bwd_prefetch=0` assumed. Without/with retention, MAPE was 16.69%/4.90%. This comparison is not a rerun of the historical protocol in §4. Six configurations differ by 7,168 parameter elements (Kimi +7,168; MiniMax −7,168); do not count them as validated. The three matching configurations (TinyLlama, Qwen3, Mixtral) had 2.43% MAPE with retention.

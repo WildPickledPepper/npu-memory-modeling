@@ -205,6 +205,8 @@ class RuntimeSpec:
     custom_hooks: Tuple[CustomRuntimeHook, ...] = ()
 
     def __post_init__(self) -> None:
+        if self.defer_dp_allreduce_to_root is not None and not isinstance(self.defer_dp_allreduce_to_root, bool):
+            raise ValueError("defer_dp_allreduce_to_root must be a boolean or null")
         if self.param_shard_mode not in _VALID_SHARD_MODES:
             raise ValueError(f"Unsupported param_shard_mode: {self.param_shard_mode!r}")
         if self.grad_shard_mode not in _VALID_SHARD_MODES:
@@ -243,9 +245,8 @@ class RuntimeSpec:
     def effective_persistent_grad_buffer(self, cpu_offload_params: bool, zero_grad_set_to_none: bool) -> bool:
         if cpu_offload_params:
             return False
-        if self.persistent_grad_buffer is not None:
-            return bool(self.persistent_grad_buffer)
-        return not zero_grad_set_to_none
+        # In-place zeroing retains .grad even without a framework-owned bucket.
+        return not zero_grad_set_to_none or bool(self.persistent_grad_buffer)
 
     def merge_overlay(self, overlay: Optional["RuntimeSpec"]) -> "RuntimeSpec":
         """Overlay non-default declarative fields from `overlay` onto this RuntimeSpec preset."""

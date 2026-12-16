@@ -84,6 +84,10 @@ Joint interaction helper: `compute_interaction(manifest, p00, p10, p01, p11) = F
 - **Belongs in `ModelGraphSpec` JSON** (architecture & op behavior): `attention_impl` (choosing `softmax` + `matmul` vs `flash_attention`), `loss_impl` (`cross_entropy` vs `chunked_cross_entropy`), `attrs.release_logits_before_backward` + `release_inputs_after_forward`, `attrs.backward_accum_dtype` on `embedding`, and block-level `checkpoint: true|false`.
 - **Belongs in `TrainingPlan` / `RuntimeSpec` JSON** (trainer & runtime behavior): `grad_accum_steps`, `grad_sync_mode`, `num_steps`, dtypes, parallelism/sharding, `all_gather_dual_buffer`, `bwd_prefetch`, offload, and optimizer mode.
 
+### Prefetch windows
+
+`fwd_prefetch` and `bwd_prefetch` are independent non-negative integers. `0` disables explicit lookahead; `k` admits up to `k` distinct future wrap units in execution order, skipping current units, duplicates and empty blocks. The window is local to a stage, pass and microbatch. For separate attention/MLP wraps, `2` usually means two submodules, not two layers. See the [interleaved block example](source_to_graph_guide.md#5-compact-multi-layer-json-dims--repeat--first_replace).
+
 ### Gradient Accumulation Semantics (`grad_accum_steps` & `grad_sync_mode`)
 - Under FSDP2 with `grad_sync_mode = "every_microbatch"` (PyTorch 2.10 default when `requires_gradient_sync=True`), each microbatch calls `_root_post_backward_final_callback` at the end of `loss.backward()`, draining in-flight `reduce_scatter` async comm buffers (`fsdp.foreach_reduce`) before the next microbatch's `forward` begins, while keeping accumulated local `.grad` shards (`accum_grads`) until `optimizer.step()` + `zero_grad()`. Consequently, microbatch 1 (`ga=1`) lacks pre-existing `.grad` shards during backward, whereas `ga >= 2` carries 1x sharded `.grad` into microbatch >=2 and converges to an identical steady peak for `ga=2, 4, 8`.
 - Set `grad_sync_mode = "last_microbatch"` when the training script wraps microbatches `0..ga-2` in `set_requires_gradient_sync(False)` (`no_sync`) under HSDP, deferring cross-replica DP AllReduce until the last microbatch.
@@ -95,7 +99,7 @@ Supplied inline under `TrainingPlan.runtime_spec` or standalone via `--runtime-s
 - `profile_id`, `framework`, `version`, `source_references`, `semantics_notes`
 - `param_shard_mode`, `grad_shard_mode`, `opt_shard_mode` (`"auto" | "replicated" | "fsdp"`)
 - `persistent_grad_buffer` (`null | true | false`), `separate_param_grad_copy` (`bool`)
-- `keep_comm_buffer_on_noreshard` (`bool`), `defer_dp_allreduce_to_root` (`null | true | false`)
+- `keep_comm_buffer_on_noreshard` (`bool`), `defer_dp_allreduce_to_root` (`null | true | false`): auto, retain through root callback, or immediate. An explicit `TrainingPlan.hsdp_defer_replica_sync` takes precedence. See [single-replica behavior](framework_profiles.md).
 - `optimizer_temp_mode` (`"auto" | "foreach_1x" | "single_per_param" | "flat_single_2x_plus_fp32_grad" | "fused_0x"`)
 - `tp_default_all_params` (`bool`), `tp_rules`: `[{pattern, match_field, tp_size, ep_size, shard_divisor_override}]`
 - `resident_buffers`: `[{name, nbytes, category, dtype, reason}]`

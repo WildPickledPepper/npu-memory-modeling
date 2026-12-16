@@ -54,7 +54,7 @@ def main(argv=None) -> int:
     p_static.add_argument(
         "--compact",
         action="store_true",
-        help="Omit verbose per-group breakdown and print concise summary + Y1..Y7",
+        help="Omit per-group and per-entry breakdowns; keep the summary and Y1..Y7 totals",
     )
 
     p_pred = sub.add_parser("predict", help="Run full static + graph/off-graph peak prediction")
@@ -156,6 +156,7 @@ def main(argv=None) -> int:
         payload = {"summary": summary, **raw_out}
         if args.compact:
             payload.pop("group_bytes", None)
+            payload.pop("entries", None)
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0
 

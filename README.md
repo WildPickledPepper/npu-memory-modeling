@@ -12,6 +12,8 @@
 
 核心分解：**`每卡峰值 = 常驻静态底座 (Y1..Y7) + 计算图内/图外运行时事件瞬时动态`**，以每卡逻辑 `allocated` 字节为精确预测口径，对 `reserved` 仅给出物理下界（`>= allocated`）并在 `unknown_items` 明示碎片与厂商库工作区等未建模项。
 
+前、反向可分别预取后续 `k` 个包装单元。单副本下如需保留归约分片到反向结束，须显式声明运行时规则。具体语义和验证边界见[显存建模](docs/显存建模.md)。
+
 ## 快速上手（Skill 入口脚本 & CLI）
 
 ```bash
@@ -27,7 +29,7 @@ python skills/npu-memory-modeling/scripts/predict_memory.py verify-manifest \
   --model-graph skills/npu-memory-modeling/examples/qwen25_0.5b_graph.json \
   --weights-dir <path/to/weights>
 
-# 3. 计算第一步静态常驻账本（Y1..Y7 + CPU）
+# 3. 计算静态常驻账本（Y1..Y7 + CPU）；加 --compact 可省略分组与逐项明细
 python skills/npu-memory-modeling/scripts/predict_memory.py static \
   --model-graph skills/npu-memory-modeling/examples/qwen25_0.5b_graph.json \
   --plan skills/npu-memory-modeling/examples/sample_plan.json
