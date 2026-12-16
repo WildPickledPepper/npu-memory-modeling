@@ -1,316 +1,32 @@
-"""PyTorch 2.10 FSDP2 / HSDP / ZeRO / DDP / custom RuntimeSpec lifecycle executor."""
+"""Preset collective schedules; declarative frameworks never instantiate this class."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-from ..config import TrainingPlan
-from ..graph import MemoryGraph
-from ..runtime_spec import CustomRuntimeHook, RuntimeSpec
-from ..schema import ModelManifest, StaticLedger, dtype_width
+from ..schema import dtype_width
+from .base import LedgerRuntime
 
 
-@dataclass(frozen=True)
-class WrapUnit:
-    name: str
-    compute_elements: int
-    shard_elements: int
-    weight_bytes: int
-    master_bytes: int
-    moment_bytes: int
-    grad_bytes: int
-    trainable_elements: int = 0
-    trainable_shard_elements: int = 0
-    has_matrix_params: bool = True
-    is_trainable: bool = True
-
-    def compute_bytes(self, compute_dtype: str) -> int:
-        return self.compute_elements * dtype_width(compute_dtype)
-
-    def trainable_bytes(self, dtype: str) -> int:
-        elems = self.trainable_elements if self.is_trainable else 0
-        return elems * dtype_width(dtype)
-
-    def reduce_bytes(self, reduce_dtype: str) -> int:
-        elems = self.trainable_elements if (self.is_trainable and self.trainable_elements > 0) else self.compute_elements
-        return elems * dtype_width(reduce_dtype)
-
-    def shard_reduce_bytes(self, reduce_dtype: str) -> int:
-        elems = (
-            self.trainable_shard_elements
-            if (self.is_trainable and self.trainable_shard_elements > 0)
-            else self.shard_elements
-        )
-        return elems * dtype_width(reduce_dtype)
-
-    def shard_grad_bytes(self, grad_dtype: str) -> int:
-        elems = (
-            self.trainable_shard_elements
-            if (self.is_trainable and self.trainable_shard_elements > 0)
-            else self.shard_elements
-        )
-        return elems * dtype_width(grad_dtype)
-
-
-class RuntimeHookExecutor:
-    """Evaluates and executes declarative CustomRuntimeHook entries across step phases."""
-
-    def __init__(
-        self,
-        graph: MemoryGraph,
-        plan: TrainingPlan,
-        ledger: StaticLedger,
-        rs: RuntimeSpec,
-        units: Dict[str, WrapUnit],
-    ) -> None:
-        self.g = graph
-        self.p = plan
-        self.ledger = ledger
-        self.rs = rs
-        self.units = units
-        self.pending: Dict[str, List[int]] = {}
-        self.base_env: Dict[str, int] = {
-            "total_param_bytes": ledger.y1_weight,
-            "total_master_bytes": ledger.y2_master,
-            "total_opt_bytes": ledger.y3_optimizer,
-            "total_grad_buf_bytes": ledger.y4_grad_buffer,
-            "world_size": plan.world_size,
-            "fsdp_size": plan.fsdp_size,
-            "tp_size": plan.tp_size,
-            "pp_size": plan.pp_size,
-            "cp_size": plan.cp_size,
-            "ep_size": plan.ep_size,
-            "grad_accum_steps": plan.grad_accum_steps,
-        }
-
-    def _unit_env(self, uname: str) -> Dict[str, int]:
-        env = dict(self.base_env)
-        u = self.units.get(uname)
-        if u is not None:
-            env["unit_compute_bytes"] = u.compute_bytes(self.p.compute_dtype)
-            env["unit_shard_bytes"] = u.weight_bytes
-            env["unit_reduce_bytes"] = u.reduce_bytes(self.p.reduce_dtype)
-            env["unit_grad_bytes"] = u.shard_grad_bytes(self.p.grad_dtype)
-        else:
-            env["unit_compute_bytes"] = 0
-            env["unit_shard_bytes"] = 0
-            env["unit_reduce_bytes"] = 0
-            env["unit_grad_bytes"] = 0
-        return env
-
-    def run(self, phase: str, module: str = "runtime") -> None:
-        if not self.rs.custom_hooks:
-            return
-        env = self._unit_env(module)
-        for hook in self.rs.custom_hooks:
-            if hook.phase != phase or not hook.matches_module(module):
-                continue
-            nbytes = hook.eval_nbytes(env)
-            if nbytes <= 0:
-                continue
-            label = f"hook.{hook.name}.{module}" if module != "runtime" else f"hook.{hook.name}"
-            if hook.release_at == "resident":
-                self.g.emit(
-                    label,
-                    module=module,
-                    outputs=[(label, hook.category, nbytes, (nbytes,), hook.dtype)],
-                    external=True,
-                    resident=True,
-                )
-            elif hook.release_at == "immediate":
-                self.g.temp(
-                    label,
-                    nbytes,
-                    module=module,
-                    category=hook.category,
-                    dtype=hook.dtype,
-                    external=True,
-                )
-            else:
-                bid = self.g.temp(
-                    label,
-                    nbytes,
-                    module=module,
-                    category=hook.category,
-                    dtype=hook.dtype,
-                    external=True,
-                    pinned=True,
-                )
-                if bid is not None:
-                    self.pending.setdefault(hook.release_at, []).append(bid)
-
-    def release(self, point: str, module: str = "runtime") -> None:
-        ids = self.pending.pop(point, [])
-        if ids:
-            self.g.release(f"hook.free.{point}", ids, module=module, external=True)
-
-    def release_all_remaining(self) -> None:
-        for point in list(self.pending.keys()):
-            self.release(point)
-
-
-def build_wrap_units(manifest: ModelManifest, plan: TrainingPlan, ledger: StaticLedger) -> Dict[str, WrapUnit]:
-    """Group model parameters into runtime wrap units using manifest tensor ranks and static ledger."""
-    matrix_by_group: Dict[str, bool] = {}
-    for p in manifest.parameters:
-        if p.host_only or p.tied_to is not None:
-            continue
-        matrix_by_group[p.module_group] = matrix_by_group.get(p.module_group, False) or (len(p.shape) >= 2)
-
-    units: Dict[str, WrapUnit] = {}
-    w_width = dtype_width(plan.weight_dtype)
-    allowed = set(plan.wrap_units) if plan.wrap_units is not None else None
-
-    for grp, gdata in ledger.group_bytes.items():
-        if allowed is not None and grp not in allowed:
-            continue
-        is_tr = gdata["gradient_capacity"] > 0 or (
-            plan.trainable_scope == "full" and gdata["trainable_compute_elements"] > 0
-        )
-        units[grp] = WrapUnit(
-            name=grp,
-            compute_elements=gdata["compute_elements"],
-            shard_elements=gdata["shard_elements"],
-            weight_bytes=gdata["weight_capacity"] if gdata["weight_capacity"] else gdata["compute_elements"] * w_width,
-            master_bytes=gdata["master_capacity"],
-            moment_bytes=gdata["moment_capacity"],
-            grad_bytes=gdata["gradient_capacity"],
-            trainable_elements=gdata.get("trainable_compute_elements", gdata["compute_elements"]),
-            trainable_shard_elements=gdata.get("trainable_shard_elements", gdata["shard_elements"]),
-            has_matrix_params=matrix_by_group.get(grp, False),
-            is_trainable=is_tr,
-        )
-    return units
-
-
-class FSDP2Runtime:
-    """Models PyTorch 2.10 FSDP2 / HSDP / ZeRO / DDP / custom RuntimeSpec parameter lifecycle and collectives."""
-
-    def __init__(
-        self,
-        graph: MemoryGraph,
-        manifest: ModelManifest,
-        plan: TrainingPlan,
-        ledger: StaticLedger,
-        units: Dict[str, WrapUnit],
-        hooks: Optional[RuntimeHookExecutor] = None,
-    ) -> None:
-        self.g = graph
-        self.manifest = manifest
-        self.p = plan
-        self.rs = plan.resolved_runtime_spec()
-        self.persistent_grad = plan.effective_persistent_grad_buffer
-        self.ledger = ledger
-        self.units = units
-        self.hooks = hooks
-        self.resident_weights: Dict[str, List[int]] = {}
-        self.resident_grad_bufs: Dict[str, int] = {}
-        self.resident_grad_by_unit: Dict[str, List[int]] = {}
-        self.accum_grads: Dict[str, List[int]] = {}
+class FSDP2Runtime(LedgerRuntime):
+    def __init__(self, *args, eager_sharded_reduction=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.eager_sharded_reduction = eager_sharded_reduction
         self.pending_hsdp_shards: Dict[str, int] = {}
         self._pending_async_reduce: List[int] = []
         self._unsharded_state: Dict[str, Tuple[List[int], List[int]]] = {}
 
-    def emit_init(self) -> Tuple[Dict[str, int], Dict[str, int]]:
-        """Emit resident static blocks matching StaticLedger Y1..Y7 byte-for-byte."""
-        self.g.phase = "init"
-        self.g.step = 0
-        self.g.microbatch = 0
+    def finish_step(self):
+        if self.p.inference_only:
+            for unit in list(self._unsharded_state):
+                self.reshard(unit)
 
-        param_blocks: Dict[str, int] = {}
-        buffer_blocks: Dict[str, int] = {}
-
-        # 1. Y6: other resident runtime buffers (configured base_runtime_bytes + RuntimeSpec.resident_buffers)
-        for entry in self.ledger.entries:
-            if entry.category_y == "Y6_other_buffer" and entry.nbytes > 0:
-                self.g.emit(
-                    f"init_other_buffer:{entry.name}",
-                    module="runtime",
-                    outputs=[(entry.name, "other_buffer", entry.nbytes, entry.shape, entry.dtype)],
-                    external=True,
-                    resident=True,
-                )
-
-        # 2. Y5: persistent model buffers
-        for entry in self.ledger.entries:
-            if entry.category_y == "Y5_model_buffer" and entry.nbytes > 0:
-                bid = self.g.emit(
-                    f"init_buffer:{entry.name}",
-                    module=entry.name.split(".")[0],
-                    outputs=[(entry.name, "model_buffer", entry.nbytes, entry.shape, entry.dtype)],
-                    external=True,
-                    resident=True,
-                )[0]
-                buffer_blocks[entry.name] = bid
-
-        # 3. Y1 + Y2 + Y7: resident weights, masters, padding/quant metadata
-        pmap = self.manifest.param_map()
-        per_param_init = (self.p.sharding_strategy == "none" and self.rs.param_shard_mode == "auto")
-        if not self.p.cpu_offload_params:
-            if per_param_init:
-                for entry in self.ledger.entries:
-                    if entry.category_y in ("Y1_weight", "Y2_master", "Y7_padding_meta") and entry.nbytes > 0:
-                        cat = "weight" if entry.category_y == "Y1_weight" else ("master" if entry.category_y == "Y2_master" else "metadata_padding")
-                        bid = self.g.emit(
-                            f"init_param:{entry.name}",
-                            module=entry.name.split(".")[0],
-                            outputs=[(entry.name, cat, entry.nbytes, entry.shape, entry.dtype)],
-                            external=True,
-                            resident=True,
-                        )[0]
-                        if entry.category_y == "Y1_weight":
-                            param_blocks[entry.name] = bid
-                            if entry.name in pmap:
-                                self.resident_weights.setdefault(pmap[entry.name].module_group, []).append(bid)
+    def boundary(self, phase: str):
+        if phase == "final_callback":
+            if self.last_micro or self.p.grad_sync_mode == "every_microbatch":
+                self.final_callback()
             else:
-                for uname, gdata in self.ledger.group_bytes.items():
-                    outs = []
-                    if gdata["weight"] > 0:
-                        outs.append((f"{uname}.weight_shard", "weight", gdata["weight"], (gdata["shard_elements"],), self.p.weight_dtype))
-                    if gdata["master"] > 0:
-                        outs.append((f"{uname}.master_shard", "master", gdata["master"], (gdata["shard_elements"],), self.p.master_dtype))
-                    if gdata["padding"] > 0:
-                        outs.append((f"{uname}.pad_meta", "metadata_padding", gdata["padding"], (gdata["padding"],), "uint8"))
-                    if outs:
-                        bids = self.g.emit(f"init.{uname}", module=uname, outputs=outs, external=True, resident=True)
-                        if gdata["weight"] > 0:
-                            self.resident_weights[uname] = [bids[0]]
-
-        # 4. Y4: persistent resident gradient buffers
-        for entry in self.ledger.entries:
-            if entry.category_y == "Y4_grad_buffer" and entry.nbytes > 0:
-                base_pname = entry.name[:-len(".grad_buf")] if entry.name.endswith(".grad_buf") else entry.name
-                if base_pname in pmap:
-                    grp = pmap[base_pname].module_group
-                elif ".lora_" in base_pname and base_pname.rsplit(".lora_", 1)[0] in pmap:
-                    grp = pmap[base_pname.rsplit(".lora_", 1)[0]].module_group
-                else:
-                    grp = entry.name.split(".")[0]
-                bid = self.g.emit(
-                    f"init_grad_buf:{entry.name}",
-                    module=grp,
-                    outputs=[(entry.name, "gradient", entry.nbytes, entry.shape, entry.dtype)],
-                    external=True,
-                    resident=True,
-                )[0]
-                self.resident_grad_bufs[entry.name] = bid
-                self.resident_grad_by_unit.setdefault(grp, []).append(bid)
-
-        if self.p.init_workspace_bytes > 0:
-            self.g.temp(
-                "init.workspace",
-                self.p.init_workspace_bytes,
-                module="runtime",
-                category="workspace",
-                dtype="uint8",
-                external=True,
-            )
-
-        if self.hooks is not None:
-            self.hooks.run("init", module="runtime")
-
-        return param_blocks, buffer_blocks
+                self.flush_async_reduce()
 
     def _effective_shards_for_unit(self, uname: str) -> int:
         _ = uname
@@ -346,15 +62,29 @@ class FSDP2Runtime:
         local_ids = list(self.resident_weights.get(uname, ()))
 
         if self.p.cpu_offload_params:
+            # FSDPParam.all_gather_inputs moves the local shard before casting.
+            transfer_dtype = self.p.weight_dtype if self.eager_sharded_reduction else self.p.compute_dtype
             staging_id = self.g.temp(
                 f"h2d.staging.{uname}",
-                shard_comp_bytes,
+                unit.shard_elements * dtype_width(transfer_dtype),
                 module=uname,
                 category="staging",
-                dtype=self.p.compute_dtype,
+                dtype=transfer_dtype,
                 external=True,
                 pinned=True,
             )
+            if staging_id is not None and transfer_dtype != self.p.compute_dtype:
+                staging_id = self.g.temp(
+                    f"h2d.cast.{uname}",
+                    shard_comp_bytes,
+                    module=uname,
+                    inputs=[staging_id],
+                    category="staging",
+                    dtype=self.p.compute_dtype,
+                    external=True,
+                    pinned=True,
+                    free_ids=[staging_id],
+                )
             local_ids = [staging_id] if staging_id is not None else []
         elif self.p.compute_dtype != self.p.weight_dtype and local_ids:
             cast_id = self.g.temp(
@@ -387,26 +117,32 @@ class FSDP2Runtime:
             external=True,
             pinned=True,
         )
+        # In FSDP2 backward, prefetch starts the collective; wait_for_unshard
+        # copies it into parameter storage only when this unit is consumed.
+        bwd_copy = self.g.phase == "backward" and bool(self.rs.release_backward_ag_after_copy)
+        for bid in local_ids:
+            if not self.g.blocks[bid].resident:
+                self.g.release(f"fsdp.free_local_staging.{uname}", [bid], module=uname, external=True)
+        if comm_id is None:
+            return [], []
+        if bwd_copy and prefetch:
+            return [], [comm_id]
+        return self._copy_out(uname, comm_id, release_comm=bwd_copy or not self.p.all_gather_dual_buffer)
+
+    def _copy_out(self, uname: str, comm_id: int, *, release_comm: bool) -> Tuple[List[int], List[int]]:
         out_id = self.g.temp(
             f"fsdp.alloc_all_gather_outputs.{uname}",
-            comp_bytes,
+            self.g.blocks[comm_id].nbytes,
             module=uname,
-            inputs=[comm_id] if comm_id is not None else local_ids,
+            inputs=[comm_id],
             category="gathered_weight",
             dtype=self.p.compute_dtype,
             external=True,
             pinned=True,
         )
-        for bid in local_ids:
-            if not self.g.blocks[bid].resident:
-                self.g.release(f"fsdp.free_local_staging.{uname}", [bid], module=uname, external=True)
-
-        if comm_id is not None and not self.p.all_gather_dual_buffer:
+        if release_comm:
             self.g.release(f"fsdp.free_ag_comm.{uname}", [comm_id], module=uname, external=True)
-            comm_list: List[int] = []
-        else:
-            comm_list = [comm_id] if comm_id is not None else []
-
+        comm_list = [] if release_comm else [comm_id]
         weight_ids = [out_id] if out_id is not None else []
         self._unsharded_state[uname] = (weight_ids, comm_list)
         return weight_ids, comm_list
@@ -425,8 +161,8 @@ class FSDP2Runtime:
             return prefetched[1]
         return self.unshard(uname, prefetch=False)
 
-    def post_forward(self, uname: Optional[str]) -> None:
-        if uname is None or uname not in self.units:
+    def post_forward(self, uname: Optional[str], *, is_loss=False) -> None:
+        if is_loss or uname is None or uname not in self.units:
             return
         if self.p.reshard_after_forward:
             self.reshard(uname)
@@ -456,6 +192,9 @@ class FSDP2Runtime:
         if uname in self._unsharded_state:
             return self._unsharded_state[uname]
         if prefetched is not None and prefetched[0] == uname:
+            weights, comm = prefetched[1]
+            if not weights and comm:
+                return self._copy_out(uname, comm[0], release_comm=True)
             return prefetched[1]
         return self.unshard(uname, prefetch=False)
 
@@ -562,8 +301,12 @@ class FSDP2Runtime:
         full_grad_ids: List[int],
         *,
         hold_async_reduce: bool = True,
+        final_use: bool = True,
     ) -> None:
         """Execute uniform parameter-group post_backward: reshard -> reduce/scatter -> accumulate/offload."""
+        if not final_use:
+            self.reshard(uname)
+            return
         if uname not in self.units:
             return
         unit = self.units[uname]
@@ -597,6 +340,7 @@ class FSDP2Runtime:
         if self.hooks is not None:
             self.hooks.run("post_backward", module=uname)
 
+        retained_grad: Optional[int] = None
         try:
             # 2A. Direct unsharded path (single-device / PP without DP, or replicated DDP/DistOpt with persistent Y4)
             is_persistent_replicated = (
@@ -626,7 +370,11 @@ class FSDP2Runtime:
                 self._accumulate_into_resident_grad_or_keep(uname, full_grad_ids, shard_bytes=shard_grad_bytes)
                 return
 
-            # 2B. Allocate reduction staging buffer (_to_dtype_if_needed / foreach_reduce) BEFORE draining async RS
+            # FSDP2 waits on the previous RS before entering foreach_reduce.
+            eager_fsdp = self.eager_sharded_reduction and grad_shards > 1
+            if eager_fsdp:
+                self._complete_async_reduce(uname)
+
             rs_buf: Optional[int] = None
             need_staging = (
                 grad_shards > 1
@@ -646,17 +394,15 @@ class FSDP2Runtime:
                     pinned=True,
                 )
 
-            # 3. Drain previous unit's async ReduceScatter buffer when a matrix unit enters reduction
-            if self._pending_async_reduce and unit.has_matrix_params:
-                self.g.release(
-                    f"fsdp.async_reduce_complete.{uname}",
-                    list(self._pending_async_reduce),
-                    module=uname,
-                    external=True,
-                )
-                self._pending_async_reduce.clear()
+            if not eager_fsdp and unit.has_matrix_params:
+                self._complete_async_reduce(uname)
 
-            # 4. Allocate ReduceScatter output shard and release full_grad
+            # v2.10 _fsdp_collectives.py:504-530: clear() drops the list after
+            # copy-in, but the Python loop variable still references the last grad.
+            if eager_fsdp:
+                retained_grad = full_grad_ids[-1]
+                self.g.release(f"fsdp.free_full_grad.{uname}", full_grad_ids[:-1], module=uname)
+
             shard_outs: List[int] = []
             if grad_shards > 1:
                 sb = self.g.temp(
@@ -668,7 +414,7 @@ class FSDP2Runtime:
                     dtype=self.p.reduce_dtype,
                     external=True,
                     pinned=True,
-                    free_ids=full_grad_ids,
+                    free_ids=[] if eager_fsdp else full_grad_ids,
                 )
                 if sb is not None:
                     shard_outs = [sb]
@@ -721,9 +467,23 @@ class FSDP2Runtime:
             if self.p.dp_replicas > 1 and shard_outs:
                 self.g.emit(f"dp.all_reduce.{uname}", module=uname, inputs=shard_outs, external=True)
 
-            # 7. CPUOffloadPolicy D2H vs on-device gradient shard accumulation
+            # foreach_reduce converts the RS output on device *before* D2H
+            # or accumulation. Both shards and the RS input overlap here.
+            if eager_fsdp and shard_outs and self.p.reduce_dtype != self.p.grad_dtype:
+                cast = self.g.temp(
+                    f"fsdp.foreach_reduce.{uname}.to_dtype",
+                    shard_grad_bytes,
+                    module=uname,
+                    inputs=shard_outs,
+                    category="staging" if self.p.cpu_offload_params else "gradient",
+                    dtype=self.p.grad_dtype,
+                    external=True,
+                    pinned=True,
+                    free_ids=shard_outs,
+                )
+                shard_outs = [cast] if cast is not None else []
+
             if self.p.cpu_offload_params:
-                _enqueue_or_release_rs_buf()
                 if shard_outs:
                     self.g.emit(
                         f"fsdp.d2h_grad_shard.{uname}",
@@ -732,6 +492,7 @@ class FSDP2Runtime:
                         free_ids=shard_outs,
                         external=True,
                     )
+                _enqueue_or_release_rs_buf()
                 return
 
             if shard_outs:
@@ -739,8 +500,15 @@ class FSDP2Runtime:
 
             _enqueue_or_release_rs_buf()
         finally:
+            if retained_grad is not None:
+                self.g.release(f"fsdp.release_last_grad.{uname}", [retained_grad], module=uname)
             if self.hooks is not None:
                 self.hooks.release("post_backward", module=uname)
+
+    def _complete_async_reduce(self, uname: str) -> None:
+        if self._pending_async_reduce:
+            self.g.release(f"fsdp.async_reduce_complete.{uname}", self._pending_async_reduce, module=uname)
+            self._pending_async_reduce.clear()
 
     def flush_async_reduce(self) -> None:
         if self._pending_async_reduce:

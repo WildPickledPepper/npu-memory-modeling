@@ -16,6 +16,8 @@ class FrameworkProfile:
     source_references: Tuple[str, ...]
     semantics_notes: str
     default_runtime_spec: RuntimeSpec = field(default_factory=RuntimeSpec)
+    implicit_backward_window: int = 0
+    eager_sharded_reduction: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -25,12 +27,16 @@ class FrameworkProfile:
             "source_references": list(self.source_references),
             "semantics_notes": self.semantics_notes,
             "runtime_spec": self.default_runtime_spec.to_dict(),
+            "implicit_backward_window": self.implicit_backward_window,
+            "eager_sharded_reduction": self.eager_sharded_reduction,
         }
 
 
 _PROFILES: Dict[str, FrameworkProfile] = {
     "pytorch_2.10_fsdp2": FrameworkProfile(
         profile_id="pytorch_2.10_fsdp2",
+        implicit_backward_window=1,
+        eager_sharded_reduction=True,
         framework="PyTorch",
         version="2.10",
         source_references=(
@@ -42,7 +48,8 @@ _PROFILES: Dict[str, FrameworkProfile] = {
         ),
         semantics_notes=(
             "Uniform per-fully_shard-unit unshard/reshard_after_forward/post_backward; "
-            "allocates foreach_reduce (_to_dtype_if_needed) before draining async reduce_scatter; "
+            "frees backward AG communication storage at copy-out, not at post_backward; "
+            "models foreach_reduce staging and asynchronous reduce_scatter overlap; "
             "releases AG comm buffer after forward even when reshard_after_forward=False; "
             "HSDP defers DP all-reduce of FP32 RS shards to root post-backward callback."
         ),
@@ -52,6 +59,7 @@ _PROFILES: Dict[str, FrameworkProfile] = {
             version="2.10",
             persistent_grad_buffer=False,
             keep_comm_buffer_on_noreshard=False,
+            release_backward_ag_after_copy=True,
             defer_dp_allreduce_to_root=None,
         ),
     ),
@@ -183,4 +191,6 @@ def get_framework_profile(
         source_references=merged.source_references or base.source_references,
         semantics_notes=merged.semantics_notes or base.semantics_notes,
         default_runtime_spec=merged,
+        implicit_backward_window=base.implicit_backward_window,
+        eager_sharded_reduction=base.eager_sharded_reduction,
     )

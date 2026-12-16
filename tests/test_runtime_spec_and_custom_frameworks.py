@@ -184,7 +184,7 @@ def test_ddp_vs_accelerate_and_custom_fsdp1_and_zero3_via_runtime_spec():
         sharding_strategy="ddp",
         optimizer="adamw_foreach",
     )
-    r_acc = run_prediction(g, p_acc)
+    r_acc = run_prediction(g, p_acc, allow_assumptions=True)
     assert r_acc.static_ledger.y4_grad_buffer == r_ddp.static_ledger.y4_grad_buffer
     assert r_acc.steady_peak["peak_bytes"] > r_ddp.steady_peak["peak_bytes"]
     assert r_acc.event_table[-1]["after_bytes"] == r_acc.static_ledger.resident_steady_bytes
@@ -260,7 +260,7 @@ def test_custom_runtime_hook_and_embedding_backward_workspace():
         fsdp_size=1,
         sharding_strategy="none",
     )
-    res = run_prediction(g_ws, p)
+    res = run_prediction(g_ws, p, allow_assumptions=True)
     bwd_ev = next(r for r in res.event_table if r["step"] == 2 and r["op"] == "emb.fwd.backward")
     # Default dw (bf16 = 1000*128*2 = 256000) + backward_accum_dtype="fp32" workspace (512000)
     assert bwd_ev["by_category_bytes"].get("workspace", 0) == 1000 * 128 * 4

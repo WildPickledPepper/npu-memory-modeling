@@ -1,7 +1,8 @@
 """Version-pinned open-source framework runtime implementations."""
 
 from .pytorch_checkpoint import ActivationOffloadRuntime, EPRuntime
-from .pytorch_fsdp2 import FSDP2Runtime, RuntimeHookExecutor, WrapUnit, build_wrap_units
+from .base import RuntimeHookExecutor, WrapUnit, build_wrap_units
+from .pytorch_fsdp2 import FSDP2Runtime
 from .pytorch_optimizer import OptimizerRuntime
 from .registry import FrameworkProfile, get_framework_profile
 

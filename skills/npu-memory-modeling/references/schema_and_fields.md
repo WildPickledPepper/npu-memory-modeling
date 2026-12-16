@@ -70,14 +70,14 @@ Joint interaction helper: `compute_interaction(manifest, p00, p10, p01, p11) = F
 
 | Group | Fields & Exact Defaults (`allowed values`) |
 |---|---|
-| **Framework** | `framework_profile = "pytorch_2.10_fsdp2"` (`pytorch_2.10_fsdp2`, `pytorch_2.x_single`, `pytorch_2.x_ddp`, `deepspeed_zero1/2/3`, `custom[:name]`), `runtime_spec = null` |
+| **Framework** | `framework_profile = "custom"` (no implicit dynamic schedule). Supply [FrameworkSpec](framework_program.md) or explicitly select a matching preset. `runtime_spec = null` |
 | **Iteration** | `grad_accum_steps = 1` (`>0`), `grad_sync_mode = "every_microbatch"` (`every_microbatch \| last_microbatch`), `num_steps = 2` (`1`: cold init only; `>=2`: Step 1 creates optimizer states, Step 2 measures steady state), `inference_only = false` |
 | **Topology** | `world_size = 1`, `fsdp_size = 1`, `tp_size = 1`, `pp_size = 1`, `pp_stage = 0`, `pp_schedule = "none"` (`none \| 1f1b \| fill_drain`), `pp_stage_groups = null`, `cp_size = 1`, `ep_size = 1`, `rank = 0`, `device_id = 0` |
 | **Sharding** | `sharding_strategy = "fsdp2"` (`none \| ddp \| zero1 \| zero2 \| zero3 \| fsdp2 \| hsdp \| custom`), `wrap_units = null` |
 | **Dtypes & Quant** | `weight_dtype = "bf16"`, `compute_dtype = "bf16"`, `reduce_dtype = "fp32"`, `grad_dtype = "bf16"`, `master_dtype = "none"` (`none \| fp32`), `moment_dtype = "bf16"`, `quant_bits = null` (`null \| 2 \| 3 \| 4 \| 8`), `quant_group_size = 64`, `quant_scale_dtype = "bf16"` |
 | **PEFT** | `trainable_scope = "full"` (`full \| head_only \| lora`), `lora_rank = 8`, `lora_target_patterns = []`, `head_roles = ["head", "fc"]` |
 | **Optimizer** | `optimizer = "adamw_fused"` (`adamw_foreach \| adamw_fused \| adamw_single \| sgd \| adafactor`), `amsgrad = false`, `sgd_momentum = 0.9`, `zero_grad_set_to_none = true`, `resident_grad_budget_bytes = 0` |
-| **FSDP2 / Overlap / Offload** | `cpu_offload_params = false`, `cpu_offload_optimizer = false`, `reshard_after_forward = true`, `all_gather_dual_buffer = true` (set `false` + `bwd_prefetch = 1` when backend immediately frees AllGather comm buffers after copy-out and prefetches backward layers), `fwd_prefetch = 0`, `bwd_prefetch = 0`, `async_reduce_scatter_overlap = true`, `hsdp_defer_replica_sync = null` (`bool \| null`), `activation_offload = false`, `activation_offload_prefetch_window = 2` |
+| **FSDP2 / Overlap / Offload** | `cpu_offload_params = false`, `cpu_offload_optimizer = false`, `reshard_after_forward = true`, `all_gather_dual_buffer = true`, `fwd_prefetch = 0`, `bwd_prefetch = null`, `async_reduce_scatter_overlap = true`, `hsdp_defer_replica_sync = null` (`bool \| null`), `activation_offload = false`, `activation_offload_prefetch_window = 2` |
 | **Explicit Runtime** | `base_runtime_bytes = 0`, `init_workspace_bytes = 0`, `op_workspace_bytes = 0` (must remain `0` unless verified from driver/kernel source) |
 
 ### Graph-Side vs. Plan-Side Responsibility Split
@@ -86,7 +86,7 @@ Joint interaction helper: `compute_interaction(manifest, p00, p10, p01, p11) = F
 
 ### Prefetch windows
 
-`fwd_prefetch` and `bwd_prefetch` are independent non-negative integers. `0` disables explicit lookahead; `k` admits up to `k` distinct future wrap units in execution order, skipping current units, duplicates and empty blocks. The window is local to a stage, pass and microbatch. For separate attention/MLP wraps, `2` usually means two submodules, not two layers. See the [interleaved block example](source_to_graph_guide.md#5-compact-multi-layer-json-dims--repeat--first_replace).
+`bwd_prefetch` omitted or `null` selects the preset: one previous unit for multi-shard eager PyTorch 2.10 FSDP2, zero otherwise. Check `plan_summary.effective_bwd_prefetch`. Explicit integers override this: `0` disables lookahead; `k` admits up to `k` distinct future wrap units in execution order, skipping current units, duplicates and empty blocks. The window is local to a stage, pass and microbatch. For separate attention/MLP wraps, `2` usually means two submodules, not two layers. See the [interleaved block example](source_to_graph_guide.md#5-compact-multi-layer-json-dims--repeat--first_replace).
 
 ### Gradient Accumulation Semantics (`grad_accum_steps` & `grad_sync_mode`)
 - Under FSDP2 with `grad_sync_mode = "every_microbatch"` (PyTorch 2.10 default when `requires_gradient_sync=True`), each microbatch calls `_root_post_backward_final_callback` at the end of `loss.backward()`, draining in-flight `reduce_scatter` async comm buffers (`fsdp.foreach_reduce`) before the next microbatch's `forward` begins, while keeping accumulated local `.grad` shards (`accum_grads`) until `optimizer.step()` + `zero_grad()`. Consequently, microbatch 1 (`ga=1`) lacks pre-existing `.grad` shards during backward, whereas `ga >= 2` carries 1x sharded `.grad` into microbatch >=2 and converges to an identical steady peak for `ga=2, 4, 8`.
@@ -99,6 +99,7 @@ Supplied inline under `TrainingPlan.runtime_spec` or standalone via `--runtime-s
 - `profile_id`, `framework`, `version`, `source_references`, `semantics_notes`
 - `param_shard_mode`, `grad_shard_mode`, `opt_shard_mode` (`"auto" | "replicated" | "fsdp"`)
 - `persistent_grad_buffer` (`null | true | false`), `separate_param_grad_copy` (`bool`)
+- `release_backward_ag_after_copy` (`null | true | false`): inherit the preset, release the backward AllGather result after copy-out, or follow `all_gather_dual_buffer`. This does not control when the unpacked weight is resharded.
 - `keep_comm_buffer_on_noreshard` (`bool`), `defer_dp_allreduce_to_root` (`null | true | false`): auto, retain through root callback, or immediate. An explicit `TrainingPlan.hsdp_defer_replica_sync` takes precedence. See [single-replica behavior](framework_profiles.md).
 - `optimizer_temp_mode` (`"auto" | "foreach_1x" | "single_per_param" | "flat_single_2x_plus_fp32_grad" | "fused_0x"`)
 - `tp_default_all_params` (`bool`), `tp_rules`: `[{pattern, match_field, tp_size, ep_size, shard_divisor_override}]`

@@ -27,9 +27,11 @@ def _match_trigger(pred_op: str, measured_trigger: str) -> bool:
         return True
     if "softmax.backward" in op and "log_softmax" not in op and ("_softmax_backward_data" in trig or "softmaxbackward" in trig):
         return True
-    if "fsdp.foreach_reduce" in op and ("_to_dtype_if_needed" in trig or "foreach_reduce" in trig):
-        return True
-    if "fsdp.reduce_scatter" in op and ("reduce_scatter" in trig or "_to_dtype_if_needed" in trig):
+    if "_to_dtype_if_needed" in trig and "foreach_reduce" in trig:
+        return op.startswith("fsdp.foreach_reduce.") and op.endswith(".to_dtype")
+    if op.startswith("fsdp.foreach_reduce.") and "foreach_reduce" in trig:
+        return not op.endswith(".to_dtype")
+    if "fsdp.reduce_scatter" in op and "reduce_scatter" in trig:
         return True
     return False
 

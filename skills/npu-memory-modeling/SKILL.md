@@ -5,14 +5,14 @@ description: >-
   source-driven computation graph IR, declarative RuntimeSpec framework composer,
   and per-device peak GPU/NPU training memory predictor. Use when the user asks to
   inspect open-source modeling_*.py / training scripts / safetensors headers offline,
-  translate any model architecture or unseen training framework into declarative
-  ModelGraphSpec + RuntimeSpec JSONs, predict per-card static base and peak allocated
+  audit a trainer and translate its storage lifecycle into FrameworkSpec events,
+  build ModelGraphSpec + RuntimeSpec JSONs, predict per-card static base and peak allocated
   memory, or safely replay allocator snapshots.
 ---
 
-# Source-Driven NPU / GPU Peak Memory Modeling (`mempred` v2.5)
+# Source-Driven NPU / GPU Peak Memory Modeling
 
-This tool predicts per-device training or inference memory **completely offline** with **zero empirical coefficients, zero hardcoded model templates, zero closed framework enums, and zero GPU/NPU execution**.
+Predict per-device training or inference memory offline. Use the repository containing this Skill and `src/mempred`; the wrapper does not bundle the engine. Run commands below from the Skill directory.
 
 Core formulation:
 
@@ -24,9 +24,10 @@ Never assume the tool already has a hard-coded template for your model OR your d
 
 1. **Model Side (100% Source-Driven via `ModelGraphSpec`)**:
    - Read `config.json`, `modeling_*.py`, and `.safetensors` headers offline; construct a `ModelGraphSpec` JSON from 25 PyTorch ATen primitives + `custom_op` (never guess hidden fallback sizes).
-2. **Framework Side (Open-Ended Composable `RuntimeSpec`, Presets Optional)**:
-   - Common presets (`pytorch_2.10_fsdp2`, `pytorch_2.x_single`, `pytorch_2.x_ddp`, `deepspeed_zero1/2/3`) are simply saved `RuntimeSpec` configurations.
-   - When you encounter **any unseen framework, newer library version, or custom parallel script** (e.g., `FSDP1`, `HuggingFace Accelerate`, `Megatron-LM / MindSpeed-LLM`, partial FFN-only TP, custom bucketed overlap), read the trainer source and compose a `"framework_profile": "custom[:name]"` + `RuntimeSpec` JSON using `ShardingRule`, `ResidentBufferSpec`, `CustomRuntimeHook`, and lifecycle flags — **without modifying `mempred` Python source code**.
+2. **Framework side (audit before simulation)**:
+   - Start from the user's actual entry point, installed version, wrappers, patches and config. Never select a preset just because a class or argument has a familiar name.
+   - For new or modified schedules, use `framework_profile: "custom"` and write [FrameworkSpec events](./references/framework_program.md). `RuntimeSpec` handles placement and optimizer options, not the event order. Do not edit the engine to fit a target. If the schedule cannot be expressed, stop and describe the missing operation.
+   - Explicit built-in presets are for reproducible baselines or a source-matched implementation. Their reports are labeled `preset`, not source-verified.
 
 ## 6-Step Agent Workflow
 
@@ -62,8 +63,8 @@ python ./scripts/predict_memory.py verify-manifest \
   --weights-dir <path/to/weights>
 ```
 
-### Step 4: Audit Trainer Source & Compose `TrainingPlan` + `RuntimeSpec`
-If the trainer or wrapper source is missing, name the fallback and its assumptions in `ModelGraphSpec.unknown_items`, e.g. `"FSDPTurbo source unavailable; using pytorch_2.10_fsdp2 as a baseline. Prefetch defaults and shard retention unverified."` Do not infer a runtime contract from a framework name or a matching peak.
+### Step 4: Audit the trainer and write the lifecycle
+Read the [event contract](./references/framework_program.md) and [worked sample](./examples/demo_framework.json). Use `inspect-framework` to create an unresolved checklist, read the relevant functions, then fill in the evidence and events yourself. `check-framework` checks hashes and ranges, not your interpretation. Never claim a guessed rule as verified. If source is missing, request the specific file/setting, or give separate, explicitly authorized `assumed` scenarios. Never silently substitute FSDP2.
 
 Answer these **6 Framework Source Audit Questions** by reading the training script and framework code, then compose a `TrainingPlan` (+ inline `runtime_spec` or standalone `--runtime-spec <spec.json>`):
 
@@ -76,7 +77,7 @@ Answer these **6 Framework Source Audit Questions** by reading the training scri
    - Does `gradient_accumulation` sync on every microbatch (PyTorch FSDP2 default `grad_sync_mode="every_microbatch"`, draining `pending_rs` at each microbatch's `_root_post_backward_final_callback` while keeping accumulated `.grad` shards) or defer HSDP sync via `no_sync` (`grad_sync_mode="last_microbatch"`)?
    - Does PP use `1f1b` or `fill_drain` (`pp_stage_groups` + `pp_stage` per rank)? Does the unseen framework allocate extra stage/step hooks expressible via `custom_hooks`?
 
-Check ALL `TrainingPlan` field names, exact defaults, and graph-vs-plan boundary rules in [Schema & Field Reference](./references/schema_and_fields.md), and concrete trainer recipes (`PyTorch FSDP1`, `HuggingFace Accelerate`, `Partial TP`, `DeepSpeed ZeRO-1/2/3`, `MindSpeed/Megatron DistOpt`) in [Framework Profiles & RuntimeSpec Guide](./references/framework_profiles.md) and [custom_runtime_spec_example.json](./examples/custom_runtime_spec_example.json). Keep `base_runtime_bytes = 0` unless explicitly known.
+Check [field names](./references/schema_and_fields.md) and [preset boundaries](./references/framework_profiles.md). Keep `base_runtime_bytes = 0` unless explicitly known. In program mode express transfers, callbacks and scratch as events, not legacy `custom_hooks`.
 
 ### Step 5: Compute Static Ledger, Run Timeline Sweep & Seal Artifacts
 `static --compact` keeps the summary and totals but omits `entries` and `group_bytes`. Omit this flag to audit individual storage entries.
@@ -91,12 +92,13 @@ python ./scripts/predict_memory.py static \
 python ./scripts/predict_memory.py predict \
   --model-graph <model_graph.json> \
   --plan <plan.json> \
+  --framework-spec <framework.json> --evidence-root <source_root> \
   [--runtime-spec <runtime_spec.json>] \
   [--weights-dir <path/to/weights>] \
   --out <output_dir>
 ```
 
-Check `<output_dir>`:
+Omit the framework-spec and evidence-root flags only for a deliberately chosen preset. Before reporting, inspect `framework_profile.audit`, confirm the active weights and competing live buffers at the peak, and distinguish the operator from a module inferred by event order. Report unresolved assumptions beside the peak. Check `<output_dir>`:
 1. `prediction_summary.json` — static ledger (`Y1..Y7` + CPU), cold/steady peaks, phase peaks, live blocks, `framework_profile` (with resolved `runtime_spec`), `reserved_lower_bound`, and `unknown_items`.
 2. `event_table.csv` & `event_table.md` — full timeline sorted strictly by `event_id` (`in_graph` vs `off_graph`).
 3. `curve_report.html` — standalone HTML/SVG memory curve.

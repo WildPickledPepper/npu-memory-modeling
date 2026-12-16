@@ -1,5 +1,5 @@
 {
-  "_note": "Clean v2 TrainingPlan for 4-card PyTorch 2.10 FSDP2 training (grad_sync_mode='every_microbatch', all_gather_dual_buffer=true, base_runtime_bytes=0, zero empirical multipliers; set all_gather_dual_buffer=false + bwd_prefetch=1 only if runtime immediately frees AllGather comm buffer after copy-out).",
+  "_note": "4-card PyTorch 2.10 eager FSDP2: backward frees the AllGather result at copy-out. Omit bwd_prefetch for implicit depth 1; use 0 to disable.",
   "framework_profile": "pytorch_2.10_fsdp2",
   "world_size": 4,
   "fsdp_size": 4,

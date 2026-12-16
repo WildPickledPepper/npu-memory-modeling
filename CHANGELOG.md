@@ -1,5 +1,18 @@
 # 更新记录
 
+## 2026-12-16（Agent 自主声明框架生命周期）
+
+- 新增 `inspect-framework`、`check-framework` 和 `predict --framework-spec`。自定义执行器按声明处理存储和依赖，不执行目标源码。示例和核验步骤见 [Skill](skills/npu-memory-modeling/references/framework_program.md)。
+- 兼容性变更：`TrainingPlan.framework_profile` 默认改为 `custom`。原有预设需显式指定；旧自定义 `RuntimeSpec` 无事件程序时只能显式按假设运行。
+- 增加同图不同释放顺序、别名共用、证据失效、缺失规则和泄漏测试。合成测试不等同于未见框架上的独立实测。
+- 完成[独立组件盲测](experiments/2026-12-16-framework-blind/README.md)：Horovod、MMCV、FairScale 六种配置，双进程 CPU 梯度后处理增量峰值均吻合。
+
+## 2026-12-16（PyTorch 2.10 FSDP2 反向与 CPU 卸载）
+
+- 分开反向预取、拷出、释放通信结果和权重重新分片。`bwd_prefetch` 未指定时，多分片 FSDP2 默认逆序预取一组，显式 `0` 仍禁用。
+- 修正前一组归约输入的释放、最后一份完整梯度的引用，以及权重传入后和梯度回传前的设备精度转换。主机存储不计入每卡 `allocated`。
+- 触发栈核对区分 `foreach_reduce` 内的精度转换和归约缓冲分配。原样本复跑及未对齐阶段见[验证记录](skills/npu-memory-modeling/references/validation_matrix.md)。
+
 ## 2026-12-16（多步预取与归约分片生命周期）
 
 - 前、反向按不同包装单元分别预取，支持深度大于 1；单副本可显式保留归约分片至反向结束，不产生跨副本 AllReduce。

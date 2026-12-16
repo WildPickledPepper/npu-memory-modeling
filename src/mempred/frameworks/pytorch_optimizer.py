@@ -7,7 +7,7 @@ from typing import Dict, List, Optional
 from ..config import TrainingPlan
 from ..graph import MemoryGraph
 from ..schema import ModelManifest, StaticLedger, dtype_width
-from .pytorch_fsdp2 import FSDP2Runtime, RuntimeHookExecutor
+from .base import LedgerRuntime, RuntimeHookExecutor
 
 
 class OptimizerRuntime:
@@ -32,7 +32,7 @@ class OptimizerRuntime:
 
     def step(
         self,
-        fsdp_runtime: Optional[FSDP2Runtime],
+        unit_runtime: Optional[LedgerRuntime],
         param_blocks: Optional[Dict[str, int]] = None,
     ) -> None:
         self.g.phase = "optimizer"
@@ -52,10 +52,10 @@ class OptimizerRuntime:
             return
 
         grad_inputs: List[int] = []
-        if fsdp_runtime:
-            grad_inputs.extend(bid for bids in fsdp_runtime.accum_grads.values() for bid in bids)
-            if fsdp_runtime.resident_grad_bufs:
-                grad_inputs.extend(fsdp_runtime.resident_grad_bufs.values())
+        if unit_runtime:
+            grad_inputs.extend(bid for bids in unit_runtime.accum_grads.values() for bid in bids)
+            if unit_runtime.resident_grad_bufs:
+                grad_inputs.extend(unit_runtime.resident_grad_bufs.values())
         per_param_mode = self.p.sharding_strategy == "none" and self.rs.param_shard_mode == "auto"
 
         # Step 1 cold state creation (Y3 moments become resident on device)
@@ -91,9 +91,9 @@ class OptimizerRuntime:
                 for uname, gdata in self.ledger.group_bytes.items():
                     if gdata["moment"] > 0:
                         half = gdata["moment"] // 2
-                        g_in = list(fsdp_runtime.accum_grads.get(uname, ())) if fsdp_runtime else []
-                        if not g_in and fsdp_runtime:
-                            g_in = list(fsdp_runtime.resident_grad_by_unit.get(uname, ()))
+                        g_in = list(unit_runtime.accum_grads.get(uname, ())) if unit_runtime else []
+                        if not g_in and unit_runtime:
+                            g_in = list(unit_runtime.resident_grad_by_unit.get(uname, ()))
                         bids = self.g.emit(
                             f"adam.init_state.{uname}",
                             module=uname,
@@ -110,8 +110,8 @@ class OptimizerRuntime:
 
         if param_blocks:
             weight_inputs = list(param_blocks.values())
-        elif fsdp_runtime:
-            weight_inputs = [bid for bids in fsdp_runtime.resident_weights.values() for bid in bids]
+        elif unit_runtime:
+            weight_inputs = [bid for bids in unit_runtime.resident_weights.values() for bid in bids]
         else:
             weight_inputs = []
 
@@ -195,8 +195,8 @@ class OptimizerRuntime:
                 pinned=True,
                 free_ids=free_dyn,
             )
-            if free_dyn and fsdp_runtime:
-                fsdp_runtime.accum_grads.clear()
+            if free_dyn and unit_runtime:
+                unit_runtime.accum_grads.clear()
             adam_tmp = self.g.temp(
                 "adam._single_tensor_adam_flat",
                 2 * fp32_grad_bytes,
@@ -226,19 +226,19 @@ class OptimizerRuntime:
         if self.hooks is not None:
             self.hooks.release("optimizer_step", module="optimizer")
 
-    def zero_grad(self, fsdp_runtime: Optional[FSDP2Runtime]) -> None:
+    def zero_grad(self, unit_runtime: Optional[LedgerRuntime]) -> None:
         self.g.phase = "zero_grad"
         if self.hooks is not None:
             self.hooks.run("zero_grad", module="optimizer")
         if (self.p.zero_grad_set_to_none or self.rs.separate_param_grad_copy) and not self.p.cpu_offload_params:
-            if fsdp_runtime and fsdp_runtime.accum_grads:
-                all_grad_ids = [bid for bids in fsdp_runtime.accum_grads.values() for bid in bids]
+            if unit_runtime and unit_runtime.accum_grads:
+                all_grad_ids = [bid for bids in unit_runtime.accum_grads.values() for bid in bids]
                 self.g.release(
                     "optimizer.zero_grad(set_to_none=True)",
                     all_grad_ids,
                     module="optimizer",
                     external=True,
                 )
-                fsdp_runtime.accum_grads.clear()
+                unit_runtime.accum_grads.clear()
         if self.hooks is not None:
             self.hooks.release("zero_grad", module="optimizer")

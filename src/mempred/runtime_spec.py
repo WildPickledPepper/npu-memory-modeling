@@ -195,6 +195,7 @@ class RuntimeSpec:
 
     # Collectives & forward/backward retention rules
     keep_comm_buffer_on_noreshard: bool = False
+    release_backward_ag_after_copy: Optional[bool] = None
     defer_dp_allreduce_to_root: Optional[bool] = None
     optimizer_temp_mode: str = "auto"  # "auto" | "foreach_1x" | "single_per_param" | "flat_single_2x_plus_fp32_grad" | "fused_0x"
 
@@ -205,8 +206,10 @@ class RuntimeSpec:
     custom_hooks: Tuple[CustomRuntimeHook, ...] = ()
 
     def __post_init__(self) -> None:
-        if self.defer_dp_allreduce_to_root is not None and not isinstance(self.defer_dp_allreduce_to_root, bool):
-            raise ValueError("defer_dp_allreduce_to_root must be a boolean or null")
+        for field in ("release_backward_ag_after_copy", "defer_dp_allreduce_to_root"):
+            value = getattr(self, field)
+            if value is not None and not isinstance(value, bool):
+                raise ValueError(f"{field} must be a boolean or null")
         if self.param_shard_mode not in _VALID_SHARD_MODES:
             raise ValueError(f"Unsupported param_shard_mode: {self.param_shard_mode!r}")
         if self.grad_shard_mode not in _VALID_SHARD_MODES:
@@ -268,6 +271,11 @@ class RuntimeSpec:
             ),
             separate_param_grad_copy=overlay.separate_param_grad_copy or self.separate_param_grad_copy,
             keep_comm_buffer_on_noreshard=overlay.keep_comm_buffer_on_noreshard or self.keep_comm_buffer_on_noreshard,
+            release_backward_ag_after_copy=(
+                overlay.release_backward_ag_after_copy
+                if overlay.release_backward_ag_after_copy is not None
+                else self.release_backward_ag_after_copy
+            ),
             defer_dp_allreduce_to_root=(
                 overlay.defer_dp_allreduce_to_root
                 if overlay.defer_dp_allreduce_to_root is not None
@@ -295,6 +303,7 @@ class RuntimeSpec:
             "persistent_grad_buffer": self.persistent_grad_buffer,
             "separate_param_grad_copy": self.separate_param_grad_copy,
             "keep_comm_buffer_on_noreshard": self.keep_comm_buffer_on_noreshard,
+            "release_backward_ag_after_copy": self.release_backward_ag_after_copy,
             "defer_dp_allreduce_to_root": self.defer_dp_allreduce_to_root,
             "optimizer_temp_mode": self.optimizer_temp_mode,
             "tp_default_all_params": self.tp_default_all_params,
@@ -317,6 +326,7 @@ class RuntimeSpec:
             persistent_grad_buffer=raw.get("persistent_grad_buffer"),
             separate_param_grad_copy=bool(raw.get("separate_param_grad_copy", False)),
             keep_comm_buffer_on_noreshard=bool(raw.get("keep_comm_buffer_on_noreshard", False)),
+            release_backward_ag_after_copy=raw.get("release_backward_ag_after_copy"),
             defer_dp_allreduce_to_root=raw.get("defer_dp_allreduce_to_root"),
             optimizer_temp_mode=str(raw.get("optimizer_temp_mode", "auto")),
             tp_default_all_params=bool(raw.get("tp_default_all_params", True)),

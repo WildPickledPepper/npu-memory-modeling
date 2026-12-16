@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .config import TrainingPlan
 from .engine import run_prediction
+from .framework_spec import FrameworkSpec, inspect_framework
 from .ir import ModelGraphSpec
 from .report import write_prediction_bundle
 from .runtime_spec import RuntimeSpec
@@ -63,6 +64,18 @@ def main(argv=None) -> int:
     p_pred.add_argument("--out", type=Path, required=True)
     p_pred.add_argument("--weights-dir", type=Path, default=None)
     p_pred.add_argument("--runtime-spec", type=Path, default=None)
+    p_ins_fw = sub.add_parser("inspect-framework", help="Index trainer files and create an unresolved FrameworkSpec")
+    p_ins_fw.add_argument("--source", action="append", default=[], help="Relative to --evidence-root; repeat as needed")
+    p_ins_fw.add_argument("--out", type=Path, required=True)
+    p_check = sub.add_parser("check-framework", help="Verify framework evidence and program syntax")
+    for command in (p_ins_fw, p_check):
+        command.add_argument("--plan", type=Path, required=True)
+        command.add_argument("--runtime-spec", type=Path)
+    for command in (p_pred, p_check, p_ins_fw):
+        command.add_argument("--evidence-root", type=Path)
+    for command in (p_pred, p_check):
+        command.add_argument("--framework-spec", type=Path, required=command is p_check)
+        command.add_argument("--allow-assumptions", action="store_true")
 
     p_replay = sub.add_parser("replay-snapshot", help="Safely replay an Ascend/PyTorch allocator snapshot pickle")
     p_replay.add_argument("path", type=Path)
@@ -77,6 +90,22 @@ def main(argv=None) -> int:
     p_pub.add_argument("--cache-dir", type=Path, default=None)
 
     args = parser.parse_args(argv)
+
+    if args.cmd in ("inspect-framework", "check-framework", "predict"):
+        try:
+            plan = _load_plan_with_runtime_spec(args.plan, args.runtime_spec)
+            if args.cmd == "inspect-framework":
+                template = inspect_framework(plan, args.evidence_root or Path.cwd(), args.source)
+                with args.out.open("x", encoding="utf-8", newline="\n") as f:
+                    json.dump(template, f, ensure_ascii=False, indent=2)
+                    f.write("\n")
+                return 0
+            spec = FrameworkSpec.from_json(args.framework_spec, args.evidence_root) if args.framework_spec else None
+            if args.cmd == "check-framework":
+                print(json.dumps(spec.audit(plan, allow_assumptions=args.allow_assumptions), indent=2))
+                return 0
+        except (OSError, SyntaxError, ValueError, KeyError, TypeError) as exc:
+            parser.error(str(exc))
 
     if args.cmd == "inspect-source":
         if args.model_source is None and args.train_script is None:
@@ -162,13 +191,16 @@ def main(argv=None) -> int:
 
     if args.cmd == "predict":
         graph_spec = ModelGraphSpec.from_json(args.model_graph)
-        plan = _load_plan_with_runtime_spec(args.plan, args.runtime_spec)
         if args.weights_dir:
             chk = verify_manifest_against_safetensors(graph_spec.manifest, args.weights_dir)
             if not chk["ok"]:
                 print(json.dumps({"error": "safetensors_mismatch", "safetensors_check": chk}, indent=2, ensure_ascii=False), file=sys.stderr)
                 return 2
-        result = run_prediction(graph_spec, plan)
+        try:
+            result = run_prediction(graph_spec, plan, framework_spec=spec, allow_assumptions=args.allow_assumptions)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            parser.error(str(exc))
+        print(f"Framework:    {result.framework_profile['audit']['mode']}")
         paths = write_prediction_bundle(result, args.out)
         pk = result.steady_peak
         print(f"Model:        {graph_spec.manifest.name} (blocks={len(graph_spec.blocks)}, framework={plan.framework_profile})")

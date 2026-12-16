@@ -61,10 +61,13 @@ def write_prediction_bundle(result: PredictionResult, out_dir: Path) -> Dict[str
         sorted(result.event_table, key=lambda r: r["peak_bytes"], reverse=True)[:40],
         key=lambda r: r["event_id"],
     )
+    audit = result.framework_profile.get("audit", {})
     lines = [
         f"# `{result.model_summary['name']}` 显存预测事件表与峰值摘要",
         "",
         f"- 框架语义: `{result.framework_profile.get('profile_id')}` ({result.framework_profile.get('framework')} {result.framework_profile.get('version')})",
+        f"- 框架依据: `{audit.get('mode', 'unspecified')}`",
+        *(f"- 框架假设: {note}" for note in audit.get("assumptions", ())),
         f"- 统计口径: `{result.metric_scope}` (`rank={result.rank}`, `device={result.device_id}`)",
         f"- 稳态静态常驻基线: `{result.static_ledger.resident_steady_bytes:,}` B (`{result.static_ledger.resident_steady_bytes / div:.4f} {ulbl}`)",
         f"- 稳态全局峰值: `{pk['peak_bytes']:,}` B (`{pk['peak_bytes'] / div:.4f} {ulbl}`) @ `event_id={pk['event_id']}` (`{pk['op']}`, `{pk['phase']}`)",
@@ -102,6 +105,8 @@ def write_prediction_bundle(result: PredictionResult, out_dir: Path) -> Dict[str
         "created_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "model": result.model_summary.get("name"),
         "framework_profile": result.framework_profile.get("profile_id"),
+        "framework_audit_mode": audit.get("mode"),
+        "framework_spec_sha256": audit.get("spec_sha256"),
         "rank": result.rank,
         "device_id": result.device_id,
         "resident_steady_bytes": result.static_ledger.resident_steady_bytes,

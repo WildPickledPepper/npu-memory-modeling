@@ -127,6 +127,8 @@ def render_prediction_html(res: PredictionResult) -> str:
     )
 
     fw_id = html.escape(str(res.framework_profile.get("profile_id", "")))
+    audit = res.framework_profile.get("audit", {})
+    audit_text = html.escape(" · ".join([audit.get("mode", "unspecified"), *audit.get("assumptions", [])]))
     lower_val = res.reserved_lower_bound["lower_bound_bytes"] / unit_div
 
     return f"""<!doctype html>
@@ -153,6 +155,7 @@ def render_prediction_html(res: PredictionResult) -> str:
 <body>
   <div class="card">
     <h1>{html.escape(str(res.model_summary['name']))} — 静态常驻 + 计算图/图外峰值预测</h1>
+    <p class="sub">框架依据：{audit_text}</p>
     <p class="sub">框架：<code>{fw_id}</code> | 口径：逻辑 <code>allocated</code>（rank {res.rank}, device {res.device_id}） | 总事件数：{len(res.event_table)} | 峰值算子：<code>{html.escape(steady_pk['op'])}</code>（{html.escape(steady_pk['phase'])} / {html.escape(steady_pk['source'])}）</p>
     <div class="kpis">
       <div class="kpi"><div class="lbl">稳态静态基线 S_k</div><div class="val">{base_val:.3f} {unit_lbl}</div></div>

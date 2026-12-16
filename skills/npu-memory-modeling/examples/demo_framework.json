@@ -1,0 +1,261 @@
+{
+  "schema_version": "mempred-framework-v1",
+  "framework": "DemoSync",
+  "version": "1.0",
+  "plan_sha256": "1d073bf495537ba34b5739b99dbf3e7adc62e79748178e8a018d94db2a078af1",
+  "files": {
+    "demo_trainer.py": {
+      "sha256": "0cca5bfd1a3b0d228bd2a78d9a1dceb8188abd7920f78b758f4279541b8230ef",
+      "lines": 36,
+      "definitions": [
+        [
+          "enter",
+          6,
+          10
+        ],
+        [
+          "forward",
+          13,
+          16
+        ],
+        [
+          "backward",
+          19,
+          26
+        ],
+        [
+          "step",
+          29,
+          36
+        ]
+      ]
+    },
+    "demo_plan.json": {
+      "sha256": "9e5c927a356207689bcfca1d5126503f94107f454faeb020a92c436ce2451cf0",
+      "lines": 21
+    }
+  },
+  "evidence": {
+    "placement": {
+      "status": "config_verified",
+      "file": "demo_plan.json",
+      "lines": [
+        2,
+        11
+      ],
+      "note": "Weights, gradients and optimizer state use four shards."
+    },
+    "schedule": {
+      "status": "source_verified",
+      "file": "demo_trainer.py",
+      "lines": [
+        29,
+        36
+      ],
+      "note": "One forward pass, reversed backward, then update."
+    },
+    "offload": {
+      "status": "config_verified",
+      "file": "demo_plan.json",
+      "lines": [
+        18,
+        18
+      ],
+      "note": "No host transfers."
+    },
+    "optimizer": {
+      "status": "config_verified",
+      "file": "demo_plan.json",
+      "lines": [
+        19,
+        20
+      ],
+      "note": "Fused update, clear gradients after use."
+    },
+    "prefetch_forward": {
+      "status": "source_verified",
+      "file": "demo_trainer.py",
+      "lines": [
+        29,
+        32
+      ],
+      "note": "No forward lookahead."
+    },
+    "pre_forward": {
+      "status": "source_verified",
+      "file": "demo_trainer.py",
+      "lines": [
+        6,
+        10
+      ],
+      "note": "Gather, copy out, release packed storage."
+    },
+    "post_forward": {
+      "status": "source_verified",
+      "file": "demo_trainer.py",
+      "lines": [
+        13,
+        16
+      ],
+      "note": "Drop unpacked weight after forward."
+    },
+    "prefetch_backward": {
+      "status": "source_verified",
+      "file": "demo_trainer.py",
+      "lines": [
+        29,
+        34
+      ],
+      "note": "No backward lookahead."
+    },
+    "pre_backward": {
+      "status": "source_verified",
+      "file": "demo_trainer.py",
+      "lines": [
+        19,
+        20
+      ],
+      "note": "Use the same enter function for backward."
+    },
+    "post_backward": {
+      "status": "source_verified",
+      "file": "demo_trainer.py",
+      "lines": [
+        21,
+        26
+      ],
+      "note": "Release weight; reduce only completed gradients."
+    },
+    "final_callback": {
+      "status": "source_verified",
+      "file": "demo_trainer.py",
+      "lines": [
+        29,
+        36
+      ],
+      "note": "No pending callbacks."
+    },
+    "before_optimizer": {
+      "status": "source_verified",
+      "file": "demo_trainer.py",
+      "lines": [
+        34,
+        35
+      ],
+      "note": "No additional optimizer inputs."
+    },
+    "after_optimizer": {
+      "status": "source_verified",
+      "file": "demo_trainer.py",
+      "lines": [
+        35,
+        36
+      ],
+      "note": "No additional scratch."
+    }
+  },
+  "rules": {
+    "prefetch_forward": [],
+    "pre_forward": [
+      {
+        "action": "allocate",
+        "name": "packed",
+        "bytes": "weight_bytes",
+        "category": "comm_buffer",
+        "dtype": "compute",
+        "label": "gather"
+      },
+      {
+        "action": "allocate",
+        "name": "weight",
+        "bytes": "weight_bytes",
+        "category": "gathered_weight",
+        "dtype": "compute"
+      },
+      {
+        "action": "copy",
+        "source": "packed",
+        "target": "weight"
+      },
+      {
+        "action": "release",
+        "name": "packed"
+      },
+      {
+        "action": "bind",
+        "name": "weight"
+      }
+    ],
+    "post_forward": [
+      {
+        "action": "release",
+        "name": "weight"
+      }
+    ],
+    "prefetch_backward": [],
+    "pre_backward": [
+      {
+        "action": "allocate",
+        "name": "packed",
+        "bytes": "weight_bytes",
+        "category": "comm_buffer",
+        "dtype": "compute",
+        "label": "gather"
+      },
+      {
+        "action": "allocate",
+        "name": "weight",
+        "bytes": "weight_bytes",
+        "category": "gathered_weight",
+        "dtype": "compute"
+      },
+      {
+        "action": "copy",
+        "source": "packed",
+        "target": "weight"
+      },
+      {
+        "action": "release",
+        "name": "packed"
+      },
+      {
+        "action": "bind",
+        "name": "weight"
+      }
+    ],
+    "post_backward": [
+      {
+        "action": "release",
+        "name": "weight"
+      },
+      {
+        "action": "allocate",
+        "name": "shard",
+        "bytes": "grad_shard_bytes",
+        "category": "gradient",
+        "dtype": "grad",
+        "when": "has_grad",
+        "label": "reduce"
+      },
+      {
+        "action": "copy",
+        "source": "full_grad",
+        "target": "shard",
+        "when": "has_grad"
+      },
+      {
+        "action": "release",
+        "name": "full_grad",
+        "when": "has_grad"
+      },
+      {
+        "action": "publish",
+        "name": "shard",
+        "when": "has_grad"
+      }
+    ],
+    "final_callback": [],
+    "before_optimizer": [],
+    "after_optimizer": []
+  }
+}

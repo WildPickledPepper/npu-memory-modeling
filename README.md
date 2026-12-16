@@ -5,9 +5,9 @@
 1. **模型侧（100% 源码驱动，工具不硬编码任何模型结构）**：
    - Agent 直接阅读开源模型的 `config.json`、`modeling_*.py` 与可选 `.safetensors` 头文件，逐行构造模型无关的 `ModelGraphSpec`（JSON 或 Python `ModelGraphBuilder`）。
    - 遇到新架构、新算子、自定义 Kernel 或不同版本 `transformers` 源码，直接在计算图 IR 中使用 PyTorch ATen 原语或 `custom_op` 表达，无需改动预测工具代码。
-2. **框架侧（按开源版本预设 + 可组合声明式 `RuntimeSpec`）**：
-   - 常用分布式/优化器行为（如 `pytorch_2.10_fsdp2`、`pytorch_2.x_single`、`pytorch_2.x_ddp`、`deepspeed_zero1/2/3`）沉淀为预置 `RuntimeSpec` 配置；
-   - 遇到未内置框架（FSDP1、Accelerate、Megatron/MindSpeed、局部 TP、自定义流水线/通信桶）时，Agent 可通过 `"framework_profile": "custom[:name]"` 与 `RuntimeSpec`（`ShardingRule`、`ResidentBufferSpec`、`CustomRuntimeHook` 等）直接以 JSON 组合表达，无需修改工具源码；
+2. **框架侧（Agent 核验源码，程序执行存储事件）**：
+   - 新框架用 `framework_profile: "custom"`。Agent 核对版本、封装代码、实际配置及生效分支，用 `RuntimeSpec` 声明放置规则，再用 `FrameworkSpec` 描述聚合、拷贝、复用、释放和梯度交接。详见 [Skill 操作指南](skills/npu-memory-modeling/references/framework_program.md)。
+   - 未指定框架不再默认使用 FSDP2。复现旧基线时显式选择预设。仅有旧 `RuntimeSpec` 的自定义方案必须显式允许假设，报告标为情景估算。
    - **彻底移除**经验 `reserved` 倍率、实测残余常数（`base_runtime_bytes` 默认 `0`）与个案特判。
 
 核心分解：**`每卡峰值 = 常驻静态底座 (Y1..Y7) + 计算图内/图外运行时事件瞬时动态`**，以每卡逻辑 `allocated` 字节为精确预测口径，对 `reserved` 仅给出物理下界（`>= allocated`）并在 `unknown_items` 明示碎片与厂商库工作区等未建模项。
@@ -54,8 +54,8 @@ python skills/npu-memory-modeling/scripts/predict_memory.py benchmark-public --o
 ## 开源与公开实测验证摘要（零经验常数）
 
 - **12 组独立开源稠密模型 910B2 Held-Out（`Qwen2.5-0.5B/7B`、`Qwen3-0.6B`、`SmolLM2-360M`、`TinyLlama-1.1B`、`Mistral-7B-v0.3`）**：
-  - 结构参数量 **6/6** 逐元素一致，整体 **`allocated` MAPE = `1.01%`**（单卡 `1.14%`、4 卡纯 NPU FSDP2 `0.12%`、4 卡 CPU Offload FSDP2 **`1.42%`**，显著优于早期基准的 `6.28%` / `32.04%`）；
-  - 快照触发栈命中 **10/12**，阶段计数器命中 **11/12**。
+  - 结构参数量 **6/6** 逐元素一致。核对快照并修正 FSDP2 生命周期后，原 12 组样本复跑的 `allocated` MAPE 为 **0.81%**（单卡 1.14%、4 卡纯 NPU FSDP2 0.19%、4 卡 CPU Offload FSDP2 0.12%）；
+  - 快照触发算子命中 **12/12**，阶段计数器命中 **11/12**。这是已查看样本的回归结果，不是新的盲测。
 - **公开快照（非 Transformer + Transformer）**：
   - Ascend ResNet50 通过通用计算图 IR（`conv2d` + `batch_norm2d` + `relu(inplace)` + `pytorch_2.x_single`）精确复现初始化 `89.96 MiB`（`0.00%`）与全局峰值 `449.66 MiB`（`0.00%` @ `adam._foreach_sqrt:fc.bias`）。
 

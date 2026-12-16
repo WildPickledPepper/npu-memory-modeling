@@ -31,7 +31,7 @@ def is_valid_framework_profile(profile_id: str) -> bool:
 @dataclass(frozen=True)
 class TrainingPlan:
     # Version-pinned preset or declarative "custom[:name]" + RuntimeSpec
-    framework_profile: str = "pytorch_2.10_fsdp2"
+    framework_profile: str = "custom"
     runtime_spec: Optional[RuntimeSpec] = None
 
     # Iteration & accumulation
@@ -86,7 +86,7 @@ class TrainingPlan:
     reshard_after_forward: bool = True
     all_gather_dual_buffer: bool = True
     fwd_prefetch: int = 0
-    bwd_prefetch: int = 0
+    bwd_prefetch: Optional[int] = None  # None: use the framework's implicit prefetch
     async_reduce_scatter_overlap: bool = True
     hsdp_defer_replica_sync: Optional[bool] = None
     activation_offload: bool = False
@@ -140,6 +140,8 @@ class TrainingPlan:
 
         for key in ("fwd_prefetch", "bwd_prefetch"):
             depth = getattr(self, key)
+            if key == "bwd_prefetch" and depth is None:
+                continue
             if type(depth) is not int or depth < 0:
                 raise ValueError(f"{key} must be a non-negative integer, got {depth!r}")
 
@@ -204,13 +206,22 @@ class TrainingPlan:
         return dp_world // self.fsdp_size
 
     @property
+    def effective_bwd_prefetch(self) -> int:
+        if self.bwd_prefetch is not None:
+            return self.bwd_prefetch
+        from .frameworks.registry import get_framework_profile
+        profile = get_framework_profile(self.framework_profile, self.runtime_spec)
+        return profile.implicit_backward_window if self.fsdp_size > 1 else 0
+
+    @property
     def effective_hsdp_defer_sync(self) -> bool:
         if self.hsdp_defer_replica_sync is not None:
             return self.hsdp_defer_replica_sync
         rs = self.resolved_runtime_spec()
         if rs.defer_dp_allreduce_to_root is not None:
             return rs.defer_dp_allreduce_to_root
-        return self.sharding_strategy in ("fsdp2", "hsdp") and self.dp_replicas > 1
+        return (not self.framework_profile.startswith("custom")
+                and self.sharding_strategy in ("fsdp2", "hsdp") and self.dp_replicas > 1)
 
     @property
     def effective_cpu_offload_optimizer(self) -> bool:
@@ -230,6 +241,7 @@ class TrainingPlan:
         if self.pp_stage_groups is not None:
             d["pp_stage_groups"] = {str(k): list(v) for k, v in self.pp_stage_groups.items()}
         d["dp_replicas"] = self.dp_replicas
+        d["effective_bwd_prefetch"] = self.effective_bwd_prefetch
         d["effective_hsdp_defer_sync"] = self.effective_hsdp_defer_sync
         d["effective_persistent_grad_buffer"] = self.effective_persistent_grad_buffer
         return d

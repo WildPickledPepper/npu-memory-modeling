@@ -2,6 +2,7 @@
 
 from .config import SUPPORTED_FRAMEWORK_PROFILES, TrainingPlan, is_valid_framework_profile
 from .engine import run_prediction
+from .framework_spec import FrameworkSpec, inspect_framework
 from .frameworks import FrameworkProfile, get_framework_profile
 from .ir import ModelGraphBuilder, ModelGraphSpec, ModuleBlock, OpNode, TensorSpec
 from .report import write_prediction_bundle
@@ -37,6 +38,8 @@ __all__ = [
     "CustomRuntimeHook",
     "DTYPE_BYTES",
     "FrameworkProfile",
+    "FrameworkSpec",
+    "inspect_framework",
     "GIB",
     "MIB",
     "ModelGraphBuilder",

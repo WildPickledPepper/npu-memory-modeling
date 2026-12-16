@@ -1,12 +1,12 @@
 # Composable `RuntimeSpec` & Open-Source Framework Profiles
 
-While `ModelGraphSpec` captures any model architecture from `config.json` and `modeling_*.py`, `RuntimeSpec` (`src/mempred/runtime_spec.py`) lets an Agent compose **any** distributed training framework, custom trainer script, or library version declaratively in JSON — using physical primitives instead of a closed enum.
+Use these profiles for explicit baselines. For a different lifecycle, read the trainer and write a [FrameworkSpec program](framework_program.md). `RuntimeSpec` describes placement and preset options; it is not proof that a collective schedule matches.
 
 ---
 
 ## 1. Built-in Framework Presets (Saved `RuntimeSpec` Configurations)
 
-`TrainingPlan.framework_profile` accepts either a built-in preset ID below **or** `"custom"` / `"custom:<name>"` paired with `TrainingPlan.runtime_spec` (or CLI `--runtime-spec <file.json>`).
+`TrainingPlan.framework_profile` accepts a built-in ID or `"custom"` / `"custom:<name>"` with `--framework-spec`. The historical custom `RuntimeSpec` examples below are placement hints only. Without a program, running a legacy overlay requires explicit `--allow-assumptions` and produces a scenario, not a verified prediction.
 
 | `profile_id` | Open-Source Basis | Exact Default `RuntimeSpec` Primitives |
 |---|---|---|
@@ -46,6 +46,8 @@ When encountering a framework not in the table above (e.g., **PyTorch FSDP1**, *
 - Set `"separate_param_grad_copy": true` when `DDP(gradient_as_bucket_view=False)` (default in **HuggingFace Accelerate**) holds standalone `param.grad` tensors (`accum_grads`, freed at `zero_grad`) alongside persistent `Reducer` buckets (`Y4`).
 
 ### Q4. How do `post_forward` & HSDP sync behave?
+- PyTorch 2.10 eager FSDP2: `release_backward_ag_after_copy=true`. A backward prefetch holds the communication result, not a second full unpacked weight. At use, copy out and free that result before computing gradients. Reshard the weight after backward, before `foreach_reduce`. An omitted `bwd_prefetch` models [implicit prefetch](https://github.com/pytorch/pytorch/blob/v2.10.0/torch/distributed/fsdp/_fully_shard/_fsdp_state.py#L291-L296) in [reverse post-forward order](https://github.com/pytorch/pytorch/blob/v2.10.0/torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py#L632-L663). Do not treat a missing explicit prefetch list as depth zero.
+- With CPU offload, [H2D precedes the parameter cast](https://github.com/pytorch/pytorch/blob/v2.10.0/torch/distributed/fsdp/_fully_shard/_fsdp_param.py#L781-L786). For immediate reduction, `fsdp.foreach_reduce.<unit>.to_dtype` models device-side conversion before D2H. Host memory is not device `allocated`. The last full gradient in manifest registration order remains referenced through the eager reduction.
 - `"keep_comm_buffer_on_noreshard": false` (PyTorch 2.10 FSDP2 default): even when `reshard_after_forward=false`, temporary `AllGather` comm buffers are released right after copy-out, retaining only unpacked weights.
 - `{"defer_dp_allreduce_to_root": true}` holds `reduce_scatter` outputs until the root backward callback. With `dp_replicas=1` this models retention only: no replica AllReduce is emitted. Offloaded shards transfer to CPU at the callback. On device, FP32 reduction and BF16 gradients may coexist; matching dtypes can reuse the shard. With `null`, only multi-replica FSDP2/HSDP defers by default. This is separate from overlap of the full reduction input (`async_reduce_scatter_overlap`).
 

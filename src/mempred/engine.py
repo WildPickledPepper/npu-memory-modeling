@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .config import TrainingPlan
+from .framework_spec import FrameworkSpec
+from .frameworks.program import ProgramRuntime
 from .frameworks import (
     ActivationOffloadRuntime,
     EPRuntime,
@@ -105,7 +108,7 @@ def _collect_live_saved_block_ids(saved_blocks: Dict[str, List[OpSavedState]]) -
 
 def _prepare_wrap_units(
     ctx: GraphExecContext,
-    runtime: FSDP2Runtime,
+    runtime: FSDP2Runtime | ProgramRuntime,
     block_units: List[List[str]],
     pos: int,
     pending: Dict[str, Tuple[List[int], List[int]]],
@@ -119,10 +122,9 @@ def _prepare_wrap_units(
     for unit in reversed(current) if backward else current:
         ready = (unit, pending.pop(unit)) if unit in pending else None
         weights, _ = enter(unit, prefetched=ready)
-        if weights:
-            ctx.unit_weight_ids[unit] = weights
+        ctx.unit_weight_ids[unit] = weights
 
-    if len(pending) >= depth:
+    if len(pending) >= depth or (backward and not current):
         return
     ahead = range(pos - 1, -1, -1) if backward else range(pos + 1, len(block_units))
     for index in ahead:
@@ -141,7 +143,7 @@ def _run_micro_forward(
     stage_blocks: List[ModuleBlock],
     plan: TrainingPlan,
     g: MemoryGraph,
-    fsdp_rt: FSDP2Runtime,
+    unit_rt: FSDP2Runtime | ProgramRuntime,
     act_offload: ActivationOffloadRuntime,
     ep_rt: EPRuntime,
     units: Dict[str, WrapUnit],
@@ -154,6 +156,7 @@ def _run_micro_forward(
     manifest = graph_spec.manifest
     g.phase = "forward"
     g.microbatch = micro
+    unit_rt.last_micro = micro == plan.grad_accum_steps
 
     ctx = GraphExecContext(
         g,
@@ -163,7 +166,7 @@ def _run_micro_forward(
         buffer_blocks=buffer_blocks,
         ep_runtime=ep_rt,
     )
-    ctx.unit_weight_ids = {k: list(v) for k, v in fsdp_rt.resident_weights.items()}
+    ctx.unit_weight_ids = {k: list(v) for k, v in unit_rt.resident_weights.items()}
 
     # 1. Emit microbatch input tensors
     pinned_inputs: List[int] = []
@@ -231,7 +234,7 @@ def _run_micro_forward(
                     boundary_entries.append((in_name, ts.block_id, ts.shape, ts.dtype))
                     boundary_specs.append((ts.shape, ts.dtype, g.blocks[ts.block_id].nbytes))
 
-        _prepare_wrap_units(ctx, fsdp_rt, block_units_list, pos, prefetched_fwd, plan.fwd_prefetch)
+        _prepare_wrap_units(ctx, unit_rt, block_units_list, pos, prefetched_fwd, plan.fwd_prefetch)
 
         op_states: List[OpSavedState] = []
         for node in blk.ops:
@@ -252,12 +255,9 @@ def _run_micro_forward(
         elif not plan.inference_only:
             saved_blocks[blk.name] = op_states
 
-        # Uniform post-forward lifecycle for non-loss blocks
-        if not blk.is_loss_block:
-            for u in b_units:
-                fsdp_rt.post_forward(u)
-                if plan.reshard_after_forward:
-                    ctx.unit_weight_ids[u] = list(fsdp_rt.resident_weights.get(u, ()))
+        for u in b_units:
+            unit_rt.post_forward(u, is_loss=blk.is_loss_block)
+            ctx.unit_weight_ids[u] = list(unit_rt.resident_weights.get(u, ()))
 
     send_outputs: List[str] = []
     if plan.pp_size > 1 and plan.pp_stage < plan.pp_size - 1 and stage_blocks:
@@ -296,11 +296,11 @@ def _run_micro_backward(
     graph_spec: ModelGraphSpec,
     plan: TrainingPlan,
     g: MemoryGraph,
-    fsdp_rt: FSDP2Runtime,
+    unit_rt: FSDP2Runtime | ProgramRuntime,
     act_offload: ActivationOffloadRuntime,
     is_last_micro: bool,
 ) -> None:
-    _ = graph_spec
+    param_order = {p.name: i for i, p in enumerate(graph_spec.manifest.parameters)}
     ctx: GraphExecContext = state["ctx"]
     stage_blocks: List[ModuleBlock] = state["stage_blocks"]
     block_units_list: List[List[str]] = state["block_units_list"]
@@ -308,6 +308,7 @@ def _run_micro_backward(
     ckpt_boundary_specs: Dict[str, List[Tuple[Tuple[int, ...], str, int]]] = state["ckpt_boundary_specs"]
     saved_blocks: Dict[str, List[OpSavedState]] = state["saved_blocks"]
     g.microbatch = state["micro"]
+    unit_rt.last_micro = is_last_micro
 
     if plan.pp_size > 1 and plan.pp_stage < plan.pp_size - 1 and stage_blocks:
         g.phase = "backward"
@@ -342,7 +343,7 @@ def _run_micro_backward(
         b_units = block_units_list[pos]
         g.phase = "backward"
 
-        _prepare_wrap_units(ctx, fsdp_rt, block_units_list, pos, prefetched_bwd, plan.bwd_prefetch, backward=True)
+        _prepare_wrap_units(ctx, unit_rt, block_units_list, pos, prefetched_bwd, plan.effective_bwd_prefetch, backward=True)
 
         if blk.checkpoint:
             raw_ckpts = checkpoints.pop(blk.name, [])
@@ -383,15 +384,10 @@ def _run_micro_backward(
 
         for u in reversed(b_units):
             is_final_u = last_bwd_pos_for_unit.get(u) == pos
-            if is_final_u:
-                grad_map = ctx.unit_full_grads.pop(u, {})
-                grad_ids = list(grad_map.values())
-                is_last_in_micro = (b_idx == len(bwd_positions) - 1)
-                fsdp_rt.post_backward(u, grad_ids, hold_async_reduce=not is_last_in_micro)
-                ctx.unit_weight_ids[u] = list(fsdp_rt.resident_weights.get(u, ()))
-            else:
-                fsdp_rt.reshard(u)
-                ctx.unit_weight_ids[u] = list(fsdp_rt.resident_weights.get(u, ()))
+            grad_map = ctx.unit_full_grads.pop(u, {}) if is_final_u else {}
+            grad_ids = [grad_map[name] for name in sorted(grad_map, key=lambda n: param_order.get(n, len(param_order)))]
+            unit_rt.post_backward(u, grad_ids, final_use=is_final_u, hold_async_reduce=b_idx < len(bwd_positions) - 1)
+            ctx.unit_weight_ids[u] = list(unit_rt.resident_weights.get(u, ()))
 
     if plan.pp_size > 1 and state.get("recv_inputs"):
         g.phase = "backward"
@@ -406,16 +402,33 @@ def _run_micro_backward(
                     external=True,
                 )
 
-    if is_last_micro or plan.grad_sync_mode == "every_microbatch":
-        fsdp_rt.final_callback(clear_async_reduce=True)
-    else:
-        fsdp_rt.flush_async_reduce()
+    unit_rt.boundary("final_callback")
 
 
-def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> PredictionResult:
+def run_prediction(
+    graph_spec: ModelGraphSpec, plan: TrainingPlan, *,
+    framework_spec: FrameworkSpec | None = None, allow_assumptions: bool = False,
+) -> PredictionResult:
     """Run full static + computation-graph + RuntimeSpec off-graph lifetime prediction."""
     profile = get_framework_profile(plan.framework_profile, plan.runtime_spec)
     rs = profile.default_runtime_spec
+    report_profile = profile.to_dict()
+    assumptions = []
+    if framework_spec is not None:
+        # The caller may edit and rerun a program before sealing the first result.
+        framework_spec = deepcopy(framework_spec)
+        audit = framework_spec.audit(plan, allow_assumptions=allow_assumptions)
+        report_profile.update(framework=audit["framework"], version=audit["version"],
+                              audit=audit, framework_spec=framework_spec.data)
+        assumptions.extend(audit["assumptions"])
+    elif plan.framework_profile.startswith("custom"):
+        if plan.runtime_spec is None or not allow_assumptions:
+            raise ValueError("Custom framework requires a FrameworkSpec. For legacy RuntimeSpec scenarios "
+                             "only, explicitly pass --allow-assumptions.")
+        assumptions.append("Legacy RuntimeSpec scenario: collective schedule not verified from trainer source")
+        report_profile["audit"] = {"mode": "scenario", "assumptions": assumptions}
+    else:
+        report_profile["audit"] = {"mode": "preset", "target_source_verified": False}
     if plan.activation_offload and not any(b.checkpoint for b in graph_spec.blocks):
         raise ValueError("activation_offload=True requires at least one checkpoint=True ModuleBlock in ModelGraphSpec")
 
@@ -423,12 +436,18 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
     g = MemoryGraph()
     units = build_wrap_units(graph_spec.manifest, plan, ledger)
     hooks = RuntimeHookExecutor(g, plan, ledger, rs, units)
-    fsdp_rt = FSDP2Runtime(g, graph_spec.manifest, plan, ledger, units, hooks=hooks)
+    args = (g, graph_spec.manifest, plan, ledger, units)
+    if framework_spec is not None:
+        unit_rt = ProgramRuntime(*args, spec=framework_spec, hooks=hooks)
+    else:
+        unit_rt = FSDP2Runtime(*args, hooks=hooks, eager_sharded_reduction=profile.eager_sharded_reduction)
     opt_rt = OptimizerRuntime(g, graph_spec.manifest, plan, ledger, hooks=hooks)
     act_offload = ActivationOffloadRuntime(g, plan)
     ep_rt = EPRuntime(g, plan)
 
-    param_blocks, buffer_blocks = fsdp_rt.emit_init()
+    param_blocks, buffer_blocks = unit_rt.emit_init()
+    if framework_spec is not None:
+        param_blocks = {}  # bind events select the active storage, even for replicated weights
     stage_blocks, pp_downstream_inputs = _stage_blocks(graph_spec, plan)
     pp_tensor_specs = _infer_pp_tensor_specs(graph_spec, plan) if plan.pp_size > 1 else None
     num_steps = 1 if plan.inference_only else plan.num_steps
@@ -445,7 +464,7 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     stage_blocks,
                     plan,
                     g,
-                    fsdp_rt,
+                    unit_rt,
                     act_offload,
                     ep_rt,
                     units,
@@ -455,8 +474,7 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     pp_downstream_inputs=pp_downstream_inputs,
                 )
                 step_pinned_inputs.extend(st["pinned_inputs"])
-            for uname in list(fsdp_rt._unsharded_state.keys()):
-                fsdp_rt.reshard(uname)
+            unit_rt.finish_step()
             if step_pinned_inputs:
                 g.release("eval_cleanup", step_pinned_inputs, module="data", external=True)
             continue
@@ -470,7 +488,7 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     stage_blocks,
                     plan,
                     g,
-                    fsdp_rt,
+                    unit_rt,
                     act_offload,
                     ep_rt,
                     units,
@@ -487,7 +505,7 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     graph_spec,
                     plan,
                     g,
-                    fsdp_rt,
+                    unit_rt,
                     act_offload,
                     is_last_micro=(b_i == 0),
                 )
@@ -501,7 +519,7 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     stage_blocks,
                     plan,
                     g,
-                    fsdp_rt,
+                    unit_rt,
                     act_offload,
                     ep_rt,
                     units,
@@ -519,7 +537,7 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     stage_blocks,
                     plan,
                     g,
-                    fsdp_rt,
+                    unit_rt,
                     act_offload,
                     ep_rt,
                     units,
@@ -536,7 +554,7 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     graph_spec,
                     plan,
                     g,
-                    fsdp_rt,
+                    unit_rt,
                     act_offload,
                     is_last_micro=(b_i == plan.grad_accum_steps - 1),
                 )
@@ -546,7 +564,7 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     graph_spec,
                     plan,
                     g,
-                    fsdp_rt,
+                    unit_rt,
                     act_offload,
                     is_last_micro=(b_i == plan.grad_accum_steps - 1),
                 )
@@ -558,7 +576,7 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     stage_blocks,
                     plan,
                     g,
-                    fsdp_rt,
+                    unit_rt,
                     act_offload,
                     ep_rt,
                     units,
@@ -573,13 +591,17 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
                     graph_spec,
                     plan,
                     g,
-                    fsdp_rt,
+                    unit_rt,
                     act_offload,
                     is_last_micro=(m_idx == plan.grad_accum_steps - 1),
                 )
 
-        opt_rt.step(fsdp_rt, param_blocks=param_blocks)
-        opt_rt.zero_grad(fsdp_rt)
+        g.phase = "optimizer"
+        unit_rt.boundary("before_optimizer")
+        opt_rt.step(unit_rt, param_blocks=param_blocks)
+        unit_rt.boundary("after_optimizer")
+        opt_rt.zero_grad(unit_rt)
+        unit_rt.finish_step()
         hooks.release_all_remaining()
         if step_pinned_inputs:
             g.release(f"end_train_one_step:step{step}", step_pinned_inputs, module="data", external=True)
@@ -606,14 +628,14 @@ def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Prediction
         for r in sweep.rows
     ]
 
-    all_unknowns = tuple(dict.fromkeys([*ledger.unknown_items, *graph_spec.unknown_items]))
+    all_unknowns = tuple(dict.fromkeys([*ledger.unknown_items, *graph_spec.unknown_items, *assumptions]))
 
     return PredictionResult(
         schema_version="mempred-v2",
         metric_scope="logical_device_allocated_bytes",
         rank=plan.rank,
         device_id=plan.device_id,
-        framework_profile=profile.to_dict(),
+        framework_profile=report_profile,
         model_summary=graph_spec.manifest.summary(),
         plan_summary=plan.to_dict(),
         static_ledger=ledger,
