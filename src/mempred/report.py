@@ -1,0 +1,125 @@
+"""Structured JSON, sorted CSV/Markdown operator-event tables, and HTML bundle exporter."""
+
+from __future__ import annotations
+
+import csv
+import datetime
+import hashlib
+import json
+from pathlib import Path
+from typing import Dict
+
+from .schema import GIB, MIB, PredictionResult
+from .visualize import render_prediction_html
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def write_prediction_bundle(result: PredictionResult, out_dir: Path) -> Dict[str, str]:
+    """Write prediction_summary.json, event_table.csv, event_table.md, curve_report.html, and seal.json."""
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+
+    summary_path = out / "prediction_summary.json"
+    summary_path.write_text(
+        json.dumps(result.to_dict(include_events=False), indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    csv_path = out / "event_table.csv"
+    fieldnames = [
+        "event_id",
+        "step",
+        "microbatch",
+        "phase",
+        "source",
+        "module",
+        "op",
+        "before_bytes",
+        "alloc_bytes",
+        "peak_bytes",
+        "free_bytes",
+        "after_bytes",
+        "resident_bytes",
+        "dynamic_bytes",
+    ]
+    with csv_path.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in result.event_table:
+            writer.writerow({k: row[k] for k in fieldnames})
+
+    # Markdown summary + top events sorted by event_id
+    pk = result.steady_peak
+    use_gib = pk["peak_bytes"] >= 512 * MIB
+    div = GIB if use_gib else MIB
+    ulbl = "GiB" if use_gib else "MiB"
+
+    top_rows = sorted(
+        sorted(result.event_table, key=lambda r: r["peak_bytes"], reverse=True)[:40],
+        key=lambda r: r["event_id"],
+    )
+    lines = [
+        f"# `{result.model_summary['name']}` 显存预测事件表与峰值摘要",
+        "",
+        f"- 统计口径: `{result.metric_scope}` (`rank={result.rank}`, `device={result.device_id}`)",
+        f"- 稳态静态常驻基线: `{result.static_ledger.resident_steady_bytes:,}` B (`{result.static_ledger.resident_steady_bytes / div:.4f} {ulbl}`)",
+        f"- 稳态全局峰值: `{pk['peak_bytes']:,}` B (`{pk['peak_bytes'] / div:.4f} {ulbl}`) @ `event_id={pk['event_id']}` (`{pk['op']}`, `{pk['phase']}`)",
+        f"- 冷启 Step 1 峰值: `{result.cold_peak['peak_bytes']:,}` B (`{result.cold_peak['peak_bytes'] / div:.4f} {ulbl}`) @ `{result.cold_peak['op']}`",
+        "",
+        "## 按事件顺序排列的关键高水位算子表 (Top 40 by peak, ordered by `event_id`)",
+        "",
+        f"| event_id | step | phase | source | module | op | peak ({ulbl}) | dynamic ({ulbl}) |",
+        "|---:|---:|---|---|---|---|---:|---:|",
+    ]
+    for r in top_rows:
+        lines.append(
+            f"| {r['event_id']} | {r['step']} | {r['phase']} | {r['source']} | {r['module']} | `{r['op']}` | "
+            f"{r['peak_bytes'] / div:.4f} | {r['dynamic_bytes'] / div:.4f} |"
+        )
+    md_path = out / "event_table.md"
+    md_path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+
+    html_path = out / "curve_report.html"
+    html_path.write_text(render_prediction_html(result), encoding="utf-8", newline="\n")
+
+    pkg_dir = Path(__file__).resolve().parent
+    engine_hashes = {
+        p.name: _sha256_file(p)
+        for p in sorted(pkg_dir.glob("*.py"))
+    }
+    artifact_hashes = {
+        "prediction_summary.json": _sha256_file(summary_path),
+        "event_table.csv": _sha256_file(csv_path),
+        "event_table.md": _sha256_file(md_path),
+        "curve_report.html": _sha256_file(html_path),
+    }
+    seal_payload = {
+        "schema_version": "mempred-seal-v1",
+        "created_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "model": result.model_summary.get("name"),
+        "rank": result.rank,
+        "device_id": result.device_id,
+        "resident_steady_bytes": result.static_ledger.resident_steady_bytes,
+        "steady_peak_bytes": pk["peak_bytes"],
+        "steady_peak_op": pk["op"],
+        "steady_peak_phase": pk["phase"],
+        "artifacts_sha256": artifact_hashes,
+        "engine_source_sha256": engine_hashes,
+    }
+    canonical = json.dumps(seal_payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    seal_payload["bundle_sha256"] = hashlib.sha256(canonical).hexdigest()
+
+    seal_path = out / "seal.json"
+    seal_path.write_text(json.dumps(seal_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+
+    return {
+        "summary_json": str(summary_path),
+        "event_table_csv": str(csv_path),
+        "event_table_md": str(md_path),
+        "curve_report_html": str(html_path),
+        "seal_json": str(seal_path),
+    }

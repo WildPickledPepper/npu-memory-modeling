@@ -1,0 +1,508 @@
+{
+  "hardware": "Ascend 910B2 (64 GiB HBM per card)",
+  "software_versions": [
+    "torch 2.10.0",
+    "torch_npu 2.10.0.post7",
+    "transformers 5.19.0"
+  ],
+  "protocol": {
+    "micro_batch_size": 1,
+    "grad_accum_steps": 1,
+    "weight_dtype": "bf16",
+    "compute_dtype": "bf16",
+    "grad_dtype": "bf16",
+    "moment_dtype": "bf16",
+    "master_dtype": "none",
+    "reduce_dtype_single": "bf16",
+    "reduce_dtype_fsdp": "fp32",
+    "optimizer": "adamw_foreach",
+    "attention_impl": "eager",
+    "loss_impl": "raw_ce",
+    "zero_grad_set_to_none": true,
+    "release_logits_before_backward": true,
+    "reshard_after_forward": true,
+    "all_gather_dual_buffer": true
+  },
+  "cases": [
+    {
+      "case_id": "a1",
+      "model": "Qwen2.5-0.5B",
+      "model_config": "configs/models/heldout/Qwen2.5-0.5B.json",
+      "world_size": 1,
+      "seq_len": 256,
+      "checkpoint": false,
+      "cpu_offload": false,
+      "parameters": 494032768,
+      "step3_base_bytes": 2989605376,
+      "measured_peak_bytes": 4991596032,
+      "measured_trace_peak_bytes": 4965741060,
+      "measured_phase": "optimizer",
+      "measured_trigger": "adam.py:_multi_tensor_adam:791 > adam.py:adam:970 > optimizer.py:maybe_fallback:151 > adam.py:step:248",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 3931317248,
+          "reserved": 6211764224,
+          "end": 3671809024
+        },
+        "backward": {
+          "allocated": 4830639104,
+          "reserved": 6211764224,
+          "end": 3995309056
+        },
+        "optimizer": {
+          "allocated": 4991596032,
+          "reserved": 6211764224,
+          "end": 3995309056
+        },
+        "zero_grad": {
+          "allocated": 3995309056,
+          "reserved": 6211764224,
+          "end": 2989605376
+        }
+      },
+      "memgraph2_predicted_bytes": 4940327936,
+      "memgraph2_predicted_op": "adamw_foreach",
+      "memgraph2_error_pct": -1.0271
+    },
+    {
+      "case_id": "a2",
+      "model": "Qwen2.5-0.5B",
+      "model_config": "configs/models/heldout/Qwen2.5-0.5B.json",
+      "world_size": 1,
+      "seq_len": 2048,
+      "checkpoint": true,
+      "cpu_offload": false,
+      "parameters": 494032768,
+      "step3_base_bytes": 2981205504,
+      "measured_peak_bytes": 6830688256,
+      "measured_trace_peak_bytes": 6826915336,
+      "measured_phase": "backward",
+      "measured_trigger": "at::_ops::_log_softmax_backward_data::redispatch > at::_ops::_log_softmax_backward_data::call > torch::autograd::generated::LogSoftmaxBackward0::apply",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 6236482560,
+          "reserved": 8929673216,
+          "end": 4339271680
+        },
+        "backward": {
+          "allocated": 6830688256,
+          "reserved": 8929673216,
+          "end": 3993866240
+        },
+        "optimizer": {
+          "allocated": 4991898112,
+          "reserved": 8929673216,
+          "end": 3993866240
+        },
+        "zero_grad": {
+          "allocated": 3993866240,
+          "reserved": 8929673216,
+          "end": 2981205504
+        }
+      },
+      "memgraph2_predicted_bytes": 6797815296,
+      "memgraph2_predicted_op": "log_softmax.backward",
+      "memgraph2_error_pct": -0.4813
+    },
+    {
+      "case_id": "b1",
+      "model": "Qwen3-0.6B",
+      "model_config": "configs/models/heldout/Qwen3-0.6B.json",
+      "world_size": 1,
+      "seq_len": 256,
+      "checkpoint": false,
+      "cpu_offload": false,
+      "parameters": 596049920,
+      "step3_base_bytes": 3577780736,
+      "measured_peak_bytes": 5968537600,
+      "measured_trace_peak_bytes": 5961985028,
+      "measured_phase": "optimizer",
+      "measured_trigger": "adam.py:_multi_tensor_adam:791 > adam.py:adam:970 > optimizer.py:maybe_fallback:151 > adam.py:step:248",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 4881724416,
+          "reserved": 7541358592,
+          "end": 4622216192
+        },
+        "backward": {
+          "allocated": 5728145920,
+          "reserved": 7541358592,
+          "end": 4776292352
+        },
+        "optimizer": {
+          "allocated": 5968537600,
+          "reserved": 7541358592,
+          "end": 4776292352
+        },
+        "zero_grad": {
+          "allocated": 4776292352,
+          "reserved": 7541358592,
+          "end": 3577780736
+        }
+      },
+      "memgraph2_predicted_bytes": 5960499712,
+      "memgraph2_predicted_op": "adamw_foreach",
+      "memgraph2_error_pct": -0.1347
+    },
+    {
+      "case_id": "b2",
+      "model": "Qwen3-0.6B",
+      "model_config": "configs/models/heldout/Qwen3-0.6B.json",
+      "world_size": 1,
+      "seq_len": 2048,
+      "checkpoint": true,
+      "cpu_offload": false,
+      "parameters": 596049920,
+      "step3_base_bytes": 3577185792,
+      "measured_peak_bytes": 7458043392,
+      "measured_trace_peak_bytes": 7454877192,
+      "measured_phase": "backward",
+      "measured_trigger": "at::_ops::_log_softmax_backward_data::redispatch > at::_ops::_log_softmax_backward_data::call > torch::autograd::generated::LogSoftmaxBackward0::apply",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 6863837696,
+          "reserved": 9317646336,
+          "end": 4966626816
+        },
+        "backward": {
+          "allocated": 7458043392,
+          "reserved": 9317646336,
+          "end": 4769468416
+        },
+        "optimizer": {
+          "allocated": 5961714688,
+          "reserved": 9317646336,
+          "end": 4769468416
+        },
+        "zero_grad": {
+          "allocated": 4769468416,
+          "reserved": 9317646336,
+          "end": 3577185792
+        }
+      },
+      "memgraph2_predicted_bytes": 7441375744,
+      "memgraph2_predicted_op": "log_softmax.backward",
+      "memgraph2_error_pct": -0.2235
+    },
+    {
+      "case_id": "c1",
+      "model": "SmolLM2-360M",
+      "model_config": "configs/models/heldout/SmolLM2-360M.json",
+      "world_size": 1,
+      "seq_len": 256,
+      "checkpoint": false,
+      "cpu_offload": false,
+      "parameters": 361821120,
+      "step3_base_bytes": 2205472768,
+      "measured_peak_bytes": 3681725440,
+      "measured_trace_peak_bytes": 3652761860,
+      "measured_phase": "optimizer",
+      "measured_trigger": "adam.py:_multi_tensor_adam:791 > adam.py:adam:970 > optimizer.py:maybe_fallback:151 > adam.py:step:248",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 2932793344,
+          "reserved": 4150263808,
+          "end": 2848840704
+        },
+        "backward": {
+          "allocated": 3250113024,
+          "reserved": 4150263808,
+          "end": 2948737024
+        },
+        "optimizer": {
+          "allocated": 3681725440,
+          "reserved": 4150263808,
+          "end": 2948737024
+        },
+        "zero_grad": {
+          "allocated": 2948737024,
+          "reserved": 4150263808,
+          "end": 2205472768
+        }
+      },
+      "memgraph2_predicted_bytes": 3618211456,
+      "memgraph2_predicted_op": "adamw_foreach",
+      "memgraph2_error_pct": -1.7251
+    },
+    {
+      "case_id": "c2",
+      "model": "SmolLM2-360M",
+      "model_config": "configs/models/heldout/SmolLM2-360M.json",
+      "world_size": 1,
+      "seq_len": 2048,
+      "checkpoint": true,
+      "cpu_offload": false,
+      "parameters": 361821120,
+      "step3_base_bytes": 2191849984,
+      "measured_peak_bytes": 3745018880,
+      "measured_trace_peak_bytes": 3711752712,
+      "measured_phase": "backward",
+      "measured_trigger": "at::_ops::_softmax_backward_data::redispatch > at::_ops::_softmax_backward_data::call > torch::autograd::generated::SoftmaxBackward0::apply",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 3359123456,
+          "reserved": 5469372416,
+          "end": 2745705472
+        },
+        "backward": {
+          "allocated": 3745018880,
+          "reserved": 5469372416,
+          "end": 2948130816
+        },
+        "optimizer": {
+          "allocated": 3679026688,
+          "reserved": 5469372416,
+          "end": 2948130816
+        },
+        "zero_grad": {
+          "allocated": 2948130816,
+          "reserved": 5469372416,
+          "end": 2191849984
+        }
+      },
+      "memgraph2_predicted_bytes": 3618211456,
+      "memgraph2_predicted_op": "adamw_foreach",
+      "memgraph2_error_pct": -3.386
+    },
+    {
+      "case_id": "d1",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "model_config": "configs/models/heldout/TinyLlama-1.1B-Chat-v1.0.json",
+      "world_size": 1,
+      "seq_len": 256,
+      "checkpoint": false,
+      "cpu_offload": false,
+      "parameters": 1100048384,
+      "step3_base_bytes": 6739924480,
+      "measured_peak_bytes": 11235658240,
+      "measured_trace_peak_bytes": 11140122628,
+      "measured_phase": "optimizer",
+      "measured_trigger": "adam.py:_multi_tensor_adam:791 > adam.py:adam:970 > optimizer.py:maybe_fallback:151 > adam.py:step:248",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 7781586944,
+          "reserved": 12283019264,
+          "end": 7726144000
+        },
+        "backward": {
+          "allocated": 9271440896,
+          "reserved": 12283019264,
+          "end": 8988318208
+        },
+        "optimizer": {
+          "allocated": 11235658240,
+          "reserved": 12283019264,
+          "end": 8988318208
+        },
+        "zero_grad": {
+          "allocated": 8988318208,
+          "reserved": 12283019264,
+          "end": 6739924480
+        }
+      },
+      "memgraph2_predicted_bytes": 11000484096,
+      "memgraph2_predicted_op": "adamw_foreach",
+      "memgraph2_error_pct": -2.0931
+    },
+    {
+      "case_id": "d2",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "model_config": "configs/models/heldout/TinyLlama-1.1B-Chat-v1.0.json",
+      "world_size": 1,
+      "seq_len": 2048,
+      "checkpoint": true,
+      "cpu_offload": false,
+      "parameters": 1100048384,
+      "step3_base_bytes": 6709511680,
+      "measured_peak_bytes": 11203178496,
+      "measured_trace_peak_bytes": 11109738500,
+      "measured_phase": "optimizer",
+      "measured_trigger": "adam.py:_multi_tensor_adam:791 > adam.py:adam:970 > optimizer.py:maybe_fallback:151 > adam.py:step:248",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 8282966528,
+          "reserved": 12740198400,
+          "end": 7198747648
+        },
+        "backward": {
+          "allocated": 10507234304,
+          "reserved": 12740198400,
+          "end": 8956885504
+        },
+        "optimizer": {
+          "allocated": 11203178496,
+          "reserved": 12740198400,
+          "end": 8956885504
+        },
+        "zero_grad": {
+          "allocated": 8956885504,
+          "reserved": 12740198400,
+          "end": 6709511680
+        }
+      },
+      "memgraph2_predicted_bytes": 11000484096,
+      "memgraph2_predicted_op": "adamw_foreach",
+      "memgraph2_error_pct": -1.8093
+    },
+    {
+      "case_id": "e1",
+      "model": "Qwen2.5-7B-Instruct",
+      "model_config": "configs/models/heldout/Qwen2.5-7B-Instruct.json",
+      "world_size": 4,
+      "seq_len": 512,
+      "checkpoint": true,
+      "cpu_offload": false,
+      "parameters": 7615616512,
+      "step3_base_bytes": 11467363840,
+      "measured_peak_bytes": 19118582784,
+      "measured_trace_peak_bytes": 19090161928,
+      "measured_phase": "optimizer",
+      "measured_trigger": "_fsdp_common.py:_to_dtype_if_needed:166 > _fsdp_collectives.py:foreach_reduce:602 > _contextlib.py:decorate_context:124 > _fsdp_param_group.py:post_backward:566",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 13924600320,
+          "reserved": 28714205184,
+          "end": 11899276800
+        },
+        "backward": {
+          "allocated": 19115440128,
+          "reserved": 28714205184,
+          "end": 15299146752
+        },
+        "optimizer": {
+          "allocated": 19118582784,
+          "reserved": 28714205184,
+          "end": 15299146752
+        },
+        "zero_grad": {
+          "allocated": 15299146752,
+          "reserved": 28714205184,
+          "end": 11467363840
+        }
+      },
+      "memgraph2_predicted_bytes": 19039041792,
+      "memgraph2_predicted_op": "adamw_foreach",
+      "memgraph2_error_pct": -0.416
+    },
+    {
+      "case_id": "e2",
+      "model": "Qwen2.5-7B-Instruct",
+      "model_config": "configs/models/heldout/Qwen2.5-7B-Instruct.json",
+      "world_size": 4,
+      "seq_len": 1024,
+      "checkpoint": true,
+      "cpu_offload": true,
+      "parameters": 7615616512,
+      "step3_base_bytes": 1024,
+      "measured_peak_bytes": 4327006720,
+      "measured_trace_peak_bytes": 4325019656,
+      "measured_phase": "backward",
+      "measured_trigger": "_fsdp_common.py:_to_dtype_if_needed:166 > _fsdp_collectives.py:foreach_reduce:602 > _contextlib.py:decorate_context:124 > _fsdp_param_group.py:post_backward:566",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 2730017280,
+          "reserved": 22236102656,
+          "end": 860407296
+        },
+        "backward": {
+          "allocated": 4327006720,
+          "reserved": 22236102656,
+          "end": 18944
+        },
+        "optimizer": {
+          "allocated": 18944,
+          "reserved": 22236102656,
+          "end": 18944
+        },
+        "zero_grad": {
+          "allocated": 18944,
+          "reserved": 22236102656,
+          "end": 1024
+        }
+      },
+      "memgraph2_predicted_bytes": 3498062336,
+      "memgraph2_predicted_op": "pack_reduce.lm_head",
+      "memgraph2_error_pct": -19.1575
+    },
+    {
+      "case_id": "f1",
+      "model": "Mistral-7B-v0.3",
+      "model_config": "configs/models/heldout/Mistral-7B-v0.3.json",
+      "world_size": 4,
+      "seq_len": 512,
+      "checkpoint": true,
+      "cpu_offload": false,
+      "parameters": 7248023552,
+      "step3_base_bytes": 10872483328,
+      "measured_peak_bytes": 18120684544,
+      "measured_trace_peak_bytes": 18120515588,
+      "measured_phase": "optimizer",
+      "measured_trigger": "adam.py:_multi_tensor_adam:791 > adam.py:adam:970 > optimizer.py:maybe_fallback:151 > adam.py:step:248",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 12316197888,
+          "reserved": 22194159616,
+          "end": 11091410944
+        },
+        "backward": {
+          "allocated": 16540020224,
+          "reserved": 22194159616,
+          "end": 14496522752
+        },
+        "optimizer": {
+          "allocated": 18120684544,
+          "reserved": 22194159616,
+          "end": 14496522752
+        },
+        "zero_grad": {
+          "allocated": 14496522752,
+          "reserved": 22194159616,
+          "end": 10872483328
+        }
+      },
+      "memgraph2_predicted_bytes": 18120059392,
+      "memgraph2_predicted_op": "adamw_foreach",
+      "memgraph2_error_pct": -0.0034
+    },
+    {
+      "case_id": "f2",
+      "model": "Mistral-7B-v0.3",
+      "model_config": "configs/models/heldout/Mistral-7B-v0.3.json",
+      "world_size": 4,
+      "seq_len": 1024,
+      "checkpoint": true,
+      "cpu_offload": true,
+      "parameters": 7248023552,
+      "step3_base_bytes": 1024,
+      "measured_peak_bytes": 2864320512,
+      "measured_trace_peak_bytes": 2863240200,
+      "measured_phase": "backward",
+      "measured_trigger": "at::_ops::_softmax_backward_data::redispatch > at::_ops::_softmax_backward_data::call > torch::autograd::generated::SoftmaxBackward0::apply",
+      "measured_by_phase": {
+        "forward": {
+          "allocated": 1579779584,
+          "reserved": 18436063232,
+          "end": 438881792
+        },
+        "backward": {
+          "allocated": 2864320512,
+          "reserved": 18436063232,
+          "end": 18944
+        },
+        "optimizer": {
+          "allocated": 18944,
+          "reserved": 18436063232,
+          "end": 18944
+        },
+        "zero_grad": {
+          "allocated": 18944,
+          "reserved": 18436063232,
+          "end": 1024
+        }
+      },
+      "memgraph2_predicted_bytes": 1577640448,
+      "memgraph2_predicted_op": "pack_reduce.layer.31",
+      "memgraph2_error_pct": -44.921
+    }
+  ]
+}

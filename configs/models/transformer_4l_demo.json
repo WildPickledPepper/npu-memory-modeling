@@ -1,0 +1,9 @@
+{
+  "model_type": "simple_transformer",
+  "hidden_size": 384,
+  "num_attention_heads": 6,
+  "num_hidden_layers": 4,
+  "intermediate_size": 1536,
+  "vocab_size": 0,
+  "tie_word_embeddings": false
+}

@@ -1,0 +1,85 @@
+{
+  "hardware": "4x Ascend 910B2 (64 GiB HBM per card)",
+  "framework": "FSDPTraining + FSDPTurbo (PyTorch 2.10 + torch_npu)",
+  "effective_model": "Qwen4-MoE 40L (64 experts via modeling source override, hc_count=4)",
+  "cases": [
+    {
+      "case_id": "s1_fsdp4_offload_baseline",
+      "plan_file": "configs/plans/qwen4_s1_fsdp4_offload.json",
+      "status": "MEASURED",
+      "measured_base_gib": 0.015,
+      "measured_alloc_gib": 9.073,
+      "measured_reserved_gib": 13.131,
+      "measured_secondary_peak_gib": 5.875,
+      "measured_peak_location": "LogSoftmaxBackward0 (CrossEntropyLoss backward)",
+      "expected_location_category": "log_softmax_backward",
+      "expected_op_substrings": ["log_softmax.backward"]
+    },
+    {
+      "case_id": "s2_fsdp4_fine_prefetch",
+      "plan_file": "configs/plans/qwen4_s2_fine_prefetch.json",
+      "status": "MEASURED",
+      "measured_base_gib": 0.015,
+      "measured_alloc_gib": 10.020,
+      "measured_reserved_gib": 13.775,
+      "measured_peak_location": "LogSoftmaxBackward0 + prefetched lm_head (+970 MiB vs S1)",
+      "expected_location_category": "log_softmax_backward",
+      "expected_op_substrings": ["log_softmax.backward"]
+    },
+    {
+      "case_id": "s3_hsdp2x2_offload",
+      "plan_file": "configs/plans/qwen4_s3_hsdp2x2_offload.json",
+      "status": "MEASURED",
+      "measured_base_gib": 0.015,
+      "measured_alloc_gib": 24.480,
+      "measured_reserved_gib": 33.227,
+      "measured_peak_location": "_root_post_backward_final_callback / embed_tokens backward (20.20 GiB all-40L FP32 grad 1/2 shards retained for HSDP DP sync + embed bwd)",
+      "expected_location_category": "hsdp_embed_final_callback",
+      "expected_op_substrings": ["embedding", "hsdp"]
+    },
+    {
+      "case_id": "s4_ep4_all2all_offload",
+      "plan_file": "configs/plans/qwen4_s4_ep4_all2all_offload.json",
+      "status": "MEASURED",
+      "measured_base_gib": 0.015,
+      "measured_alloc_gib": 9.073,
+      "measured_reserved_gib": 11.979,
+      "measured_peak_location": "LogSoftmaxBackward0 (EP=4 lowers MoE layer peak & reserved; global peak pinned by raw CE)",
+      "expected_location_category": "log_softmax_backward",
+      "expected_op_substrings": ["log_softmax.backward"]
+    },
+    {
+      "case_id": "s5_seq4k_chunkloss_actoffload",
+      "plan_file": "configs/plans/qwen4_s5_seq4k_chunkloss_actoffload.json",
+      "status": "MEASURED",
+      "measured_base_gib": 0.015,
+      "measured_alloc_gib": 6.153,
+      "measured_reserved_gib": 8.781,
+      "measured_peak_location": "Single linear_attn layer bwd recompute + FSDP2 (async_offload keeps 2x64MiB=0.125 GiB)",
+      "expected_location_category": "linear_layer_backward",
+      "expected_op_substrings": ["layer.", "backward"]
+    },
+    {
+      "case_id": "s6_fsdp4_mbs2_ga4_chunkloss",
+      "plan_file": "configs/plans/qwen4_s6_mbs2_ga4_chunkloss.json",
+      "status": "MEASURED",
+      "measured_base_gib": 0.015,
+      "measured_alloc_gib": 8.289,
+      "measured_reserved_gib": 11.641,
+      "measured_peak_location": "chunkloss_cce_kernels.py:backward (40L HC boundary 2.500 GiB + CCE dual 970MiB lm_head grad + 1940MiB reduce)",
+      "expected_location_category": "chunked_cce_backward",
+      "expected_op_substrings": ["chunked_cce.backward"]
+    },
+    {
+      "case_id": "s7b_npu_fullparam_40l_chunkloss",
+      "plan_file": "configs/plans/qwen4_s7b_npu_full_bf16_cce.json",
+      "status": "MEASURED",
+      "measured_base_gib": 15.804,
+      "measured_alloc_gib": 24.722,
+      "measured_reserved_gib": 28.861,
+      "measured_peak_location": "Bottom linear_attn layer bwd + accumulated BF16 grad shards (model.dtype=bf16 6 B/param base)",
+      "expected_location_category": "bottom_linear_layer_backward",
+      "expected_op_substrings": ["layer.0.", "layer.1."]
+    }
+  ]
+}
