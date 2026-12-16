@@ -1,0 +1,19 @@
+{
+  "_note": "Single-device PyTorch 2.x FP32 training plan matching torchvision ResNet50 snapshot protocol.",
+  "framework_profile": "pytorch_2.x_single",
+  "world_size": 1,
+  "fsdp_size": 1,
+  "sharding_strategy": "none",
+  "grad_accum_steps": 1,
+  "num_steps": 3,
+  "weight_dtype": "fp32",
+  "compute_dtype": "fp32",
+  "reduce_dtype": "fp32",
+  "grad_dtype": "fp32",
+  "master_dtype": "none",
+  "moment_dtype": "fp32",
+  "optimizer": "adamw_foreach",
+  "zero_grad_set_to_none": true,
+  "activation_offload": false,
+  "base_runtime_bytes": 0
+}

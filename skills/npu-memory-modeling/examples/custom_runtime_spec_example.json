@@ -1,0 +1,31 @@
+{
+  "profile_id": "custom:ffn_tp2_ddp2_with_hook",
+  "framework": "Custom-TP+DDP",
+  "version": "1.0",
+  "semantics_notes": "Example showing partial FFN-only TP=2 with DDP Reducer persistent gradient buckets and a declarative symbolic runtime hook.",
+  "param_shard_mode": "auto",
+  "grad_shard_mode": "auto",
+  "opt_shard_mode": "auto",
+  "persistent_grad_buffer": true,
+  "separate_param_grad_copy": false,
+  "tp_default_all_params": false,
+  "tp_rules": [
+    {
+      "pattern": "mlp",
+      "match_field": "role",
+      "tp_size": 2
+    }
+  ],
+  "resident_buffers": [],
+  "custom_hooks": [
+    {
+      "name": "comm_staging_scratch",
+      "phase": "post_backward",
+      "module_pattern": "layer.*",
+      "nbytes": "unit_shard_bytes // 8",
+      "category": "workspace",
+      "dtype": "uint8",
+      "release_at": "post_backward"
+    }
+  ]
+}

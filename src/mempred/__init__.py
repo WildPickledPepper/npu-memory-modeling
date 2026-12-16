@@ -1,17 +1,22 @@
-"""mempred: Offline static-ledger + computation-graph + off-graph peak memory predictor."""
+"""mempred: Model-agnostic source-driven static-ledger + computation-graph + RuntimeSpec predictor."""
 
-from .config import TrainingPlan
+from .config import SUPPORTED_FRAMEWORK_PROFILES, TrainingPlan, is_valid_framework_profile
 from .engine import run_prediction
-from .model_parser import SourceInspectionResult, inspect_modeling_source, load_model_spec
+from .frameworks import FrameworkProfile, get_framework_profile
+from .ir import ModelGraphBuilder, ModelGraphSpec, ModuleBlock, OpNode, TensorSpec
 from .report import write_prediction_bundle
-from .safetensors_check import read_safetensors_headers, verify_model_spec_against_safetensors
+from .runtime_spec import CustomRuntimeHook, ResidentBufferSpec, RuntimeSpec, ShardingRule
+from .safetensors_check import (
+    extract_manifest_from_safetensors,
+    read_safetensors_headers,
+    verify_manifest_against_safetensors,
+)
 from .schema import (
     DTYPE_BYTES,
     GIB,
     MIB,
     BufferSpec,
-    LayerSpec,
-    ModelSpec,
+    ModelManifest,
     ParameterSpec,
     PredictionResult,
     StaticLedger,
@@ -19,29 +24,49 @@ from .schema import (
     normalize_dtype,
 )
 from .snapshot_replay import replay_snapshot
+from .source_inspect import (
+    SourceFactReport,
+    TrainingScriptFactReport,
+    inspect_modeling_source,
+    inspect_training_script,
+)
 from .static_model import compute_interaction, compute_static_ledger
 
 __all__ = [
     "BufferSpec",
+    "CustomRuntimeHook",
     "DTYPE_BYTES",
+    "FrameworkProfile",
     "GIB",
-    "LayerSpec",
     "MIB",
-    "ModelSpec",
+    "ModelGraphBuilder",
+    "ModelGraphSpec",
+    "ModelManifest",
+    "ModuleBlock",
+    "OpNode",
     "ParameterSpec",
     "PredictionResult",
-    "SourceInspectionResult",
+    "ResidentBufferSpec",
+    "RuntimeSpec",
+    "SUPPORTED_FRAMEWORK_PROFILES",
+    "ShardingRule",
+    "SourceFactReport",
     "StaticLedger",
     "StaticStorageEntry",
+    "TensorSpec",
     "TrainingPlan",
+    "TrainingScriptFactReport",
     "compute_interaction",
     "compute_static_ledger",
+    "extract_manifest_from_safetensors",
+    "get_framework_profile",
     "inspect_modeling_source",
-    "load_model_spec",
+    "inspect_training_script",
+    "is_valid_framework_profile",
     "normalize_dtype",
     "read_safetensors_headers",
     "replay_snapshot",
     "run_prediction",
-    "verify_model_spec_against_safetensors",
+    "verify_manifest_against_safetensors",
     "write_prediction_bundle",
 ]

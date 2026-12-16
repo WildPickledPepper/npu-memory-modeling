@@ -1,20 +1,16 @@
 {
+  "_note": "Qwen4 S1 framework plan (model/graph options live in ModelGraphSpec; base_runtime_bytes=0).",
+  "framework_profile": "pytorch_2.10_fsdp2",
   "world_size": 4,
   "fsdp_size": 4,
   "ep_size": 1,
   "sharding_strategy": "fsdp2",
-  "micro_batch_size": 1,
-  "sequence_length": 2048,
   "grad_accum_steps": 1,
   "cpu_offload_params": true,
   "cpu_offload_optimizer": true,
-  "vp_host_by_cpu": true,
-  "fsdp_wrap_granularity": "coarse_layer",
   "fwd_prefetch": 0,
   "bwd_prefetch": 0,
-  "activation_checkpointing": "full_layer",
   "activation_offload": false,
-  "loss_impl": "raw_ce",
   "optimizer": "adamw_fused",
-  "base_runtime_bytes": 16106127
+  "base_runtime_bytes": 0
 }

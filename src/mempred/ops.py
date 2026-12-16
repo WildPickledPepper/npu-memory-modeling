@@ -1,0 +1,976 @@
+"""PyTorch ATen / derivatives.yaml operator primitive library (pure forward & reverse-mode AD)."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from .config import TrainingPlan
+from .graph import MemoryGraph
+from .ir import OpNode
+from .schema import ModelManifest, ParameterSpec, dtype_width, normalize_dtype
+from .static_model import effective_shape_after_tp_ep, lora_adapters_for_param
+
+
+@dataclass
+class TensorState:
+    block_id: Optional[int]
+    shape: Tuple[int, ...]
+    dtype: str
+    requires_grad: bool = True
+
+
+@dataclass
+class OpSavedState:
+    node: OpNode
+    saved_ids: List[int] = field(default_factory=list)
+    extra: Dict[str, Any] = field(default_factory=dict)
+
+
+class GraphExecContext:
+    """Execution state for one forward/backward pass over a `ModelGraphSpec`."""
+
+    def __init__(
+        self,
+        graph: MemoryGraph,
+        manifest: ModelManifest,
+        plan: TrainingPlan,
+        *,
+        param_blocks: Optional[Dict[str, int]] = None,
+        buffer_blocks: Optional[Dict[str, int]] = None,
+        ep_runtime: Any = None,
+    ) -> None:
+        self.g = graph
+        self.manifest = manifest
+        self.plan = plan
+        self.param_map: Dict[str, ParameterSpec] = manifest.param_map()
+        self.param_blocks: Dict[str, int] = dict(param_blocks or {})
+        self.buffer_blocks: Dict[str, int] = dict(buffer_blocks or {})
+        self.unit_weight_ids: Dict[str, List[int]] = {}
+        self.ep_runtime = ep_runtime
+        self.tensors: Dict[str, TensorState] = {}
+        self.grads: Dict[str, Optional[int]] = {}
+        self.unit_full_grads: Dict[str, Dict[str, int]] = {}  # wrap_unit -> {owner_param_name: block_id}
+
+    def clone_for_recompute(self, restored_inputs: Dict[str, TensorState]) -> "GraphExecContext":
+        sub = GraphExecContext(
+            self.g,
+            self.manifest,
+            self.plan,
+            param_blocks=self.param_blocks,
+            buffer_blocks=self.buffer_blocks,
+            ep_runtime=None,  # EP All-to-All buffers are only emitted on non-recompute forward/backward
+        )
+        sub.unit_weight_ids = self.unit_weight_ids
+        sub.tensors = dict(self.tensors)
+        sub.tensors.update(restored_inputs)
+        sub.grads = self.grads
+        sub.unit_full_grads = self.unit_full_grads
+        return sub
+
+    @staticmethod
+    def numel(shape: Sequence[int]) -> int:
+        n = 1
+        for d in shape:
+            n *= int(d)
+        return n
+
+    @classmethod
+    def nbytes(cls, shape: Sequence[int], dtype: str) -> int:
+        return cls.numel(shape) * dtype_width(dtype)
+
+    def resolve_dtype(self, dtype: str) -> str:
+        raw = str(dtype).strip().lower()
+        if raw == "compute":
+            return self.plan.compute_dtype
+        return normalize_dtype(raw)
+
+    def active_weight_inputs(self, param_names: Sequence[str]) -> List[int]:
+        ids: List[int] = []
+        for pname in param_names:
+            owner = self.manifest.resolve_owner_param(pname)
+            if owner.name in self.param_blocks:
+                ids.append(self.param_blocks[owner.name])
+            elif owner.module_group in self.unit_weight_ids:
+                ids.extend(self.unit_weight_ids[owner.module_group])
+        return list(dict.fromkeys(ids))
+
+    def active_buffer_inputs(self, buf_names: Sequence[str]) -> List[int]:
+        return [self.buffer_blocks[b] for b in buf_names if b in self.buffer_blocks]
+
+    def effective_param_shape(self, pname: str) -> Tuple[int, ...]:
+        owner = self.manifest.resolve_owner_param(pname)
+        eff_shape, _ = effective_shape_after_tp_ep(owner, self.plan)
+        return eff_shape
+
+    def _is_param_trainable(self, owner: ParameterSpec) -> bool:
+        if self.plan.inference_only or owner.host_only or not owner.trainable:
+            return False
+        if self.plan.trainable_scope == "head_only":
+            return owner.role in self.plan.head_roles
+        if self.plan.trainable_scope == "lora":
+            return False
+        return True
+
+    def param_grad_targets(self, param_names: Sequence[str]) -> List[Tuple[str, str, Tuple[int, ...], int]]:
+        """Return [(owner_param_name, wrap_unit, shape, full_grad_bytes)] for trainable weights/LoRA adapters."""
+        c_bytes = dtype_width(self.plan.compute_dtype)
+        targets: List[Tuple[str, str, Tuple[int, ...], int]] = []
+        if self.plan.inference_only:
+            return targets
+        for pname in param_names:
+            owner = self.manifest.resolve_owner_param(pname)
+            if owner.host_only or not owner.trainable:
+                continue
+            if self.plan.trainable_scope == "lora":
+                adapters = lora_adapters_for_param(owner, self.plan)
+                for ap in adapters:
+                    ashape, _ = effective_shape_after_tp_ep(ap, self.plan)
+                    nbytes = self.numel(ashape) * c_bytes
+                    if nbytes > 0:
+                        targets.append((ap.name, ap.module_group, ashape, nbytes))
+            elif self._is_param_trainable(owner):
+                eff_shape, _ = effective_shape_after_tp_ep(owner, self.plan)
+                nbytes = self.numel(eff_shape) * c_bytes
+                if nbytes > 0:
+                    targets.append((owner.name, owner.module_group, eff_shape, nbytes))
+        return targets
+
+    def record_param_grad(self, unit_name: str, owner_name: str, grad_bid: int, module: str) -> None:
+        unit_map = self.unit_full_grads.setdefault(unit_name, {})
+        if owner_name in unit_map:
+            prev_bid = unit_map[owner_name]
+            if prev_bid == grad_bid:
+                return
+            prev_blk = self.g.blocks[prev_bid]
+            merged = self.g.temp(
+                f"grad.accumulate_tied.{owner_name}",
+                prev_blk.nbytes,
+                module=module,
+                inputs=[prev_bid, grad_bid],
+                category="full_grad",
+                shape=prev_blk.shape,
+                dtype=prev_blk.dtype,
+                pinned=True,
+                free_ids=[prev_bid, grad_bid],
+            )
+            if merged is not None:
+                unit_map[owner_name] = merged
+        else:
+            unit_map[owner_name] = grad_bid
+
+    def accumulate_tensor_grad(self, tensor_name: str, new_grad_id: Optional[int], module: str) -> None:
+        if new_grad_id is None:
+            return
+        tstate = self.tensors.get(tensor_name)
+        if tstate is not None and not tstate.requires_grad:
+            return
+        prev = self.grads.get(tensor_name)
+        if prev is None:
+            self.grads[tensor_name] = new_grad_id
+            return
+        if prev == new_grad_id:
+            return
+        blk = self.g.blocks[new_grad_id]
+        summed = self.g.temp(
+            f"bwd.acc.{tensor_name}",
+            blk.nbytes,
+            module=module,
+            inputs=[prev, new_grad_id],
+            category="activation",
+            shape=blk.shape,
+            dtype=blk.dtype,
+        )
+        self.grads[tensor_name] = summed
+
+
+def _broadcast_matmul_shape(sa: Tuple[int, ...], sb: Tuple[int, ...], ta: bool, tb: bool) -> Tuple[int, ...]:
+    a_m, a_k = (sa[-1], sa[-2]) if ta else (sa[-2], sa[-1])
+    b_k, b_n = (sb[-1], sb[-2]) if tb else (sb[-2], sb[-1])
+    if a_k != b_k:
+        raise ValueError(f"Matmul inner dim mismatch: {sa} (ta={ta}) vs {sb} (tb={tb})")
+    ba, bb = sa[:-2], sb[:-2]
+    mlen = max(len(ba), len(bb))
+    ba_pad = (1,) * (mlen - len(ba)) + ba
+    bb_pad = (1,) * (mlen - len(bb)) + bb
+    batch = tuple(max(x, y) for x, y in zip(ba_pad, bb_pad))
+    return (*batch, a_m, b_n)
+
+
+def _norm_shape_tail(shape: Tuple[int, ...]) -> Tuple[int, ...]:
+    return (*shape[:-1], 1) if len(shape) >= 2 else (1,)
+
+
+def _emit_param_grads_for_node(
+    ctx: GraphExecContext,
+    node: OpNode,
+    module: str,
+    pfx: str,
+    bwd_inputs: List[Optional[int]],
+    extra_outs: List[Tuple[str, str, int, Tuple[int, ...], str]],
+    dx_specs: List[Tuple[str, Tuple[int, ...], str]],
+) -> None:
+    """Shared backward emitter for ops with trainable parameters + activation gradients."""
+    targets = ctx.param_grad_targets(node.params)
+    outs: List[Tuple[str, str, int, Tuple[int, ...], str]] = []
+    dx_tnames: List[str] = []
+    for tname, shape, dt in dx_specs:
+        tstate = ctx.tensors.get(tname)
+        if tstate is not None and not tstate.requires_grad:
+            continue
+        nbytes = ctx.nbytes(shape, dt)
+        if nbytes <= 0:
+            continue
+        dx_tnames.append(tname)
+        outs.append((f"{pfx}.dx.{tname}", "activation", nbytes, shape, dt))
+    for spec in extra_outs:
+        if spec[2] > 0:
+            outs.append(spec)
+    ws_added = False
+    if ctx.plan.op_workspace_bytes > 0 and node.op in ("linear", "conv2d", "conv1d", "grouped_matmul"):
+        outs.append((f"{pfx}.op_workspace", "workspace", ctx.plan.op_workspace_bytes, (ctx.plan.op_workspace_bytes,), "uint8"))
+        ws_added = True
+    grad_start = len(outs)
+    dw_targets: List[Tuple[str, str]] = []
+    for owner_name, unit_name, gshape, gbytes in targets:
+        if gbytes <= 0:
+            continue
+        dw_targets.append((owner_name, unit_name))
+        outs.append((f"{pfx}.dw.{owner_name}", "full_grad", gbytes, gshape, ctx.plan.compute_dtype))
+
+    emitted = ctx.g.emit(f"{pfx}.backward", module=module, inputs=[x for x in bwd_inputs if x is not None], outputs=outs)
+    for dx_idx, tname in enumerate(dx_tnames):
+        ctx.accumulate_tensor_grad(tname, emitted[dx_idx], module)
+
+    _ = ws_added
+    for idx_g, (owner_name, unit_name) in enumerate(dw_targets):
+        gbid = emitted[grad_start + idx_g]
+        ctx.g.blocks[gbid].pinned = True
+        ctx.record_param_grad(unit_name, owner_name, gbid, module)
+
+
+def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: str = "") -> OpSavedState:
+    """Emit forward storage blocks and record exact tensors needed for reverse-mode AD."""
+    op = node.op
+    pfx = f"{prefix}{node.id}"
+    c_dt = ctx.plan.compute_dtype
+    saved: List[int] = []
+    extra: Dict[str, Any] = {}
+    prev_phase = ctx.g.phase
+    if node.phase:
+        ctx.g.phase = node.phase
+
+    try:
+        w_ids = ctx.active_weight_inputs(node.params)
+        b_ids = ctx.active_buffer_inputs(node.buffers)
+
+        if op == "embedding":
+            x_name = node.inputs[0]
+            x = ctx.tensors[x_name]
+            w_shape = ctx.effective_param_shape(node.params[0])
+            out_shape = (*x.shape, w_shape[-1])
+            bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, c_dt), module=module, inputs=[x.block_id, *w_ids], shape=out_shape, dtype=c_dt)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, c_dt, requires_grad=True)
+            saved = [x.block_id] if x.block_id is not None else []
+
+        elif op == "linear":
+            x_name = node.inputs[0]
+            x = ctx.tensors[x_name]
+            w_shape = ctx.effective_param_shape(node.params[0])
+            out_shape = (*x.shape[:-1], w_shape[0])
+            bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, c_dt), module=module, inputs=[x.block_id, *w_ids], shape=out_shape, dtype=c_dt)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, c_dt, requires_grad=True)
+            saved = [x.block_id] if x.block_id is not None else []
+
+        elif op in ("matmul", "bmm"):
+            a = ctx.tensors[node.inputs[0]]
+            b = ctx.tensors[node.inputs[1]]
+            ta = bool(node.attrs.get("transpose_a", False))
+            tb = bool(node.attrs.get("transpose_b", False))
+            out_shape = _broadcast_matmul_shape(a.shape, b.shape, ta, tb)
+            bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, a.dtype), module=module, inputs=[a.block_id, b.block_id], shape=out_shape, dtype=a.dtype)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, a.dtype, requires_grad=a.requires_grad or b.requires_grad)
+            saved = [x for x in (a.block_id, b.block_id) if x is not None]
+
+        elif op == "conv2d":
+            x = ctx.tensors[node.inputs[0]]
+            w_shape = ctx.effective_param_shape(node.params[0])
+            n, _, h, w = x.shape
+            c_out, _, kh, kw = w_shape
+            stride = int(node.attrs.get("stride", 1))
+            pad = int(node.attrs.get("padding", 0))
+            dil = int(node.attrs.get("dilation", 1))
+            ho = (h + 2 * pad - dil * (kh - 1) - 1) // stride + 1
+            wo = (w + 2 * pad - dil * (kw - 1) - 1) // stride + 1
+            out_shape = (n, c_out, ho, wo)
+            bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, c_dt), module=module, inputs=[x.block_id, *w_ids], shape=out_shape, dtype=c_dt)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, c_dt, requires_grad=True)
+            saved = [x.block_id] if x.block_id is not None else []
+
+        elif op == "conv1d":
+            x = ctx.tensors[node.inputs[0]]
+            w_shape = ctx.effective_param_shape(node.params[0])
+            n, _, l_in = x.shape
+            c_out, _, kl = w_shape
+            stride = int(node.attrs.get("stride", 1))
+            pad = int(node.attrs.get("padding", 0))
+            dil = int(node.attrs.get("dilation", 1))
+            l_out = (l_in + 2 * pad - dil * (kl - 1) - 1) // stride + 1
+            if "slice_len" in node.attrs:
+                l_out = int(node.attrs["slice_len"])
+            out_shape = (n, c_out, l_out)
+            bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, c_dt), module=module, inputs=[x.block_id, *w_ids], shape=out_shape, dtype=c_dt)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, c_dt, requires_grad=True)
+            saved = [x.block_id] if x.block_id is not None else []
+
+        elif op == "batch_norm2d":
+            x = ctx.tensors[node.inputs[0]]
+            c = x.shape[1]
+            out_b, mean_b, inv_b = ctx.g.emit(
+                pfx,
+                module=module,
+                inputs=[x.block_id, *w_ids, *b_ids],
+                outputs=[
+                    (f"{pfx}.out", "activation", ctx.nbytes(x.shape, c_dt), x.shape, c_dt),
+                    (f"{pfx}.save_mean", "activation", c * 4, (c,), "fp32"),
+                    (f"{pfx}.save_invstd", "activation", c * 4, (c,), "fp32"),
+                ],
+            )
+            ctx.tensors[node.outputs[0]] = TensorState(out_b, x.shape, c_dt, requires_grad=True)
+            saved = [tid for tid in (x.block_id, mean_b, inv_b) if tid is not None]
+
+        elif op == "max_pool2d":
+            x = ctx.tensors[node.inputs[0]]
+            n, c, h, w = x.shape
+            k = int(node.attrs.get("kernel_size", 3))
+            stride = int(node.attrs.get("stride", 2))
+            pad = int(node.attrs.get("padding", 1))
+            ho = (h + 2 * pad - k) // stride + 1
+            wo = (w + 2 * pad - k) // stride + 1
+            out_shape = (n, c, ho, wo)
+            out_b, idx_b = ctx.g.emit(
+                pfx,
+                module=module,
+                inputs=[x.block_id],
+                outputs=[
+                    (f"{pfx}.out", "activation", ctx.nbytes(out_shape, c_dt), out_shape, c_dt),
+                    (f"{pfx}.indices", "activation", ctx.nbytes(out_shape, "int64"), out_shape, "int64"),
+                ],
+            )
+            ctx.tensors[node.outputs[0]] = TensorState(out_b, out_shape, c_dt, requires_grad=x.requires_grad)
+            saved = [tid for tid in (x.block_id, idx_b) if tid is not None]
+
+        elif op == "adaptive_avg_pool2d":
+            x = ctx.tensors[node.inputs[0]]
+            oh, ow = node.attrs.get("output_size", (1, 1))
+            out_shape = (x.shape[0], x.shape[1], int(oh), int(ow))
+            bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, c_dt), module=module, inputs=[x.block_id], shape=out_shape, dtype=c_dt)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, c_dt, requires_grad=x.requires_grad)
+            saved = [x.block_id] if x.block_id is not None else []
+
+        elif op in ("flatten", "view", "reshape", "transpose", "permute", "slice"):
+            x = ctx.tensors[node.inputs[0]]
+            if op == "flatten":
+                sd = int(node.attrs.get("start_dim", 1))
+                ed = int(node.attrs.get("end_dim", -1))
+                if ed < 0:
+                    ed = len(x.shape) + ed
+                flat_d = 1
+                for d in x.shape[sd : ed + 1]:
+                    flat_d *= d
+                out_shape = (*x.shape[:sd], flat_d, *x.shape[ed + 1 :])
+            elif op in ("view", "reshape"):
+                raw_s = [int(d) for d in node.attrs["shape"]]
+                neg = [idx for idx, d in enumerate(raw_s) if d == -1]
+                if neg:
+                    known = 1
+                    for d in raw_s:
+                        if d != -1:
+                            known *= d
+                    raw_s[neg[0]] = ctx.numel(x.shape) // max(1, known)
+                out_shape = tuple(raw_s)
+            elif op == "transpose":
+                d0 = int(node.attrs["dim0"])
+                d1 = int(node.attrs["dim1"])
+                lst = list(x.shape)
+                lst[d0], lst[d1] = lst[d1], lst[d0]
+                out_shape = tuple(lst)
+            elif op == "permute":
+                order = [int(d) for d in node.attrs["dims"]]
+                out_shape = tuple(x.shape[d] for d in order)
+            else:
+                dim = int(node.attrs.get("dim", 0))
+                start = int(node.attrs.get("start", 0))
+                end = int(node.attrs.get("end", x.shape[dim]))
+                lst = list(x.shape)
+                lst[dim] = max(0, end - start)
+                out_shape = tuple(lst)
+
+            ctx.g.emit(f"{pfx}({op})", module=module, inputs=[x.block_id])
+            ctx.tensors[node.outputs[0]] = TensorState(x.block_id, out_shape, x.dtype, requires_grad=x.requires_grad)
+
+        elif op == "contiguous":
+            x = ctx.tensors[node.inputs[0]]
+            bid = ctx.g.temp(pfx, ctx.nbytes(x.shape, x.dtype), module=module, inputs=[x.block_id], shape=x.shape, dtype=x.dtype)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, x.dtype, requires_grad=x.requires_grad)
+
+        elif op == "repeat_kv":
+            x = ctx.tensors[node.inputs[0]]
+            n_heads = int(node.attrs["num_heads"])
+            n_kv = int(node.attrs["num_kv_heads"])
+            if n_heads == n_kv:
+                ctx.g.emit(f"{pfx}(noop)", module=module, inputs=[x.block_id])
+                ctx.tensors[node.outputs[0]] = TensorState(x.block_id, x.shape, x.dtype, requires_grad=x.requires_grad)
+            else:
+                out_shape = (x.shape[0], n_heads, *x.shape[2:]) if len(x.shape) >= 3 else (*x.shape[:-1], x.shape[-1] * (n_heads // max(1, n_kv)))
+                bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, x.dtype), module=module, inputs=[x.block_id], shape=out_shape, dtype=x.dtype)
+                ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, x.dtype, requires_grad=x.requires_grad)
+
+        elif op == "cat":
+            ins = [ctx.tensors[n] for n in node.inputs]
+            dim = int(node.attrs.get("dim", -1))
+            base = list(ins[0].shape)
+            if dim < 0:
+                dim += len(base)
+            base[dim] = sum(t.shape[dim] for t in ins)
+            out_shape = tuple(base)
+            bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, ins[0].dtype), module=module, inputs=[t.block_id for t in ins], shape=out_shape, dtype=ins[0].dtype)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, ins[0].dtype, requires_grad=any(t.requires_grad for t in ins))
+            extra["split_sizes"] = [t.shape[dim] for t in ins]
+
+        elif op == "rmsnorm":
+            x = ctx.tensors[node.inputs[0]]
+            up_dt = node.attrs.get("upcast_dtype")
+            if up_dt is not None:
+                up_dt = ctx.resolve_dtype(str(up_dt))
+            if up_dt and up_dt != x.dtype:
+                xf32 = ctx.g.temp(f"{pfx}.to_{up_dt}", ctx.nbytes(x.shape, up_dt), module=module, inputs=[x.block_id], shape=x.shape, dtype=up_dt)
+                rstd = ctx.g.temp(f"{pfx}.rstd", ctx.nbytes(_norm_shape_tail(x.shape), up_dt), module=module, inputs=[xf32], shape=_norm_shape_tail(x.shape), dtype=up_dt)
+                nf32 = ctx.g.temp(f"{pfx}.norm_{up_dt}", ctx.nbytes(x.shape, up_dt), module=module, inputs=[xf32, rstd], shape=x.shape, dtype=up_dt)
+                ncast = ctx.g.temp(f"{pfx}.norm_cast", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[nf32], shape=x.shape, dtype=x.dtype)
+                out = ctx.g.temp(f"{pfx}.out", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[ncast, *w_ids], shape=x.shape, dtype=x.dtype)
+                ctx.tensors[node.outputs[0]] = TensorState(out, x.shape, x.dtype, requires_grad=True)
+                saved = [tid for tid in (xf32, rstd, ncast) if tid is not None]
+                extra["upcast_dtype"] = up_dt
+            else:
+                out, rstd = ctx.g.emit(
+                    pfx,
+                    module=module,
+                    inputs=[x.block_id, *w_ids],
+                    outputs=[
+                        (f"{pfx}.out", "activation", ctx.nbytes(x.shape, x.dtype), x.shape, x.dtype),
+                        (f"{pfx}.rstd", "activation", ctx.nbytes(_norm_shape_tail(x.shape), "fp32"), _norm_shape_tail(x.shape), "fp32"),
+                    ],
+                )
+                ctx.tensors[node.outputs[0]] = TensorState(out, x.shape, x.dtype, requires_grad=True)
+                saved = [tid for tid in (x.block_id, rstd) if tid is not None]
+                extra["upcast_dtype"] = None
+
+        elif op == "layer_norm":
+            x = ctx.tensors[node.inputs[0]]
+            tail = _norm_shape_tail(x.shape)
+            out, mean, rstd = ctx.g.emit(
+                pfx,
+                module=module,
+                inputs=[x.block_id, *w_ids],
+                outputs=[
+                    (f"{pfx}.out", "activation", ctx.nbytes(x.shape, x.dtype), x.shape, x.dtype),
+                    (f"{pfx}.mean", "activation", ctx.nbytes(tail, "fp32"), tail, "fp32"),
+                    (f"{pfx}.rstd", "activation", ctx.nbytes(tail, "fp32"), tail, "fp32"),
+                ],
+            )
+            ctx.tensors[node.outputs[0]] = TensorState(out, x.shape, x.dtype, requires_grad=True)
+            saved = [tid for tid in (x.block_id, mean, rstd) if tid is not None]
+
+        elif op == "relu":
+            x = ctx.tensors[node.inputs[0]]
+            inplace = bool(node.attrs.get("inplace", False))
+            if inplace:
+                ctx.g.emit(f"{pfx}(inplace)", module=module, inputs=[x.block_id])
+                ctx.tensors[node.outputs[0]] = TensorState(x.block_id, x.shape, x.dtype, requires_grad=x.requires_grad)
+                saved = [x.block_id] if x.block_id is not None else []
+            else:
+                bid = ctx.g.temp(pfx, ctx.nbytes(x.shape, x.dtype), module=module, inputs=[x.block_id], shape=x.shape, dtype=x.dtype)
+                ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, x.dtype, requires_grad=x.requires_grad)
+                saved = [bid] if bid is not None else []
+
+        elif op in ("silu", "gelu"):
+            x = ctx.tensors[node.inputs[0]]
+            bid = ctx.g.temp(pfx, ctx.nbytes(x.shape, x.dtype), module=module, inputs=[x.block_id], shape=x.shape, dtype=x.dtype)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, x.dtype, requires_grad=x.requires_grad)
+            saved = [x.block_id] if x.block_id is not None else []
+
+        elif op == "silu_mul":
+            gate = ctx.tensors[node.inputs[0]]
+            up = ctx.tensors[node.inputs[1]]
+            s_gate = ctx.g.temp(f"{pfx}.silu", ctx.nbytes(gate.shape, gate.dtype), module=module, inputs=[gate.block_id], shape=gate.shape, dtype=gate.dtype)
+            out = ctx.g.temp(f"{pfx}.mul", ctx.nbytes(gate.shape, gate.dtype), module=module, inputs=[s_gate, up.block_id], shape=gate.shape, dtype=gate.dtype)
+            ctx.tensors[node.outputs[0]] = TensorState(out, gate.shape, gate.dtype, requires_grad=gate.requires_grad or up.requires_grad)
+            saved = [tid for tid in (gate.block_id, s_gate, up.block_id) if tid is not None]
+
+        elif op == "add":
+            a = ctx.tensors[node.inputs[0]]
+            b = ctx.tensors[node.inputs[1]]
+            inplace = bool(node.attrs.get("inplace", False))
+            if inplace:
+                ctx.g.emit(f"{pfx}(inplace)", module=module, inputs=[a.block_id, b.block_id])
+                ctx.tensors[node.outputs[0]] = TensorState(a.block_id, a.shape, a.dtype, requires_grad=a.requires_grad or b.requires_grad)
+            else:
+                bid = ctx.g.temp(pfx, ctx.nbytes(a.shape, a.dtype), module=module, inputs=[a.block_id, b.block_id], shape=a.shape, dtype=a.dtype)
+                ctx.tensors[node.outputs[0]] = TensorState(bid, a.shape, a.dtype, requires_grad=a.requires_grad or b.requires_grad)
+
+        elif op == "cast":
+            x = ctx.tensors[node.inputs[0]]
+            target_dt = ctx.resolve_dtype(str(node.attrs["dtype"]))
+            if target_dt == x.dtype:
+                ctx.g.emit(f"{pfx}(noop)", module=module, inputs=[x.block_id])
+                ctx.tensors[node.outputs[0]] = TensorState(x.block_id, x.shape, x.dtype, requires_grad=x.requires_grad)
+            else:
+                bid = ctx.g.temp(pfx, ctx.nbytes(x.shape, target_dt), module=module, inputs=[x.block_id], shape=x.shape, dtype=target_dt)
+                ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, target_dt, requires_grad=x.requires_grad)
+
+        elif op == "softmax":
+            x = ctx.tensors[node.inputs[0]]
+            up_dt = node.attrs.get("upcast_dtype", "fp32")
+            out_dt = ctx.resolve_dtype(str(up_dt)) if up_dt else x.dtype
+            bid = ctx.g.temp(f"{pfx}.softmax", ctx.nbytes(x.shape, out_dt), module=module, inputs=[x.block_id], shape=x.shape, dtype=out_dt)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, out_dt, requires_grad=x.requires_grad)
+            saved = [bid] if bid is not None else []
+
+        elif op == "flash_attention":
+            q = ctx.tensors[node.inputs[0]]
+            k = ctx.tensors[node.inputs[1]]
+            v = ctx.tensors[node.inputs[2]]
+            if len(q.shape) == 4:
+                b_sz, nh, s_len, _ = q.shape
+            else:
+                b_sz = 1
+                s_len = q.shape[0]
+                nh = int(node.attrs.get("num_heads", 1))
+            lse_shape = (b_sz, nh, s_len)
+            lse_id, out_id = ctx.g.emit(
+                f"{pfx}.flash",
+                module=module,
+                inputs=[q.block_id, k.block_id, v.block_id],
+                outputs=[
+                    (f"{pfx}.softmax_lse", "activation", ctx.nbytes(lse_shape, "fp32"), lse_shape, "fp32"),
+                    (f"{pfx}.out", "activation", ctx.nbytes(q.shape, c_dt), q.shape, c_dt),
+                ],
+            )
+            ctx.tensors[node.outputs[0]] = TensorState(out_id, q.shape, c_dt, requires_grad=True)
+            saved = [tid for tid in (q.block_id, k.block_id, v.block_id, out_id, lse_id) if tid is not None]
+
+        elif op == "cross_entropy":
+            logits = ctx.tensors[node.inputs[0]]
+            labels = ctx.tensors[node.inputs[1]]
+            up_dt = ctx.resolve_dtype(str(node.attrs.get("upcast_dtype", "fp32")))
+            rel_logits = bool(node.attrs.get("release_logits_before_backward", False))
+            if rel_logits and logits.block_id is not None and logits.dtype != up_dt:
+                ctx.g.blocks[logits.block_id].pinned = True
+            if logits.dtype != up_dt:
+                up_id = ctx.g.temp(f"{pfx}.logits.float", ctx.nbytes(logits.shape, up_dt), module=module, inputs=[logits.block_id], category="logits", shape=logits.shape, dtype=up_dt)
+            else:
+                up_id = logits.block_id
+            probs_id = ctx.g.temp(f"{pfx}.log_softmax.forward", ctx.nbytes(logits.shape, up_dt), module=module, inputs=[up_id], category="loss_buf", shape=logits.shape, dtype=up_dt)
+            loss_id = ctx.g.temp(f"{pfx}.nll_loss.forward", 4, module=module, inputs=[probs_id, labels.block_id], category="loss_buf", shape=(1,), dtype="fp32")
+            if rel_logits and logits.block_id is not None and logits.dtype != up_dt:
+                ctx.g.release("loss.release_logits", [logits.block_id], module=module, external=True)
+            ctx.tensors[node.outputs[0]] = TensorState(loss_id, (1,), "fp32", requires_grad=False)
+            saved = [tid for tid in (probs_id, loss_id, labels.block_id) if tid is not None]
+            if not rel_logits and logits.block_id is not None and logits.dtype != up_dt:
+                saved.append(logits.block_id)
+            extra = {"probs_id": probs_id, "loss_id": loss_id, "labels_id": labels.block_id, "logits_shape": logits.shape, "logits_dtype": logits.dtype, "up_dt": up_dt, "rel_logits": rel_logits, "kept_logits_id": None if rel_logits or logits.dtype == up_dt else logits.block_id}
+
+        elif op == "chunked_cross_entropy":
+            hidden = ctx.tensors[node.inputs[0]]
+            labels = ctx.tensors[node.inputs[1]]
+            w_shape = ctx.effective_param_shape(node.params[0])
+            tokens = max(1, ctx.numel(hidden.shape[:-1]))
+            vocab = w_shape[0]
+            tile_tokens = int(node.attrs.get("tile_tokens", 128))
+            tile_n = min(tokens, tile_tokens)
+            loss_id, tile_id = ctx.g.emit(
+                f"{pfx}.chunked_cce.forward",
+                module=module,
+                inputs=[hidden.block_id, *w_ids, labels.block_id],
+                outputs=[
+                    (f"{pfx}.cce.loss", "loss_buf", 4, (1,), "fp32"),
+                    (f"{pfx}.cce.tile", "loss_buf", tile_n * vocab * 4, (tile_n, vocab), "fp32"),
+                ],
+            )
+            ctx.tensors[node.outputs[0]] = TensorState(loss_id, (1,), "fp32", requires_grad=False)
+            saved = [tid for tid in (hidden.block_id, labels.block_id, loss_id, tile_id) if tid is not None]
+            extra = {"tile_shape": (tile_n, vocab), "loss_id": loss_id}
+
+        elif op == "square_mean_loss":
+            x = ctx.tensors[node.inputs[0]]
+            bid = ctx.g.temp(f"{pfx}.loss.square_mean", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[x.block_id], category="loss_buf", shape=x.shape, dtype=x.dtype)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, x.dtype, requires_grad=False)
+            saved = [bid] if bid is not None else []
+
+        elif op == "grouped_matmul":
+            x = ctx.tensors[node.inputs[0]]
+            w_shape = ctx.effective_param_shape(node.params[0])
+            top_k = int(node.attrs.get("top_k", 1))
+            out_dim = int(node.attrs.get("out_dim", w_shape[1] if len(w_shape) >= 2 else x.shape[-1]))
+            if len(x.shape) == 2 and top_k > 1 and not node.attrs.get("already_routed", False):
+                out_shape = (x.shape[0] * top_k, out_dim)
+            else:
+                out_shape = (*x.shape[:-1], out_dim)
+            bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, c_dt), module=module, inputs=[x.block_id, *w_ids], shape=out_shape, dtype=c_dt)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, c_dt, requires_grad=True)
+            saved = [x.block_id] if x.block_id is not None else []
+
+        elif op == "ep_all_to_all":
+            x = ctx.tensors[node.inputs[0]]
+            if ctx.ep_runtime is not None and ctx.plan.ep_size > 1:
+                bid = ctx.ep_runtime.all_to_all(pfx, module, x.block_id, ctx.nbytes(x.shape, x.dtype))
+                ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, x.dtype, requires_grad=x.requires_grad)
+            else:
+                ctx.tensors[node.outputs[0]] = TensorState(x.block_id, x.shape, x.dtype, requires_grad=x.requires_grad)
+
+        elif op == "custom_op":
+            out_specs = node.attrs.get("outputs", [])
+            if not out_specs:
+                raise ValueError(f"custom_op {node.id!r} requires attrs['outputs']")
+            in_ids = [ctx.tensors[n].block_id for n in node.inputs if n in ctx.tensors]
+            emit_outs: List[Tuple[str, str, int, Tuple[int, ...], str]] = []
+            for spec in out_specs:
+                dt = ctx.resolve_dtype(str(spec.get("dtype", c_dt)))
+                shp = tuple(int(d) for d in spec["shape"])
+                cat = str(spec.get("category", "activation"))
+                emit_outs.append((str(spec["name"]), cat, ctx.nbytes(shp, dt), shp, dt))
+            bids = ctx.g.emit(pfx, module=module, inputs=[*in_ids, *w_ids, *b_ids], outputs=emit_outs)
+            for idx_o, spec in enumerate(out_specs):
+                oname = str(spec["name"])
+                dt = ctx.resolve_dtype(str(spec.get("dtype", c_dt)))
+                shp = tuple(int(d) for d in spec["shape"])
+                rg = bool(spec.get("requires_grad", True))
+                ctx.tensors[oname] = TensorState(bids[idx_o], shp, dt, requires_grad=rg)
+            save_in = set(node.attrs.get("save_inputs", node.inputs))
+            save_out = set(node.attrs.get("save_outputs", ()))
+            for n in node.inputs:
+                if n in save_in and n in ctx.tensors and ctx.tensors[n].block_id is not None:
+                    saved.append(ctx.tensors[n].block_id)  # type: ignore[arg-type]
+            for oname in save_out:
+                if oname in ctx.tensors and ctx.tensors[oname].block_id is not None:
+                    saved.append(ctx.tensors[oname].block_id)  # type: ignore[arg-type]
+
+        else:
+            raise ValueError(f"Unsupported built-in op {op!r} in node {node.id!r}")
+
+        for rname in node.release_inputs_after_forward:
+            t = ctx.tensors.get(rname)
+            if t is not None and t.block_id is not None and not ctx.g.blocks[t.block_id].resident:
+                if ctx.g.blocks[t.block_id].pinned and not ctx.g.blocks[t.block_id].released:
+                    ctx.g.release(f"{pfx}.release.{rname}", [t.block_id], module=module, external=True)
+
+        return OpSavedState(node=node, saved_ids=saved, extra=extra)
+    finally:
+        ctx.g.phase = prev_phase
+
+
+def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) -> None:
+    """Emit reverse-mode AD events consuming `state` and propagating gradients to inputs/params."""
+    node = state.node
+    op = node.op
+    pfx = node.id
+    c_dt = ctx.plan.compute_dtype
+    w_ids = ctx.active_weight_inputs(node.params)
+
+    if op in ("cross_entropy", "chunked_cross_entropy", "square_mean_loss"):
+        ctx.g.phase = "backward"
+        if op == "cross_entropy":
+            ex = state.extra
+            l_shape = ex["logits_shape"]
+            l_dt = ex["logits_dtype"]
+            up_dt = ex["up_dt"]
+            dp = ctx.g.temp(
+                f"{pfx}.nll_loss.backward",
+                ctx.nbytes(l_shape, up_dt),
+                module=module,
+                inputs=[ex["loss_id"], ex["labels_id"]],
+                category="loss_buf",
+                shape=l_shape,
+                dtype=up_dt,
+            )
+            dl_ins = [dp, ex["probs_id"]]
+            if ex.get("kept_logits_id") is not None:
+                dl_ins.append(ex["kept_logits_id"])
+            dl = ctx.g.temp(
+                "log_softmax.backward",
+                ctx.nbytes(l_shape, up_dt),
+                module=module,
+                inputs=dl_ins,
+                category="loss_buf",
+                shape=l_shape,
+                dtype=up_dt,
+            )
+            if l_dt != up_dt:
+                dl_cast = ctx.g.temp(
+                    f"{pfx}.logits.cast_backward",
+                    ctx.nbytes(l_shape, l_dt),
+                    module=module,
+                    inputs=[dl],
+                    category="logits",
+                    shape=l_shape,
+                    dtype=l_dt,
+                )
+            else:
+                dl_cast = dl
+            ctx.accumulate_tensor_grad(node.inputs[0], dl_cast, module)
+            return
+
+        if op == "chunked_cross_entropy":
+            hidden = ctx.tensors[node.inputs[0]]
+            t_shape = state.extra["tile_shape"]
+            t_bytes = ctx.nbytes(t_shape, "fp32")
+            dual_dw = bool(node.attrs.get("dual_dw_buffer", False))
+            outs: List[Tuple[str, str, int, Tuple[int, ...], str]] = [
+                ("head.dx", "activation", ctx.nbytes(hidden.shape, hidden.dtype), hidden.shape, hidden.dtype),
+                ("cce.logits_tile", "loss_buf", t_bytes, t_shape, "fp32"),
+                ("cce.probs_tile", "loss_buf", t_bytes, t_shape, "fp32"),
+                ("cce.dlogits_tile", "loss_buf", t_bytes, t_shape, "fp32"),
+            ]
+            targets = ctx.param_grad_targets(node.params)
+            grad_start = len(outs)
+            for owner_name, _, gshape, gbytes in targets:
+                outs.append((f"{pfx}.{owner_name}.dw", "full_grad", gbytes, gshape, c_dt))
+                if dual_dw:
+                    outs.append((f"{pfx}.{owner_name}.dw_accumulator", "loss_buf", gbytes, gshape, c_dt))
+
+            emitted = ctx.g.emit(
+                "chunked_cce.backward",
+                module=module,
+                inputs=[*state.saved_ids, *w_ids],
+                outputs=outs,
+            )
+            ctx.accumulate_tensor_grad(node.inputs[0], emitted[0], module)
+            step_g = 2 if dual_dw else 1
+            for idx_g, (owner_name, unit_name, _, _) in enumerate(targets):
+                gbid = emitted[grad_start + idx_g * step_g]
+                ctx.g.blocks[gbid].pinned = True
+                ctx.record_param_grad(unit_name, owner_name, gbid, module)
+            return
+
+        # square_mean_loss
+        x = ctx.tensors[node.inputs[0]]
+        dx = ctx.g.temp("loss.backward", ctx.nbytes(x.shape, x.dtype), module=module, inputs=state.saved_ids, shape=x.shape, dtype=x.dtype)
+        ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+        return
+
+    if op == "custom_op":
+        d_outs = [ctx.grads.pop(oname, None) for oname in node.outputs]
+        if all(g is None for g in d_outs):
+            return
+        dx_shapes = node.attrs.get("dx_shapes", {})
+        dx_specs: List[Tuple[str, Tuple[int, ...], str]] = []
+        for in_name in node.inputs:
+            t = ctx.tensors.get(in_name)
+            if t is None or not t.requires_grad:
+                continue
+            shp = tuple(int(d) for d in dx_shapes[in_name]) if in_name in dx_shapes else t.shape
+            dx_specs.append((in_name, shp, t.dtype))
+        extra_outs = []
+        for tspec in node.attrs.get("backward_temps", []):
+            dt = ctx.resolve_dtype(str(tspec.get("dtype", c_dt)))
+            shp = tuple(int(d) for d in tspec["shape"])
+            cat = str(tspec.get("category", "activation"))
+            extra_outs.append((str(tspec["name"]), cat, ctx.nbytes(shp, dt), shp, dt))
+        _emit_param_grads_for_node(
+            ctx, node, module, pfx, [g for g in d_outs if g is not None] + [*state.saved_ids, *w_ids], extra_outs, dx_specs
+        )
+        return
+
+    out_name = node.outputs[0]
+    d_out = ctx.grads.pop(out_name, None)
+    if d_out is None:
+        return
+
+    if op in ("flatten", "view", "reshape", "transpose", "permute", "slice"):
+        x = ctx.tensors[node.inputs[0]]
+        if x.requires_grad:
+            ctx.g.emit(f"{pfx}.backward(view)", module=module, inputs=[d_out])
+            ctx.accumulate_tensor_grad(node.inputs[0], d_out, module)
+        return
+
+    if op == "contiguous":
+        x = ctx.tensors[node.inputs[0]]
+        if x.requires_grad:
+            dx = ctx.g.temp(f"{pfx}.backward", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[d_out], shape=x.shape, dtype=x.dtype)
+            ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+        return
+
+    if op == "repeat_kv":
+        x = ctx.tensors[node.inputs[0]]
+        if not x.requires_grad:
+            return
+        n_heads = int(node.attrs["num_heads"])
+        n_kv = int(node.attrs["num_kv_heads"])
+        if n_heads == n_kv:
+            ctx.g.emit(f"{pfx}.backward(noop)", module=module, inputs=[d_out])
+            ctx.accumulate_tensor_grad(node.inputs[0], d_out, module)
+        else:
+            dx = ctx.g.temp(f"{pfx}.backward", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[d_out], shape=x.shape, dtype=x.dtype)
+            ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+        return
+
+    if op == "cat":
+        sizes: List[int] = state.extra["split_sizes"]
+        if len(sizes) <= 1:
+            ctx.accumulate_tensor_grad(node.inputs[0], d_out, module)
+        else:
+            ctx.g.emit(f"{pfx}.backward(split)", module=module, inputs=[d_out])
+            for in_name in node.inputs:
+                t = ctx.tensors[in_name]
+                if t.requires_grad:
+                    dx = ctx.g.temp(f"{pfx}.backward.{in_name}", ctx.nbytes(t.shape, t.dtype), module=module, inputs=[d_out], shape=t.shape, dtype=t.dtype)
+                    ctx.accumulate_tensor_grad(in_name, dx, module)
+        return
+
+    if op == "add":
+        ctx.g.emit(f"{pfx}.backward(add)", module=module, inputs=[d_out])
+        ctx.accumulate_tensor_grad(node.inputs[0], d_out, module)
+        ctx.accumulate_tensor_grad(node.inputs[1], d_out, module)
+        return
+
+    if op == "cast":
+        x = ctx.tensors[node.inputs[0]]
+        target_dt = ctx.resolve_dtype(str(node.attrs["dtype"]))
+        if target_dt == x.dtype:
+            ctx.accumulate_tensor_grad(node.inputs[0], d_out, module)
+        else:
+            dx = ctx.g.temp(f"{pfx}.cast.backward", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[d_out], shape=x.shape, dtype=x.dtype)
+            ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+        return
+
+    if op == "softmax":
+        x = ctx.tensors[node.inputs[0]]
+        out_dt = ctx.g.blocks[state.saved_ids[0]].dtype if state.saved_ids else x.dtype
+        dx = ctx.g.temp(f"{pfx}.softmax.backward", ctx.nbytes(x.shape, out_dt), module=module, inputs=[d_out, *state.saved_ids], shape=x.shape, dtype=out_dt)
+        ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+        return
+
+    if op in ("relu", "silu", "gelu"):
+        x = ctx.tensors[node.inputs[0]]
+        if op == "relu" and bool(node.attrs.get("inplace", False)):
+            dx = ctx.g.temp(f"{pfx}.backward", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[d_out, *state.saved_ids], shape=x.shape, dtype=x.dtype)
+        else:
+            dx = ctx.g.temp(f"{pfx}.backward", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[d_out, *state.saved_ids], shape=x.shape, dtype=x.dtype)
+        ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+        return
+
+    if op == "silu_mul":
+        g_t = ctx.tensors[node.inputs[0]]
+        u_t = ctx.tensors[node.inputs[1]]
+        outs = []
+        if g_t.requires_grad:
+            outs.append((f"{pfx}.d_gate", "activation", ctx.nbytes(g_t.shape, g_t.dtype), g_t.shape, g_t.dtype))
+        if u_t.requires_grad:
+            outs.append((f"{pfx}.d_up", "activation", ctx.nbytes(u_t.shape, u_t.dtype), u_t.shape, u_t.dtype))
+        if outs:
+            emitted = ctx.g.emit(f"{pfx}.backward", module=module, inputs=[d_out, *state.saved_ids], outputs=outs)
+            idx = 0
+            if g_t.requires_grad:
+                ctx.accumulate_tensor_grad(node.inputs[0], emitted[idx], module)
+                idx += 1
+            if u_t.requires_grad:
+                ctx.accumulate_tensor_grad(node.inputs[1], emitted[idx], module)
+        return
+
+    if op in ("matmul", "bmm"):
+        a = ctx.tensors[node.inputs[0]]
+        b = ctx.tensors[node.inputs[1]]
+        outs = []
+        if a.requires_grad:
+            outs.append((f"{pfx}.da", "activation", ctx.nbytes(a.shape, a.dtype), a.shape, a.dtype))
+        if b.requires_grad:
+            outs.append((f"{pfx}.db", "activation", ctx.nbytes(b.shape, b.dtype), b.shape, b.dtype))
+        if outs:
+            emitted = ctx.g.emit(f"{pfx}.backward", module=module, inputs=[d_out, *state.saved_ids], outputs=outs)
+            idx = 0
+            if a.requires_grad:
+                ctx.accumulate_tensor_grad(node.inputs[0], emitted[idx], module)
+                idx += 1
+            if b.requires_grad:
+                ctx.accumulate_tensor_grad(node.inputs[1], emitted[idx], module)
+        return
+
+    if op == "flash_attention":
+        q, k, v = (ctx.tensors[n] for n in node.inputs[:3])
+        outs = [
+            (f"{pfx}.dq", "activation", ctx.nbytes(q.shape, q.dtype), q.shape, q.dtype),
+            (f"{pfx}.dk", "activation", ctx.nbytes(k.shape, k.dtype), k.shape, k.dtype),
+            (f"{pfx}.dv", "activation", ctx.nbytes(v.shape, v.dtype), v.shape, v.dtype),
+        ]
+        dq, dk, dv = ctx.g.emit(f"{pfx}.flash.backward", module=module, inputs=[d_out, *state.saved_ids], outputs=outs)
+        ctx.accumulate_tensor_grad(node.inputs[0], dq, module)
+        ctx.accumulate_tensor_grad(node.inputs[1], dk, module)
+        ctx.accumulate_tensor_grad(node.inputs[2], dv, module)
+        return
+
+    if op in ("max_pool2d", "adaptive_avg_pool2d"):
+        x = ctx.tensors[node.inputs[0]]
+        dx = ctx.g.temp(f"{pfx}.backward", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[d_out, *state.saved_ids], shape=x.shape, dtype=x.dtype)
+        ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+        return
+
+    if op == "ep_all_to_all":
+        x = ctx.tensors[node.inputs[0]]
+        if ctx.ep_runtime is not None and ctx.plan.ep_size > 1:
+            dx = ctx.ep_runtime.all_to_all(f"{pfx}.backward", module, d_out, ctx.nbytes(x.shape, x.dtype))
+            ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+        else:
+            ctx.accumulate_tensor_grad(node.inputs[0], d_out, module)
+        return
+
+    if op == "rmsnorm":
+        x = ctx.tensors[node.inputs[0]]
+        up_dt = state.extra.get("upcast_dtype")
+        extra_outs: List[Tuple[str, str, int, Tuple[int, ...], str]] = []
+        if up_dt:
+            extra_outs = [
+                (f"{pfx}.bwd.d_norm_{up_dt}", "activation", ctx.nbytes(x.shape, up_dt), x.shape, up_dt),
+                (f"{pfx}.bwd.d_x_{up_dt}", "activation", ctx.nbytes(x.shape, up_dt), x.shape, up_dt),
+            ]
+        _emit_param_grads_for_node(
+            ctx, node, module, pfx, [d_out, *state.saved_ids, *w_ids], extra_outs, [(node.inputs[0], x.shape, x.dtype)]
+        )
+        return
+
+    if op == "embedding":
+        x = ctx.tensors[node.inputs[0]]
+        extra_outs: List[Tuple[str, str, int, Tuple[int, ...], str]] = []
+        acc_dt = node.attrs.get("backward_accum_dtype")
+        if acc_dt is not None and node.params:
+            resolved_dt = ctx.resolve_dtype(str(acc_dt))
+            if resolved_dt != "none":
+                w_shape = ctx.effective_param_shape(node.params[0])
+                extra_outs.append(
+                    (f"{pfx}.accum_workspace", "workspace", ctx.nbytes(w_shape, resolved_dt), w_shape, resolved_dt)
+                )
+        _emit_param_grads_for_node(
+            ctx, node, module, pfx, [d_out, *state.saved_ids, *w_ids], extra_outs, [(node.inputs[0], x.shape, x.dtype)]
+        )
+        return
+
+    if op in ("linear", "conv2d", "conv1d", "batch_norm2d", "layer_norm"):
+        x = ctx.tensors[node.inputs[0]]
+        _emit_param_grads_for_node(
+            ctx, node, module, pfx, [d_out, *state.saved_ids, *w_ids], [], [(node.inputs[0], x.shape, x.dtype)]
+        )
+        return
+
+    if op == "grouped_matmul":
+        x = ctx.tensors[node.inputs[0]]
+        extra_outs = []
+        if bool(node.attrs.get("transpose_weight_in_backward", False)):
+            w_shape = ctx.effective_param_shape(node.params[0])
+            extra_outs.append((f"{pfx}.gmm_transpose", "workspace", ctx.nbytes(w_shape, c_dt), w_shape, c_dt))
+        _emit_param_grads_for_node(
+            ctx, node, module, pfx, [d_out, *state.saved_ids, *w_ids], extra_outs, [(node.inputs[0], x.shape, x.dtype)]
+        )
+        return
+
+    raise ValueError(f"Unsupported built-in op backward for {op!r} in node {node.id!r}")

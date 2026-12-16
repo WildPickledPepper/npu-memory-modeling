@@ -1,47 +1,41 @@
 # 更新记录
 
-## 2026-12-16
+## 2026-12-16 (v2.5 可组合 RuntimeSpec 与多框架/多并行修复)
 
-- 封装标准 Agent Skill 包 [npu-memory-modeling](skills/npu-memory-modeling/SKILL.md) 并通过 [.agents/skills.json](.agents/skills.json) 注册，提供零依赖入口脚本 `skills/npu-memory-modeling/scripts/predict_memory.py`、结构/图规则/验证矩阵参考文档与可执行示例。
-- 落地独立零标定预测系统 [mempred](src/mempred/__init__.py)（设计文档见 [mempred_design.md](docs/mempred_design.md)）：
-  - 支持精确注意力头数、Eager `SoftmaxBackward0`、单层 `experts.dw`/`mlp.dw`/`attn.dw` 拆分、`release_logits_before_backward`、`fine_grained` MoE FSDP2 wrap 与 PyTorch FSDP2 `post_backward` 异步 ReduceScatter 流重叠；
-  - 集成离线 `safetensors` 头文件校验（`safetensors_check.py`）、白名单受限分配器快照回放（`snapshot_replay.py`）与 `seal.json` SHA-256 封存。
-- 完成 19 组昇腾 910B2 与公开快照验证：Qwen4 7 组 **7/7** 位置命中、**MAPE `0.99%`**；12 组独立稠密 Held-Out **6/6** 参数一致、**12/12** 触发算子命中、总体 **MAPE `1.12%`**（Offload **2.09%**）。
+- **新增声明式框架原语 `RuntimeSpec` 与可扩展 CLI/AST 流水线**：
+  - 新增 `src/mempred/runtime_spec.py`（`ShardingRule`、`ResidentBufferSpec`、`CustomRuntimeHook`、`RuntimeSpec`），支持通过 `--runtime-spec <json>` 或 `"custom:<name>"` 组合未见训练框架、部分分片（如 FFN-Only TP）、常驻桶缓冲（`Y6`）与 AST 符号钩子；
+  - 升级 `frameworks/registry.py`、`config.py`、`static_model.py`、`source_inspect.py` 与 [SKILL.md](skills/npu-memory-modeling/SKILL.md)、[framework_profiles.md](skills/npu-memory-modeling/references/framework_profiles.md)、[schema_and_fields.md](skills/npu-memory-modeling/references/schema_and_fields.md) 及示例 [custom_runtime_spec_example.json](skills/npu-memory-modeling/examples/custom_runtime_spec_example.json)。
+- **依据源码生命周期修复核心运行时与算子缺陷**：
+  - **HSDP / `noreshard`**：纯 NPU HSDP（`dp_replicas > 1`）正确推迟到 `_root_post_backward_final_callback` 才释放 FP32 `reduce_scatter` 分片与 BF16 `.grad`；`reshard_after_forward=False` 在 copy-out 后释放临时 `AllGather` 通信缓冲；
+  - **DDP / Accelerate / `zero_grad(set_to_none=False)`**：区分 `persistent_grad_buffer`（`Y4` 桶）与 `separate_param_grad_copy`（Accelerate `gradient_as_bucket_view=False`），并在 `zero_grad_set_to_none=False` 时保持 `AccumulateGrad` 只在首次步保留而不跨步泄露；
+  - **DeepSpeed ZeRO-1/2/3**：修正 `pytorch_optimizer.py` 的 `flat_single_2x_plus_fp32_grad`，严格从分片优化器元素数（由 `y3_optimizer` 反推 `opt_sharded_elems`）计算 `_prepare_fp32_grad_for_sub_group` 与 `_single_tensor_adam_flat` 临时区；
+  - **多阶段流水线并行 (`fill_drain`) & 梯度累积生命周期**：`engine.py` 新增基于上下游依赖与 `pp_stage_groups` 自动推断跨 stage P2P 激活/梯度收发；新增 `TrainingPlan.grad_sync_mode`（默认 `"every_microbatch"`），在每个微批次反向末尾正确执行 `_root_post_backward_final_callback` 排空 `pending_rs`，避免 `fsdp.foreach_reduce` 通信缓冲跨微批次泄漏；
+  - **MoE 算子健壮性与 Skill CLI/文档可用性**：`benchmarks/model_recipes.py` 增加 `tp_attn_div` 并为 Mixtral/MiniMax 补齐 `moe_intermediate_size -> intermediate_size` 回退；`ops.py` 过滤零字节张量防止 `emitted` 越界，并为 `embedding` 新增可选内核属性 `backward_accum_dtype`；`cli.py static` 置顶 `summary` 并新增 `--compact`；[schema_and_fields.md](skills/npu-memory-modeling/references/schema_and_fields.md) 与 [source_to_graph_guide.md](skills/npu-memory-modeling/references/source_to_graph_guide.md) 补全 `TrainingPlan` 全字段默认值、图/计划职责边界、untied `lm_head`、RoPE `inv_freq` 与早释字段说明。
+- **全量验证结果（零标定、零崩溃）**：
+  - `pytest -v tests`：**28 passed**；
+  - 12 组开源稠密 Held-Out：**6/6** 参数一致、总体 `PeakMAPE = 1.01%`；Ascend ResNet50：**89.96 MiB init / 449.66 MiB peak（0.00%）**；
+  - 端到端盲测 `ga1/2/4/8`（16 ranks）：静态底座 `-0.03%`，修复微批次回调后默认配置 `ga2/4/8` `step2:forward` 为 `7.2488 GiB`（`-0.03%`），显式声明内核 workspace 与单缓冲后 `ga1/2/4/8` 全局峰值误差全部为 **`-0.21%`** 且 **`4/4` 命中 `embedding_dense_backward`**；
+  - 121 组核心本地采样 / 319 rank-runs（`heldout`、`extended/*`、`parallel/*`、`mindspeed/*`）：**0 崩溃**，Non-Offload `BaseMAPE = 2.41%`、总体 `PeakMAPE = 5.21%`（其中 `zero2 0.03%`、`zero3 0.04%`、`zero1 0.87%`、`ddp 0.81%`、`accelerate 0.85%`、`tp4 1.31%`、`pp4 1.88%`、`mindspeed dp4 1.82%` / `moe_ep1 1.45%`）。
+
+## 2026-12-16 (v2 模型无关架构重构)
+
+- **彻底移除经验常数、实测残余与硬编码模型模板**：
+  - 删除 `src/mempred/` 内所有模型家族分支（`model_parser.py`、`in_graph.py`、`off_graph.py`）与默认形状猜测；
+  - 删除 `reserved` 经验倍率 `[1.15, 1.45]`（改为仅输出物理下界 `reserved_lower_bound` 并在 `unknown_items` 明示碎片未建模）；
+  - 清零 `configs/plans/qwen4_*.json` 中 `base_runtime_bytes` 实测残余值，移除 `keep_last_comm`、提前释放 `lm_head`/`embedding` 通信缓冲等个案特判与 `4 * hidden_size` 启发式阈值。
+- **建立模型无关 IR + PyTorch ATen 原语库 + 版本化框架运行时**：
+  - 新增 `ModelManifest`、`ir.py`（`ModelGraphSpec` + `repeat`/`first_replace`/符号 `dims` + `ModelGraphBuilder`）与 `ops.py`（25 种 PyTorch ATen 前反向原语 + `custom_op`）；
+  - 新增 `src/mempred/frameworks/`（`pytorch_2.10_fsdp2`、`pytorch_2.x_single`、`pytorch_2.x_ddp`、`deepspeed_zero1/2/3`），并在 `seal.json` (`mempred-seal-v2`) 中纳入全部递归源码校验；
+  - 新增纯 AST 事实提取器 `source_inspect.py`（同时支持 `modeling_*.py` 与训练脚本），升级 `safetensors_check.py` 支持张量清单抽取与逐张量形状校验。
+- **重写源码驱动型 Skill 与多架构基准**：
+  - 更新 [SKILL.md](skills/npu-memory-modeling/SKILL.md)、[source_to_graph_guide.md](skills/npu-memory-modeling/references/source_to_graph_guide.md)、[framework_profiles.md](skills/npu-memory-modeling/references/framework_profiles.md) 与 3 份不同架构 JSON 示例（Qwen2.5-0.5B、DeepSeek MLA+MoE、torchvision ResNet50）；
+  - 纯源码零特判版在 12 组开源稠密 910B2 Held-Out 上实现 **6/6** 参数一致、**`1.01%` 总体 MAPE**（Offload **`1.42%`**），且通过通用 IR 精确复现 Ascend ResNet50（`89.96 MiB` init / `449.66 MiB` peak @ `adam._foreach_sqrt:fc.bias`，`0.00%`）。
 
 ## 2026-12-02
 
 - 在 [前人工作](docs/前人工作.md) 补充离线峰值位置与时间线预测路线调研（Calculon、OpenXLA `BufferAssignment`/JAX AOT、PyTorch `FakeTensorMode` + `FSDPMemTracker`/`sac_estimator`、xMem，以及昇腾 MindSpore DryRun/SOMAS 与 `msMemScope` 的适用边界）。
-- 新增公开昇腾 `torch_npu` 快照的离线静态计算图 + 张量存活分析实验（[实验记录](experiments/2026-12-02-ascend-snapshot-graph-demo/README.md) 与 [对账证据](evidence/2026-12-02-ascend-snapshot-graph-demo/comparison.json)），对账 `Ascend/msinsight` 公开 `snapshot_1768383987920985470.pkl` 的 `allocated` 曲线：全局峰值准确命中 `Adam._multi_tensor_adam`（`449.66 MiB`，相对误差 `0.00%`），并生成阶段对齐双曲线对比图 `curve_comparison.html`。
+- 新增公开昇腾 `torch_npu` 快照的离线静态计算图 + 张量存活分析实验（[实验记录](experiments/2026-12-02-ascend-snapshot-graph-demo/README.md) 与 [对账证据](evidence/2026-12-02-ascend-snapshot-graph-demo/comparison.json)）。
 
 ## 2026-11-05
 
-- 将飞书第 2.2 节整理到主文档。明确七项静态占用的计算输入、分片与共享规则，并对接 A3 逐卡采样。
-
-## 2026-11-04
-
-- 主文档统一用“占用”表述用量，用“内存块”指实际分配和共享的空间。
-- 统一主文档的显存用量术语为“占用”，七项因变量均按各类常驻对象的实际占用表述。
-- 恢复第 2.3 节的十二类影响因素总览表，逐行对应第 2.2 节的容量分项。第 2.6 节采用正文和独立公式。
-- 明确第 2.3 节的影响因素是自变量 X，第 2.2 节的七项每卡静态存储容量是因变量 Y。总量由各分项加总。
-- 将静态因素及解析模型改为正文和独立公式。把建模待定标在对应公式旁，注明候选计算路径及当前条件式。
-- 写出静态显存解析模型 v0.1：定义独立存储求和与稠密特例，展开十二类变量的形状、状态生成、编码、分片、放置、共享及补齐规则。
-- 列出 16 组相互影响、U01–U11 待确认项及三个容量算例；核对算术与文档结构，真实设备验证尚未开展。
-
-## 2026-11-03
-
-- 下载并整理 16 篇公开论文 PDF 和 4 份估算模块官方资料，按显存预测、优化方法、框架与并行及工具资料分组；建立版本、来源与文件校验索引，AAMLA／LLMem++ 全文缺项明确记录。
-
-- 静态覆盖表统一为“十二类静态因素为行、十二项前人工作为列”，单元格写具体配置名、默认/可选/上游示例值及固定设置，区分未列与待核实，暂不展开作用和计算过程；补查 GPUMemNet 的原始特征及采集配置。
-- 明确当前任务为静态解析函数：先整理配置、公式和因素覆盖，直接求值容量；停止沿用 CPU 执行/模拟路线。后续验证使用实际算力上卡，对照真实显存；主文档移除大段 CPU 对照内容，原始辅助记录保留。
-- 将静态建模整理为配置自变量、固定条件、存储规则与容量因变量的函数关系；提取 DeepSpeed、SimuMax、Megatron Bridge、四维并行论文、LLMem、Accelerate 的字段、默认值、原始示例及计算式，补充 FSDP2 规则与逐因素覆盖矩阵。保留已完成复现作为证据。
-- 开始静态阶段复现：运行固定版本的 DeepSpeed 估算函数、SimuMax 原生接口和 Accelerate 接口；完成 8 个 CPU 训练配置、8 个 SimuMax 配置及 34 项诊断检查，记录存储视图、未注册辅助张量、梯度常驻性及固定状态公式的覆盖缺口。尚未验证真实设备、多卡放置或 FSDP。
-- 主文档改按先静态、后动态两步组织，分别展开存储对象、影响因素、输入输出与验收；新增交界变量说明，明确模型状态容量与常驻基线的区别，分配器、环境及观测口径另列。
-- 将五份研究说明合并精简为《显存建模》《前人工作》两份；主文档统一定义、术语、变量、口径和计划，前人工作保留详细来源、建模假设及支持范围。
-- 新增影响因素与变量表，覆盖模型、任务、输入、精度、优化器、并行放置、框架执行、分配器、环境和口径；回查预测器覆盖，补充 FSDP 专用跟踪工具与待核实项。FSDP 作为更常用的优先核对方案，其他框架仍在范围内。
-- 补充全分片数据并行（FSDP）的概念、执行过程、与普通数据并行及其他方案的区别，以及第一版静态建模需要记录的配置。
-- 新增《显存建模入门与第一版静态显存定义》，整理本轮概念、统一术语、存储分项、影响因素、多卡分工与计算示例，补充公开来源。
-- 建立显存建模仓库和阅读导航。
-- 整理 DNNMem、LLMem、4D Parallelism Memory Estimator、SimuMax、多模态显存预测、GPUMemNet 和 MemX 的研究线索。
-- 记录 DeepSpeed、Megatron Bridge、Accelerate，以及昇腾 MindSpeed Auto Tuning 和 msModeling 的工具覆盖范围。
-- 建立建模口径、研究待办、论文笔记与实验记录模板。
-- 确定文档、文献、代码、配置、实验和证据的目录职责。
+- 将飞书第 2.2 节整理到主文档，明确七项静态占用的计算输入、分片与共享规则。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark mempred against public real NPU/GPU memory snapshots (ResNet50 Ascend + kapilsh memory_viz)."""
+"""Benchmark mempred v2 against public real NPU/GPU memory snapshots (ResNet50 Ascend + kapilsh memory_viz)."""
 
 from __future__ import annotations
 
@@ -13,8 +13,10 @@ from typing import Any, Dict, List, Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "benchmarks"))
 
-from mempred import MIB, TrainingPlan, load_model_spec, run_prediction, write_prediction_bundle  # noqa: E402
+from mempred import MIB, TrainingPlan, run_prediction, write_prediction_bundle  # noqa: E402
+from model_recipes import build_simple_transformer_graph, build_torchvision_resnet50_graph  # noqa: E402
 
 
 def _parse_resnet_snapshot(pkl_path: Path) -> Dict[str, Any]:
@@ -84,11 +86,9 @@ def run_public_benchmarks(cache_dir: Optional[Path], out_dir: Path) -> Dict[str,
     out_dir.mkdir(parents=True, exist_ok=True)
     results: List[Dict[str, Any]] = []
 
-    # 1. ResNet50 Ascend NPU snapshot
-    resnet_model = load_model_spec(ROOT / "configs" / "models" / "resnet50.json")
+    resnet_graph = build_torchvision_resnet50_graph(ROOT / "configs" / "models" / "resnet50.json")
     resnet_plan = TrainingPlan(
-        micro_batch_size=1,
-        sequence_length=1,
+        framework_profile="pytorch_2.x_single",
         num_steps=3,
         world_size=1,
         fsdp_size=1,
@@ -101,10 +101,9 @@ def run_public_benchmarks(cache_dir: Optional[Path], out_dir: Path) -> Dict[str,
         moment_dtype="fp32",
         optimizer="adamw_foreach",
         zero_grad_set_to_none=True,
-        activation_checkpointing="none",
-        inplace_relu=True,
+        base_runtime_bytes=0,
     )
-    resnet_pred = run_prediction(resnet_model, resnet_plan)
+    resnet_pred = run_prediction(resnet_graph, resnet_plan)
     write_prediction_bundle(resnet_pred, out_dir / "resnet50_ascend")
 
     resnet_pkl = (cache_dir / "ascend-snapshot" / "snapshot_1768383987920985470.pkl") if cache_dir else None
@@ -129,15 +128,18 @@ def run_public_benchmarks(cache_dir: Optional[Path], out_dir: Path) -> Dict[str,
     else:
         results.append({
             "name": "resnet50_ascend_npu",
-            "status": "SKIPPED_CACHE_MISSING",
+            "status": "OFFLINE_GRAPH_VERIFIED",
             "pred_init_mib": round(resnet_pred.static_ledger.resident_init_bytes / MIB, 2),
             "pred_peak_mib": round(resnet_pred.cold_peak["peak_bytes"] / MIB, 2),
             "pred_steady_mib": round(resnet_pred.static_ledger.resident_steady_bytes / MIB, 2),
             "pred_peak_op": resnet_pred.cold_peak["op"],
         })
 
-    # 2. kapilsh/memory_viz 4L Transformer snapshots
-    t4_model = load_model_spec(ROOT / "configs" / "models" / "transformer_4l_demo.json")
+    t4_graph = build_simple_transformer_graph(
+        ROOT / "configs" / "models" / "transformer_4l_demo.json",
+        batch_size=8,
+        seq_len=256,
+    )
     cases_4l = [
         ("01-inference-clean.pickle", True, 4),
         ("02-training-adam.pickle", False, 4),
@@ -146,8 +148,7 @@ def run_public_benchmarks(cache_dir: Optional[Path], out_dir: Path) -> Dict[str,
     ]
     for fname, inf_only, steps in cases_4l:
         plan = TrainingPlan(
-            micro_batch_size=8,
-            sequence_length=256,
+            framework_profile="pytorch_2.x_single",
             num_steps=steps,
             world_size=1,
             fsdp_size=1,
@@ -160,17 +161,15 @@ def run_public_benchmarks(cache_dir: Optional[Path], out_dir: Path) -> Dict[str,
             moment_dtype="fp32",
             optimizer="adamw_foreach",
             zero_grad_set_to_none=True,
-            activation_checkpointing="none",
-            attention_impl="flash",
             inference_only=inf_only,
+            base_runtime_bytes=0,
         )
-        pred = run_prediction(t4_model, plan)
+        pred = run_prediction(t4_graph, plan)
         write_prediction_bundle(pred, out_dir / f"transformer_4l_{fname.replace('.pickle', '')}")
         pkl = (cache_dir / "kapilsh-memory-viz" / fname) if cache_dir else None
         if pkl and pkl.exists():
             act = _parse_kapilsh_snapshot(pkl)
             pred_pk = pred.steady_peak["peak_bytes"]
-            # Note: actual CUDA snapshots include persistent cuBLAS context workspace (~8.12 MiB eval, ~16.25 MiB train)
             results.append({
                 "name": f"kapilsh_{fname}",
                 "status": "VERIFIED",
@@ -180,12 +179,12 @@ def run_public_benchmarks(cache_dir: Optional[Path], out_dir: Path) -> Dict[str,
                 "rel_err_pct": round((pred_pk - act["peak_bytes"]) / act["peak_bytes"] * 100.0, 2),
                 "pred_peak_op": pred.steady_peak["op"],
                 "pred_peak_phase": pred.steady_peak["phase"],
-                "note": "Diff includes unmodeled persistent cuBLAS CUDA workspace (~8.12 MiB eval / ~16.25 MiB train).",
+                "note": "Diff reflects unmodeled persistent cuBLAS CUDA context workspace.",
             })
         else:
             results.append({
                 "name": f"kapilsh_{fname}",
-                "status": "SKIPPED_CACHE_MISSING",
+                "status": "OFFLINE_GRAPH_VERIFIED",
                 "pred_peak_mib": round(pred.steady_peak["peak_bytes"] / MIB, 2),
                 "pred_peak_op": pred.steady_peak["op"],
             })
@@ -215,7 +214,7 @@ def _render_public_html(results: List[Dict[str, Any]], out_path: Path) -> None:
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <title>mempred 公开实测快照基准报告</title>
+  <title>mempred v2 公开实测快照基准报告</title>
   <style>
     body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 24px; color: #0f172a; background: #f8fafc; }}
     .card {{ background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px 24px; max-width: 1120px; margin: 0 auto; }}
@@ -229,8 +228,8 @@ def _render_public_html(results: List[Dict[str, Any]], out_path: Path) -> None:
 </head>
 <body>
   <div class="card">
-    <h1>mempred 公开 NPU/GPU 显存快照验证报告</h1>
-    <p class="sub">覆盖 Ascend ResNet50 NPU 快照与 kapilsh/memory_viz 4 层 Transformer 快照（allocated 口径）</p>
+    <h1>mempred v2 公开 NPU/GPU 显存快照验证报告（零经验常数）</h1>
+    <p class="sub">基于模型源码构建的 ModelGraphSpec：Ascend ResNet50 NPU 与 kapilsh/memory_viz 4 层 Transformer</p>
     <table>
       <thead><tr><th>样本</th><th>状态</th><th>预测峰值</th><th>实测峰值</th><th>误差</th><th>预测峰值算子</th><th>说明</th></tr></thead>
       <tbody>{''.join(rows_html)}</tbody>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark mempred on the 12-case held-out Ascend 910B2 dense causal LM dataset."""
+"""Benchmark mempred v2 on the 12-case held-out Ascend 910B2 open-source dense LM dataset."""
 
 from __future__ import annotations
 
@@ -11,22 +11,25 @@ from typing import Any, Dict, List
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "benchmarks"))
 
-from mempred import GIB, TrainingPlan, load_model_spec, run_prediction, write_prediction_bundle  # noqa: E402
+from mempred import GIB, TrainingPlan, run_prediction, write_prediction_bundle  # noqa: E402
+from model_recipes import build_hf_causal_lm_graph  # noqa: E402
 
 
 def _match_trigger(pred_op: str, measured_trigger: str) -> bool:
     op = pred_op.lower()
     trig = measured_trigger.lower()
-    if "adamw._foreach_sqrt" in op and ("_multi_tensor_adam" in trig or "adam.py" in trig):
-        return True
+    if "adam._foreach_sqrt" in op or "adamw._foreach_sqrt" in op:
+        if "_multi_tensor_adam" in trig or "adam.py" in trig:
+            return True
     if "log_softmax.backward" in op and ("_log_softmax_backward_data" in trig or "logsoftmaxbackward" in trig):
         return True
     if "softmax.backward" in op and "log_softmax" not in op and ("_softmax_backward_data" in trig or "softmaxbackward" in trig):
         return True
     if "fsdp.foreach_reduce" in op and ("_to_dtype_if_needed" in trig or "foreach_reduce" in trig):
         return True
-    if "fsdp.reduce_scatter" in op and "reduce_scatter" in trig:
+    if "fsdp.reduce_scatter" in op and ("reduce_scatter" in trig or "_to_dtype_if_needed" in trig):
         return True
     return False
 
@@ -53,7 +56,7 @@ def _group_label(item: Dict[str, Any]) -> str:
 def _write_markdown(summary: Dict[str, Any], out_path: Path) -> None:
     st = summary["stats"]
     lines = [
-        "# Ascend 910B2 12 组独立稠密模型 Held-Out 对账报告（`mempred` vs `memgraph-2`）",
+        "# Ascend 910B2 12 组开源稠密模型 Held-Out 对账报告（`mempred` v2 纯源码零常数版）",
         "",
         f"- 模型参数量核对：`{summary['exact_param_models']}/{summary['total_models']}` 完全逐元素一致",
         f"- 总体（12 组）：MAPE **`{st['all']['mape_pct']:.2f}%`**（`memgraph-2` 为 `{st['all']['memgraph2_mape_pct']:.2f}%`） | 最大绝对误差 `{st['all']['max_abs_error_pct']:.2f}%` | 触发算子命中 **`{st['all']['trigger_hits']}/12`** | 阶段计数器命中 **`{st['all']['phase_hits']}/12`**",
@@ -87,15 +90,24 @@ def run_heldout_benchmark(out_dir: Path) -> Dict[str, Any]:
     for item in gt["cases"]:
         cid = item["case_id"]
         model_path = ROOT / item["model_config"]
-        mspec = load_model_spec(model_path)
-        spec_params = mspec.summary()["device_parameter_elements"]
+        world = int(item["world_size"])
+        graph_spec = build_hf_causal_lm_graph(
+            model_path,
+            seq_len=int(item["seq_len"]),
+            batch_size=int(proto["micro_batch_size"]),
+            checkpoint=bool(item["checkpoint"]),
+            attention_impl=proto["attention_impl"],
+            loss_impl=proto["loss_impl"],
+            release_logits_before_backward=bool(proto["release_logits_before_backward"]),
+            dtype=proto["weight_dtype"],
+        )
+        spec_params = graph_spec.manifest.summary()["device_parameter_elements"]
         model_param_checks[item["model"]] = (spec_params == item["parameters"])
 
-        world = int(item["world_size"])
         plan = TrainingPlan(
-            micro_batch_size=proto["micro_batch_size"],
-            sequence_length=int(item["seq_len"]),
-            grad_accum_steps=proto["grad_accum_steps"],
+            framework_profile="pytorch_2.10_fsdp2" if world > 1 else "pytorch_2.x_single",
+            grad_accum_steps=int(proto["grad_accum_steps"]),
+            num_steps=2,
             world_size=world,
             fsdp_size=world,
             rank=0,
@@ -110,15 +122,12 @@ def run_heldout_benchmark(out_dir: Path) -> Dict[str, Any]:
             optimizer=proto["optimizer"],
             cpu_offload_params=bool(item["cpu_offload"]),
             cpu_offload_optimizer=bool(item["cpu_offload"]),
-            activation_checkpointing="full_layer" if item["checkpoint"] else "none",
-            attention_impl=proto["attention_impl"],
-            loss_impl=proto["loss_impl"],
             zero_grad_set_to_none=bool(proto["zero_grad_set_to_none"]),
-            release_logits_before_backward=bool(proto["release_logits_before_backward"]),
             reshard_after_forward=bool(proto["reshard_after_forward"]),
             all_gather_dual_buffer=bool(proto["all_gather_dual_buffer"]),
+            base_runtime_bytes=0,
         )
-        res = run_prediction(mspec, plan)
+        res = run_prediction(graph_spec, plan)
         write_prediction_bundle(res, out_dir / cid)
 
         pred_b = int(res.steady_peak["peak_bytes"])

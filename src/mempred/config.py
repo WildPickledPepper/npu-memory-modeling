@@ -1,4 +1,4 @@
-"""Unified declarative TrainingPlan configuration and validation."""
+"""Unified declarative framework-side TrainingPlan configuration and validation."""
 
 from __future__ import annotations
 
@@ -7,32 +7,54 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
+from .runtime_spec import RuntimeSpec
 from .schema import normalize_dtype
+
+SUPPORTED_FRAMEWORK_PROFILES: Tuple[str, ...] = (
+    "pytorch_2.10_fsdp2",
+    "pytorch_2.x_single",
+    "pytorch_2.x_ddp",
+    "deepspeed_zero1",
+    "deepspeed_zero2",
+    "deepspeed_zero3",
+)
+
+
+def is_valid_framework_profile(profile_id: str) -> bool:
+    return (
+        profile_id in SUPPORTED_FRAMEWORK_PROFILES
+        or profile_id == "custom"
+        or profile_id.startswith("custom:")
+    )
 
 
 @dataclass(frozen=True)
 class TrainingPlan:
-    # Workload
-    micro_batch_size: int = 1
-    sequence_length: int = 2048
-    microbatch_seq_lens: Optional[Tuple[int, ...]] = None
+    # Version-pinned preset or declarative "custom[:name]" + RuntimeSpec
+    framework_profile: str = "pytorch_2.10_fsdp2"
+    runtime_spec: Optional[RuntimeSpec] = None
+
+    # Iteration & accumulation
     grad_accum_steps: int = 1
+    grad_sync_mode: str = "every_microbatch"  # every_microbatch | last_microbatch
     num_steps: int = 2
 
-    # Parallelism
+    # Parallel topology
     world_size: int = 1
     fsdp_size: int = 1
     tp_size: int = 1
     pp_size: int = 1
     pp_stage: int = 0
-    pp_schedule: str = "none"  # none | 1f1b
+    pp_schedule: str = "none"  # none | 1f1b | fill_drain
+    pp_stage_groups: Optional[Dict[int, Tuple[str, ...]]] = None
     cp_size: int = 1
     ep_size: int = 1
     rank: int = 0
     device_id: int = 0
 
-    # Sharding strategy
-    sharding_strategy: str = "fsdp2"  # none | ddp | zero1 | zero2 | zero3 | fsdp2 | hsdp
+    # Sharding & wrapping
+    sharding_strategy: str = "fsdp2"  # none | ddp | zero1 | zero2 | zero3 | fsdp2 | hsdp | custom
+    wrap_units: Optional[Tuple[str, ...]] = None
 
     # Precision & quantization
     weight_dtype: str = "bf16"
@@ -48,7 +70,8 @@ class TrainingPlan:
     # Trainable scope & PEFT
     trainable_scope: str = "full"  # full | head_only | lora
     lora_rank: int = 8
-    lora_targets: Tuple[str, ...] = ("linear",)
+    lora_target_patterns: Tuple[str, ...] = ()
+    head_roles: Tuple[str, ...] = ("head", "fc")
 
     # Optimizer & gradients
     optimizer: str = "adamw_fused"  # adamw_foreach | adamw_fused | adamw_single | sgd | adafactor
@@ -57,36 +80,33 @@ class TrainingPlan:
     zero_grad_set_to_none: bool = True
     resident_grad_budget_bytes: int = 0
 
-    # Offload, prefetch, checkpointing, FSDP wrap
+    # Offload, prefetch, overlap & checkpointing
     cpu_offload_params: bool = False
     cpu_offload_optimizer: bool = False
-    vp_host_by_cpu: bool = True
-    fsdp_wrap_granularity: str = "coarse_layer"  # coarse_layer | fine_grained
+    reshard_after_forward: bool = True
+    all_gather_dual_buffer: bool = True
     fwd_prefetch: int = 0
     bwd_prefetch: int = 0
     async_reduce_scatter_overlap: bool = True
-    all_gather_dual_buffer: bool = True
     hsdp_defer_replica_sync: Optional[bool] = None
-    activation_checkpointing: str = "full_layer"  # none | full_layer | selective_linear_only
     activation_offload: bool = False
     activation_offload_prefetch_window: int = 2
 
-    # Kernels, workspace & allocator
-    attention_impl: str = "flash"  # flash | eager
-    loss_impl: str = "raw_ce"  # raw_ce | chunked_cce
-    cce_tile_tokens: int = 128
+    # Explicit vendor runtime/operator workspaces (default 0; never empirically estimated)
     base_runtime_bytes: int = 0
     init_workspace_bytes: int = 0
     op_workspace_bytes: int = 0
-    reserved_overhead_low: float = 1.15
-    reserved_overhead_high: float = 1.45
     inference_only: bool = False
-    inplace_relu: bool = True
-    release_logits_before_backward: bool = False
-    reshard_after_forward: bool = True
 
     def __post_init__(self) -> None:
-        # Normalize dtype fields using object.__setattr__ (frozen dataclass)
+        if not is_valid_framework_profile(self.framework_profile):
+            raise ValueError(
+                f"Unsupported framework_profile {self.framework_profile!r}; "
+                f"expected one of {SUPPORTED_FRAMEWORK_PROFILES} or 'custom[:name]'"
+            )
+        if self.runtime_spec is not None and isinstance(self.runtime_spec, dict):
+            object.__setattr__(self, "runtime_spec", RuntimeSpec.from_dict(self.runtime_spec))
+
         for field_name in (
             "weight_dtype",
             "compute_dtype",
@@ -102,8 +122,6 @@ class TrainingPlan:
             raise ValueError(f"master_dtype must be 'none' or 'fp32', got {self.master_dtype!r}")
 
         positive_ints = (
-            "micro_batch_size",
-            "sequence_length",
             "grad_accum_steps",
             "num_steps",
             "world_size",
@@ -114,7 +132,6 @@ class TrainingPlan:
             "ep_size",
             "lora_rank",
             "quant_group_size",
-            "cce_tile_tokens",
             "activation_offload_prefetch_window",
         )
         for k in positive_ints:
@@ -150,30 +167,33 @@ class TrainingPlan:
         if self.world_size % self.ep_size != 0:
             raise ValueError("world_size must be divisible by ep_size")
 
-        if self.sharding_strategy not in ("none", "ddp", "zero1", "zero2", "zero3", "fsdp2", "hsdp"):
+        if self.sharding_strategy not in ("none", "ddp", "zero1", "zero2", "zero3", "fsdp2", "hsdp", "custom"):
             raise ValueError(f"Unsupported sharding_strategy: {self.sharding_strategy!r}")
-        if self.pp_schedule not in ("none", "1f1b"):
+        if self.grad_sync_mode not in ("every_microbatch", "last_microbatch"):
+            raise ValueError(
+                f"Unsupported grad_sync_mode {self.grad_sync_mode!r}; expected 'every_microbatch' or 'last_microbatch'"
+            )
+        if self.pp_schedule not in ("none", "1f1b", "fill_drain"):
             raise ValueError(f"Unsupported pp_schedule: {self.pp_schedule!r}")
         if self.trainable_scope not in ("full", "head_only", "lora"):
             raise ValueError(f"Unsupported trainable_scope: {self.trainable_scope!r}")
         if self.optimizer not in ("adamw_foreach", "adamw_fused", "adamw_single", "sgd", "adafactor"):
             raise ValueError(f"Unsupported optimizer: {self.optimizer!r}")
-        if self.fsdp_wrap_granularity not in ("coarse_layer", "fine_grained"):
-            raise ValueError(f"Unsupported fsdp_wrap_granularity: {self.fsdp_wrap_granularity!r}")
-        if self.activation_checkpointing not in ("none", "full_layer", "selective_linear_only"):
-            raise ValueError(f"Unsupported activation_checkpointing: {self.activation_checkpointing!r}")
-        if self.activation_offload and self.activation_checkpointing == "none":
-            raise ValueError("activation_offload requires activation checkpointing")
-        if self.attention_impl not in ("flash", "eager"):
-            raise ValueError(f"Unsupported attention_impl: {self.attention_impl!r}")
-        if self.loss_impl not in ("raw_ce", "chunked_cce"):
-            raise ValueError(f"Unsupported loss_impl: {self.loss_impl!r}")
         if self.quant_bits is not None and self.quant_bits not in (2, 3, 4, 8):
             raise ValueError(f"Unsupported quant_bits: {self.quant_bits!r}")
 
-        if self.microbatch_seq_lens is not None:
-            object.__setattr__(self, "microbatch_seq_lens", tuple(int(x) for x in self.microbatch_seq_lens))
-        object.__setattr__(self, "lora_targets", tuple(str(x) for x in self.lora_targets))
+        if self.wrap_units is not None:
+            object.__setattr__(self, "wrap_units", tuple(str(x) for x in self.wrap_units))
+        if self.pp_stage_groups is not None:
+            normalized_pp = {int(k): tuple(str(g) for g in v) for k, v in self.pp_stage_groups.items()}
+            object.__setattr__(self, "pp_stage_groups", normalized_pp)
+        object.__setattr__(self, "lora_target_patterns", tuple(str(x) for x in self.lora_target_patterns))
+        object.__setattr__(self, "head_roles", tuple(str(x) for x in self.head_roles))
+
+    def resolved_runtime_spec(self) -> RuntimeSpec:
+        from .frameworks.registry import get_framework_profile
+
+        return get_framework_profile(self.framework_profile, self.runtime_spec).default_runtime_spec
 
     @property
     def dp_replicas(self) -> int:
@@ -184,35 +204,49 @@ class TrainingPlan:
     def effective_hsdp_defer_sync(self) -> bool:
         if self.hsdp_defer_replica_sync is not None:
             return self.hsdp_defer_replica_sync
-        return (
-            self.sharding_strategy in ("fsdp2", "hsdp")
-            and self.dp_replicas > 1
-            and self.cpu_offload_params
-        )
+        rs = self.resolved_runtime_spec()
+        if rs.defer_dp_allreduce_to_root is not None:
+            return bool(rs.defer_dp_allreduce_to_root) and self.dp_replicas > 1
+        return self.sharding_strategy in ("fsdp2", "hsdp") and self.dp_replicas > 1
 
     @property
     def effective_cpu_offload_optimizer(self) -> bool:
         return self.cpu_offload_optimizer or self.cpu_offload_params
 
     @property
-    def step_microbatches(self) -> Tuple[int, ...]:
-        if self.microbatch_seq_lens is not None:
-            return self.microbatch_seq_lens
-        return (self.sequence_length,) * self.grad_accum_steps
+    def effective_persistent_grad_buffer(self) -> bool:
+        return self.resolved_runtime_spec().effective_persistent_grad_buffer(
+            self.cpu_offload_params,
+            self.zero_grad_set_to_none,
+        )
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
+        if self.runtime_spec is not None:
+            d["runtime_spec"] = self.runtime_spec.to_dict()
+        if self.pp_stage_groups is not None:
+            d["pp_stage_groups"] = {str(k): list(v) for k, v in self.pp_stage_groups.items()}
         d["dp_replicas"] = self.dp_replicas
         d["effective_hsdp_defer_sync"] = self.effective_hsdp_defer_sync
+        d["effective_persistent_grad_buffer"] = self.effective_persistent_grad_buffer
         return d
 
     @classmethod
     def from_dict(cls, raw: Dict[str, Any]) -> "TrainingPlan":
+        unknown = [k for k in raw if k not in cls.__dataclass_fields__ and not str(k).startswith("_")]
+        if unknown:
+            raise ValueError(f"Unknown TrainingPlan fields: {unknown}")
         valid = {k: v for k, v in raw.items() if k in cls.__dataclass_fields__}
-        if "microbatch_seq_lens" in valid and valid["microbatch_seq_lens"] is not None:
-            valid["microbatch_seq_lens"] = tuple(int(x) for x in valid["microbatch_seq_lens"])
-        if "lora_targets" in valid and valid["lora_targets"] is not None:
-            valid["lora_targets"] = tuple(str(x) for x in valid["lora_targets"])
+        if valid.get("runtime_spec") is not None and isinstance(valid["runtime_spec"], dict):
+            valid["runtime_spec"] = RuntimeSpec.from_dict(valid["runtime_spec"])
+        if valid.get("wrap_units") is not None:
+            valid["wrap_units"] = tuple(str(x) for x in valid["wrap_units"])
+        if valid.get("pp_stage_groups") is not None:
+            valid["pp_stage_groups"] = {int(k): tuple(str(g) for g in v) for k, v in valid["pp_stage_groups"].items()}
+        if valid.get("lora_target_patterns") is not None:
+            valid["lora_target_patterns"] = tuple(str(x) for x in valid["lora_target_patterns"])
+        if valid.get("head_roles") is not None:
+            valid["head_roles"] = tuple(str(x) for x in valid["head_roles"])
         return cls(**valid)
 
     @classmethod

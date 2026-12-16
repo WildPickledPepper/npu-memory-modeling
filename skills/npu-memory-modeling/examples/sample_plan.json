@@ -1,4 +1,6 @@
 {
+  "_note": "Clean v2 TrainingPlan for 4-card PyTorch 2.10 FSDP2 training (grad_sync_mode='every_microbatch', all_gather_dual_buffer=true, base_runtime_bytes=0, zero empirical multipliers; set all_gather_dual_buffer=false + bwd_prefetch=1 only if runtime immediately frees AllGather comm buffer after copy-out).",
+  "framework_profile": "pytorch_2.10_fsdp2",
   "world_size": 4,
   "fsdp_size": 4,
   "tp_size": 1,
@@ -6,9 +8,9 @@
   "cp_size": 1,
   "ep_size": 1,
   "sharding_strategy": "fsdp2",
-  "micro_batch_size": 1,
-  "sequence_length": 2048,
   "grad_accum_steps": 1,
+  "grad_sync_mode": "every_microbatch",
+  "num_steps": 2,
   "weight_dtype": "bf16",
   "compute_dtype": "bf16",
   "reduce_dtype": "fp32",
@@ -19,11 +21,8 @@
   "zero_grad_set_to_none": true,
   "cpu_offload_params": false,
   "cpu_offload_optimizer": false,
-  "fsdp_wrap_granularity": "coarse_layer",
-  "activation_checkpointing": "full_layer",
+  "reshard_after_forward": true,
+  "all_gather_dual_buffer": true,
   "activation_offload": false,
-  "attention_impl": "flash",
-  "loss_impl": "chunked_cce",
-  "release_logits_before_backward": false,
-  "reshard_after_forward": true
+  "base_runtime_bytes": 0
 }

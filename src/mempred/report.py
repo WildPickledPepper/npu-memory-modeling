@@ -52,7 +52,6 @@ def write_prediction_bundle(result: PredictionResult, out_dir: Path) -> Dict[str
         for row in result.event_table:
             writer.writerow({k: row[k] for k in fieldnames})
 
-    # Markdown summary + top events sorted by event_id
     pk = result.steady_peak
     use_gib = pk["peak_bytes"] >= 512 * MIB
     div = GIB if use_gib else MIB
@@ -65,6 +64,7 @@ def write_prediction_bundle(result: PredictionResult, out_dir: Path) -> Dict[str
     lines = [
         f"# `{result.model_summary['name']}` 显存预测事件表与峰值摘要",
         "",
+        f"- 框架语义: `{result.framework_profile.get('profile_id')}` ({result.framework_profile.get('framework')} {result.framework_profile.get('version')})",
         f"- 统计口径: `{result.metric_scope}` (`rank={result.rank}`, `device={result.device_id}`)",
         f"- 稳态静态常驻基线: `{result.static_ledger.resident_steady_bytes:,}` B (`{result.static_ledger.resident_steady_bytes / div:.4f} {ulbl}`)",
         f"- 稳态全局峰值: `{pk['peak_bytes']:,}` B (`{pk['peak_bytes'] / div:.4f} {ulbl}`) @ `event_id={pk['event_id']}` (`{pk['op']}`, `{pk['phase']}`)",
@@ -88,8 +88,8 @@ def write_prediction_bundle(result: PredictionResult, out_dir: Path) -> Dict[str
 
     pkg_dir = Path(__file__).resolve().parent
     engine_hashes = {
-        p.name: _sha256_file(p)
-        for p in sorted(pkg_dir.glob("*.py"))
+        str(p.relative_to(pkg_dir)).replace("\\", "/"): _sha256_file(p)
+        for p in sorted(pkg_dir.rglob("*.py"))
     }
     artifact_hashes = {
         "prediction_summary.json": _sha256_file(summary_path),
@@ -98,9 +98,10 @@ def write_prediction_bundle(result: PredictionResult, out_dir: Path) -> Dict[str
         "curve_report.html": _sha256_file(html_path),
     }
     seal_payload = {
-        "schema_version": "mempred-seal-v1",
+        "schema_version": "mempred-seal-v2",
         "created_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "model": result.model_summary.get("name"),
+        "framework_profile": result.framework_profile.get("profile_id"),
         "rank": result.rank,
         "device_id": result.device_id,
         "resident_steady_bytes": result.static_ledger.resident_steady_bytes,

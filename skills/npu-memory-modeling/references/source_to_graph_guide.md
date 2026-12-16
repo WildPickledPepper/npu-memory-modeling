@@ -1,0 +1,115 @@
+# Source-to-Graph Guide: Building `ModelGraph` from Any Open-Source Code
+
+Instead of hardcoding model templates in Python, `mempred` v2 lets you inspect **any** architecture's actual `config.json`, `modeling_*.py`, and training script and emit a model-agnostic `ModelGraphSpec` JSON (or `ModelGraphBuilder` script).
+
+---
+
+## 1. Inspecting Source Offline (`inspect-source`)
+
+Run `predict_memory.py inspect-source --model-source modeling_xyz.py --train-script train.py` to list:
+1. **`module_classes`**: exact layer/block class names and inheritance.
+2. **`init_modules`**: every `nn.Linear`, `nn.Embedding`, `nn.Conv1d/2d`, `nn.BatchNorm2d`, `nn.LayerNorm`, `nn.RMSNorm`, `nn.Parameter`, and `register_buffer` with AST arguments and line numbers.
+3. **`forward_ops`**: explicit FP32 casts (`x.float()`, `softmax(..., dtype=torch.float32)`), `grouped_matmul`, `gated_delta_rule`, `checkpoint`, and `inplace=True` flags.
+4. **`config_overrides`** and **`config_keys_accessed`**: silent overrides inside `modeling_*.py` (e.g., overriding `num_experts` or vocabulary sizes) plus every config attribute actually read.
+
+If local `.safetensors` weights are available, run `extract-safetensors` to obtain an authoritative tensor-name/shape/dtype skeleton directly from file headers.
+
+---
+
+## 2. Mapping `__init__` to `manifest.parameters` & `manifest.buffers`
+
+For every trainable/frozen parameter tensor in the model:
+- **`name`**: exact module path (`model.layers.0.self_attn.q_proj.weight`).
+- **`module_group`**: logical module / wrap unit (`embedding`, `layer.0`, `layer.0.experts`, `norm`, `lm_head`, `conv1`, `layer1.0`, etc.).
+- **`shape`**: exact tensor dimensions `[out_features, in_features]` (or 3D `[E, 2*M, H]` for fused MoE experts). You may reference named entries from top-level `"dims": {"H": 896, ...}` or use `"repeat"` blocks with `{i}`.
+- **`role`**: one of `"embed"`, `"attn"`, `"mlp"`, `"expert"`, `"norm"`, `"head"`, `"conv"`, `"fc"`, `"vision"`, `"aux"`, `"weight"`.
+- **`tied_to` & untied `lm_head` wrap rule**:
+  - When `tie_word_embeddings=true` (e.g. Qwen2.5-0.5B), place `lm_head.weight` in `module_group: "embedding"` with `"tied_to": "model.embed_tokens.weight"` and omit a separate `lm_head` wrap unit (`lm_head` block uses `wrap_unit: "embedding"` or shares `embedding` storage cleanly without double-counting).
+  - When `tie_word_embeddings=false` (e.g. Llama-3.1, Mistral), place `lm_head.weight` in its own `module_group: "lm_head"` with `"tied_to": null`, and set `"wrap_unit": "lm_head"` on the `lm_head` `ModuleBlock` so FSDP/ZeRO unshards/reshards `lm_head` independently.
+- **RoPE `inv_freq` buffer**: if the model uses Rotary Position Embeddings (`rope_dim = int(head_dim * partial_rotary_factor)`), add `"model.rotary_emb.inv_freq"` under `manifest.buffers` with `"module_group": "embedding"`, `"shape": [max(1, rope_dim // 2)]`, `"dtype": "fp32"`, `"persistent": true`.
+- **`tp_axis`**: `"col"` for column-parallel (`q/k/v/gate/up/lm_head/embed`), `"row"` for row-parallel (`o_proj/down_proj`), or `null`.
+- **`is_expert`**: `true` on expert tensors partitioned across `ep_size`.
+- **`host_only`**: `true` for CPU-only lookup tables (e.g. N-gram tables).
+
+---
+
+## 3. Mapping `forward()` to `blocks` and `ops`
+
+Group operations into `ModuleBlock`s aligned with `fully_shard(...)` / ZeRO / `torch.utils.checkpoint` boundaries in the training script:
+- **`wrap_unit`**: must match the `module_group` wrapped by `fully_shard` / ZeRO (or `null` for parameter-free blocks such as `loss`).
+- **`checkpoint`**: `true` if wrapped by `torch.utils.checkpoint` / `gradient_checkpointing_enable()`. Recomputes `ops` forward during backward while holding only boundary `inputs` (`checkpoint` category).
+- **`is_loss_block`**: `true` for the final loss block so `post_forward` does not prematurely reshard weights shared across the forward/loss boundary when applicable.
+
+### Built-In PyTorch ATen Primitives Reference Table
+
+| `op` | `inputs` | `params` / `buffers` | Key `attrs` | Forward Output & Saved-for-Backward Tensors | Backward Outputs |
+|---|---|---|---|---|---|
+| `embedding` | `(ids,)` | `params: (w,)` | `backward_accum_dtype` (optional, default `null`; set `"fp32"` only if backend kernel allocates FP32 accum workspace) | `(*ids.shape, w[-1])` in `compute_dtype`; saves `ids` | `dw` (`full_grad`), optional `accum_workspace` if `backward_accum_dtype` set |
+| `linear` | `(x,)` | `params: (w[, b])` | — | `(*x[:-1], w[0])`; saves `x` | `dx`, `dw` [, `db`] |
+| `matmul` / `bmm` | `(a, b)` | — | `transpose_a`, `transpose_b` | broadcast matmul shape; saves `a, b` | `da`, `db` |
+| `conv2d` | `(x,)` | `params: (w[, b])` | `stride, padding, dilation, groups` | `(N, C_out, H_out, W_out)`; saves `x` | `dx`, `dw` [, `db`] |
+| `conv1d` | `(x,)` | `params: (w[, b])` | `stride, padding, dilation, groups, slice_len` | `(N, C_out, L_out)`; saves `x` | `dx`, `dw` [, `db`] |
+| `batch_norm2d` | `(x,)` | `params: (w, b)`, `buffers: (rm, rv, nbt)` | — | `out, save_mean(fp32), save_invstd(fp32)`; saves `x, mean, invstd` | `dx`, `dw`, `db` |
+| `max_pool2d` | `(x,)` | — | `kernel_size, stride, padding` | `out, indices(int64)`; saves `x, indices` | `dx` |
+| `adaptive_avg_pool2d` | `(x,)` | — | `output_size` | `(N, C, oh, ow)`; saves `x` | `dx` |
+| `view`/`reshape`/`flatten`/`transpose`/`permute`/`slice` | `(x,)` | — | shape/dim attrs | **0-byte** metadata view reusing `x` | **0-byte** grad alias |
+| `contiguous` / `cat` | `(x,)` / `(a, b, ...)` | — | `dim` (for `cat`) | allocates materialized shape | splits/copies `dx` |
+| `repeat_kv` | `(x,)` | — | `num_heads, num_kv_heads` | 0-byte noop if `num_heads == num_kv_heads`, else expands `kv` | contracts `d_kv` |
+| `rmsnorm` | `(x,)` | `params: (w,)` | `upcast_dtype` (`"fp32"` or `null`) | If `"fp32"` & `x != fp32`: `x_fp32`, `rstd`, temp `norm_fp32`, `norm_cast`, `out` (saves `x_fp32, rstd, norm_cast`). Else `out, rstd`. | If `"fp32"`: `d_norm_fp32`, `d_x_fp32`, `dw`, `dx`. Else `dw, dx`. |
+| `layer_norm` | `(x,)` | `params: (w[, b])` | — | `out, mean(fp32), rstd(fp32)` | `dx`, `dw` [, `db`] |
+| `relu` | `(x,)` | — | `inplace` (`bool`) | 0-byte alias if `inplace`, else `x.shape` | `dx` |
+| `silu` / `gelu` | `(x,)` | — | — | `out`; saves `x` | `dx` |
+| `silu_mul` | `(gate, up)` | — | — | `silu_gate`, `out`; saves `gate, silu_gate, up` | `d_gate`, `d_up` |
+| `add` | `(a, b)` | — | `inplace` (`bool`) | 0-byte alias if `inplace`, else `a.shape` | routes `d_out` to `a` & `b` |
+| `cast` | `(x,)` | — | `dtype` (`"bf16"`, `"fp32"`, `"compute"`) | 0-byte noop if same dtype, else target dtype | casts back to `x.dtype` |
+| `softmax` | `(x,)` | — | `upcast_dtype` (default `"fp32"`) | `probs` in `upcast_dtype`; saves `probs` | `softmax.backward` (`d_scores` in `probs.dtype`) |
+| `flash_attention` | `(q, k, v)` | — | `num_heads` | `softmax_lse(fp32)` + `out`; saves `q, k, v, out, lse` | `dq`, `dk`, `dv` |
+| `cross_entropy` | `(logits, labels)` | — | `upcast_dtype`, `release_logits_before_backward` (`bool`) | `logits.float` -> `log_softmax` -> `nll_loss`; optional `del logits` right after forward | `nll_loss.bwd` -> `log_softmax.bwd` -> `cast.bwd` |
+| `chunked_cross_entropy` | `(hidden, labels)` | `params: (lm_head_w,)` | `tile_tokens`, `dual_dw_buffer` | `cce.loss` + `cce.tile` | `head.dx`, tile bufs, `lm_head.dw` (+ `dw_accumulator` if `dual_dw_buffer`) |
+| `square_mean_loss` | `(x,)` | — | — | `loss_buf` (`x.shape`) | `loss.backward` |
+| `grouped_matmul` | `(x,)` | `params: (exp_w,)` | `top_k, out_dim, transpose_weight_in_backward` | `(tokens*top_k, out_dim)` | `dx`, `dw`, optional `gmm_transpose` workspace (only if source uses transposed workspace) |
+| `ep_all_to_all` | `(x,)` | — | `direction` | `comm_buffer` if `ep_size > 1` else 0B | `comm_buffer` if `ep_size > 1` |
+
+> **OpNode Early-Release Field**: Any `OpNode` also accepts top-level `"release_inputs_after_forward": ["logits"]` to explicitly release an input tensor immediately after forward (for example releasing `logits` right after `cross_entropy` when the trainer script calls `del logits` or drops references before `loss.backward()`).
+
+---
+
+## 4. Handling Novel / Non-Standard Kernels with `custom_op`
+
+Whenever `modeling_*.py` calls a kernel not in the standard list (e.g., Triton/AscendC fused kernels, SSM scan, sparse indexer), emit `"op": "custom_op"` with exact tensor declarations from source:
+
+```json
+{
+  "id": "layer.0.my_kernel",
+  "op": "custom_op",
+  "inputs": ["layer.0.qkv"],
+  "params": ["layers.0.custom.weight"],
+  "attrs": {
+    "outputs": [
+      {"name": "layer.0.k_state", "shape": [1, 32, 128, 128], "dtype": "fp32", "category": "activation"},
+      {"name": "layer.0.k_out", "shape": [2048, 4096], "dtype": "compute", "category": "activation"}
+    ],
+    "save_inputs": ["layer.0.qkv"],
+    "save_outputs": ["layer.0.k_state"],
+    "backward_temps": [
+      {"name": "layer.0.k_dstate", "shape": [1, 32, 128, 128], "dtype": "fp32", "category": "activation"}
+    ]
+  },
+  "outputs": ["layer.0.k_state", "layer.0.k_out"]
+}
+```
+
+---
+
+## 5. Compact Multi-Layer JSON (`dims` + `repeat` + `first_replace`)
+
+1. Declare scalar integers once under `"dims": {"B": 1, "S": 2048, ...}` and write arithmetic expressions in shapes like `["B*S", "H"]` or `["2*I", "H"]`.
+2. Add `"repeat": {"count": 24, "index_var": "i", "start": 0, "first_replace": {"layer.-1.out": "emb.out"}}` on parameter groups, buffers, or `ModuleBlock`s. Both `{i}`, `{i-1}`, and `{i+1}` expand deterministically.
+
+---
+
+## 6. Red-Line Anti-Patterns (Forbidden)
+
+1. **NEVER** reuse another model's shapes or guess missing config keys (e.g. guessing `num_experts`, `vis_tokens`, or `hc_proj_dim` without reading `config.json` / `modeling_*.py` / `.safetensors`).
+2. **NEVER** skip `.float()` / `dtype=torch.float32` casts seen in `modeling_*.py` (`RMSNorm` in HuggingFace `Llama`/`Mistral`/`Qwen`/`GLM`/`DeepSeek` almost always upcasts `x.to(torch.float32)` inside `forward`, doubling or tripling saved norm activation bytes!).
+3. **NEVER** invent snapshot-fitted scratch buffers (e.g. setting `transpose_weight_in_backward: true` when `experts_implementation="eager"` is used, or `dual_dw_buffer: true` without verifying the loss kernel allocates a separate gradient accumulator).

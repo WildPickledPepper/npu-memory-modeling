@@ -1,0 +1,7589 @@
+{
+  "schema_version": "mempred-graph-v2",
+  "dims": {},
+  "manifest": {
+    "name": "resnet50",
+    "parameters": [
+      {
+        "name": "conv1.weight",
+        "module_group": "stem",
+        "shape": [
+          64,
+          3,
+          7,
+          7
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "bn1.weight",
+        "module_group": "stem",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "bn1.bias",
+        "module_group": "stem",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.conv1.weight",
+        "module_group": "layer1.0",
+        "shape": [
+          64,
+          64,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.bn1.weight",
+        "module_group": "layer1.0",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.bn1.bias",
+        "module_group": "layer1.0",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.conv2.weight",
+        "module_group": "layer1.0",
+        "shape": [
+          64,
+          64,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.bn2.weight",
+        "module_group": "layer1.0",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.bn2.bias",
+        "module_group": "layer1.0",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.conv3.weight",
+        "module_group": "layer1.0",
+        "shape": [
+          256,
+          64,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.bn3.weight",
+        "module_group": "layer1.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.bn3.bias",
+        "module_group": "layer1.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.downsample.0.weight",
+        "module_group": "layer1.0",
+        "shape": [
+          256,
+          64,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.downsample.1.weight",
+        "module_group": "layer1.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.0.downsample.1.bias",
+        "module_group": "layer1.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.1.conv1.weight",
+        "module_group": "layer1.1",
+        "shape": [
+          64,
+          256,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.1.bn1.weight",
+        "module_group": "layer1.1",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.1.bn1.bias",
+        "module_group": "layer1.1",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.1.conv2.weight",
+        "module_group": "layer1.1",
+        "shape": [
+          64,
+          64,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.1.bn2.weight",
+        "module_group": "layer1.1",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.1.bn2.bias",
+        "module_group": "layer1.1",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.1.conv3.weight",
+        "module_group": "layer1.1",
+        "shape": [
+          256,
+          64,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.1.bn3.weight",
+        "module_group": "layer1.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.1.bn3.bias",
+        "module_group": "layer1.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.2.conv1.weight",
+        "module_group": "layer1.2",
+        "shape": [
+          64,
+          256,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.2.bn1.weight",
+        "module_group": "layer1.2",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.2.bn1.bias",
+        "module_group": "layer1.2",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.2.conv2.weight",
+        "module_group": "layer1.2",
+        "shape": [
+          64,
+          64,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.2.bn2.weight",
+        "module_group": "layer1.2",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.2.bn2.bias",
+        "module_group": "layer1.2",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.2.conv3.weight",
+        "module_group": "layer1.2",
+        "shape": [
+          256,
+          64,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.2.bn3.weight",
+        "module_group": "layer1.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer1.2.bn3.bias",
+        "module_group": "layer1.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.conv1.weight",
+        "module_group": "layer2.0",
+        "shape": [
+          128,
+          256,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.bn1.weight",
+        "module_group": "layer2.0",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.bn1.bias",
+        "module_group": "layer2.0",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.conv2.weight",
+        "module_group": "layer2.0",
+        "shape": [
+          128,
+          128,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.bn2.weight",
+        "module_group": "layer2.0",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.bn2.bias",
+        "module_group": "layer2.0",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.conv3.weight",
+        "module_group": "layer2.0",
+        "shape": [
+          512,
+          128,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.bn3.weight",
+        "module_group": "layer2.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.bn3.bias",
+        "module_group": "layer2.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.downsample.0.weight",
+        "module_group": "layer2.0",
+        "shape": [
+          512,
+          256,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.downsample.1.weight",
+        "module_group": "layer2.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.0.downsample.1.bias",
+        "module_group": "layer2.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.1.conv1.weight",
+        "module_group": "layer2.1",
+        "shape": [
+          128,
+          512,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.1.bn1.weight",
+        "module_group": "layer2.1",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.1.bn1.bias",
+        "module_group": "layer2.1",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.1.conv2.weight",
+        "module_group": "layer2.1",
+        "shape": [
+          128,
+          128,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.1.bn2.weight",
+        "module_group": "layer2.1",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.1.bn2.bias",
+        "module_group": "layer2.1",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.1.conv3.weight",
+        "module_group": "layer2.1",
+        "shape": [
+          512,
+          128,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.1.bn3.weight",
+        "module_group": "layer2.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.1.bn3.bias",
+        "module_group": "layer2.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.2.conv1.weight",
+        "module_group": "layer2.2",
+        "shape": [
+          128,
+          512,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.2.bn1.weight",
+        "module_group": "layer2.2",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.2.bn1.bias",
+        "module_group": "layer2.2",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.2.conv2.weight",
+        "module_group": "layer2.2",
+        "shape": [
+          128,
+          128,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.2.bn2.weight",
+        "module_group": "layer2.2",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.2.bn2.bias",
+        "module_group": "layer2.2",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.2.conv3.weight",
+        "module_group": "layer2.2",
+        "shape": [
+          512,
+          128,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.2.bn3.weight",
+        "module_group": "layer2.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.2.bn3.bias",
+        "module_group": "layer2.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.3.conv1.weight",
+        "module_group": "layer2.3",
+        "shape": [
+          128,
+          512,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.3.bn1.weight",
+        "module_group": "layer2.3",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.3.bn1.bias",
+        "module_group": "layer2.3",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.3.conv2.weight",
+        "module_group": "layer2.3",
+        "shape": [
+          128,
+          128,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.3.bn2.weight",
+        "module_group": "layer2.3",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.3.bn2.bias",
+        "module_group": "layer2.3",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.3.conv3.weight",
+        "module_group": "layer2.3",
+        "shape": [
+          512,
+          128,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.3.bn3.weight",
+        "module_group": "layer2.3",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer2.3.bn3.bias",
+        "module_group": "layer2.3",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.conv1.weight",
+        "module_group": "layer3.0",
+        "shape": [
+          256,
+          512,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.bn1.weight",
+        "module_group": "layer3.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.bn1.bias",
+        "module_group": "layer3.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.conv2.weight",
+        "module_group": "layer3.0",
+        "shape": [
+          256,
+          256,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.bn2.weight",
+        "module_group": "layer3.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.bn2.bias",
+        "module_group": "layer3.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.conv3.weight",
+        "module_group": "layer3.0",
+        "shape": [
+          1024,
+          256,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.bn3.weight",
+        "module_group": "layer3.0",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.bn3.bias",
+        "module_group": "layer3.0",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.downsample.0.weight",
+        "module_group": "layer3.0",
+        "shape": [
+          1024,
+          512,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.downsample.1.weight",
+        "module_group": "layer3.0",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.0.downsample.1.bias",
+        "module_group": "layer3.0",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.1.conv1.weight",
+        "module_group": "layer3.1",
+        "shape": [
+          256,
+          1024,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.1.bn1.weight",
+        "module_group": "layer3.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.1.bn1.bias",
+        "module_group": "layer3.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.1.conv2.weight",
+        "module_group": "layer3.1",
+        "shape": [
+          256,
+          256,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.1.bn2.weight",
+        "module_group": "layer3.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.1.bn2.bias",
+        "module_group": "layer3.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.1.conv3.weight",
+        "module_group": "layer3.1",
+        "shape": [
+          1024,
+          256,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.1.bn3.weight",
+        "module_group": "layer3.1",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.1.bn3.bias",
+        "module_group": "layer3.1",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.2.conv1.weight",
+        "module_group": "layer3.2",
+        "shape": [
+          256,
+          1024,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.2.bn1.weight",
+        "module_group": "layer3.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.2.bn1.bias",
+        "module_group": "layer3.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.2.conv2.weight",
+        "module_group": "layer3.2",
+        "shape": [
+          256,
+          256,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.2.bn2.weight",
+        "module_group": "layer3.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.2.bn2.bias",
+        "module_group": "layer3.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.2.conv3.weight",
+        "module_group": "layer3.2",
+        "shape": [
+          1024,
+          256,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.2.bn3.weight",
+        "module_group": "layer3.2",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.2.bn3.bias",
+        "module_group": "layer3.2",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.3.conv1.weight",
+        "module_group": "layer3.3",
+        "shape": [
+          256,
+          1024,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.3.bn1.weight",
+        "module_group": "layer3.3",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.3.bn1.bias",
+        "module_group": "layer3.3",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.3.conv2.weight",
+        "module_group": "layer3.3",
+        "shape": [
+          256,
+          256,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.3.bn2.weight",
+        "module_group": "layer3.3",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.3.bn2.bias",
+        "module_group": "layer3.3",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.3.conv3.weight",
+        "module_group": "layer3.3",
+        "shape": [
+          1024,
+          256,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.3.bn3.weight",
+        "module_group": "layer3.3",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.3.bn3.bias",
+        "module_group": "layer3.3",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.4.conv1.weight",
+        "module_group": "layer3.4",
+        "shape": [
+          256,
+          1024,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.4.bn1.weight",
+        "module_group": "layer3.4",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.4.bn1.bias",
+        "module_group": "layer3.4",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.4.conv2.weight",
+        "module_group": "layer3.4",
+        "shape": [
+          256,
+          256,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.4.bn2.weight",
+        "module_group": "layer3.4",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.4.bn2.bias",
+        "module_group": "layer3.4",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.4.conv3.weight",
+        "module_group": "layer3.4",
+        "shape": [
+          1024,
+          256,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.4.bn3.weight",
+        "module_group": "layer3.4",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.4.bn3.bias",
+        "module_group": "layer3.4",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.5.conv1.weight",
+        "module_group": "layer3.5",
+        "shape": [
+          256,
+          1024,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.5.bn1.weight",
+        "module_group": "layer3.5",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.5.bn1.bias",
+        "module_group": "layer3.5",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.5.conv2.weight",
+        "module_group": "layer3.5",
+        "shape": [
+          256,
+          256,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.5.bn2.weight",
+        "module_group": "layer3.5",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.5.bn2.bias",
+        "module_group": "layer3.5",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.5.conv3.weight",
+        "module_group": "layer3.5",
+        "shape": [
+          1024,
+          256,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.5.bn3.weight",
+        "module_group": "layer3.5",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer3.5.bn3.bias",
+        "module_group": "layer3.5",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.conv1.weight",
+        "module_group": "layer4.0",
+        "shape": [
+          512,
+          1024,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.bn1.weight",
+        "module_group": "layer4.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.bn1.bias",
+        "module_group": "layer4.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.conv2.weight",
+        "module_group": "layer4.0",
+        "shape": [
+          512,
+          512,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.bn2.weight",
+        "module_group": "layer4.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.bn2.bias",
+        "module_group": "layer4.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.conv3.weight",
+        "module_group": "layer4.0",
+        "shape": [
+          2048,
+          512,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.bn3.weight",
+        "module_group": "layer4.0",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.bn3.bias",
+        "module_group": "layer4.0",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.downsample.0.weight",
+        "module_group": "layer4.0",
+        "shape": [
+          2048,
+          1024,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.downsample.1.weight",
+        "module_group": "layer4.0",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.0.downsample.1.bias",
+        "module_group": "layer4.0",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.1.conv1.weight",
+        "module_group": "layer4.1",
+        "shape": [
+          512,
+          2048,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.1.bn1.weight",
+        "module_group": "layer4.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.1.bn1.bias",
+        "module_group": "layer4.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.1.conv2.weight",
+        "module_group": "layer4.1",
+        "shape": [
+          512,
+          512,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.1.bn2.weight",
+        "module_group": "layer4.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.1.bn2.bias",
+        "module_group": "layer4.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.1.conv3.weight",
+        "module_group": "layer4.1",
+        "shape": [
+          2048,
+          512,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.1.bn3.weight",
+        "module_group": "layer4.1",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.1.bn3.bias",
+        "module_group": "layer4.1",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.2.conv1.weight",
+        "module_group": "layer4.2",
+        "shape": [
+          512,
+          2048,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.2.bn1.weight",
+        "module_group": "layer4.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.2.bn1.bias",
+        "module_group": "layer4.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.2.conv2.weight",
+        "module_group": "layer4.2",
+        "shape": [
+          512,
+          512,
+          3,
+          3
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.2.bn2.weight",
+        "module_group": "layer4.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.2.bn2.bias",
+        "module_group": "layer4.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.2.conv3.weight",
+        "module_group": "layer4.2",
+        "shape": [
+          2048,
+          512,
+          1,
+          1
+        ],
+        "dtype": "fp32",
+        "role": "conv",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.2.bn3.weight",
+        "module_group": "layer4.2",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "layer4.2.bn3.bias",
+        "module_group": "layer4.2",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "role": "norm",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "fc.weight",
+        "module_group": "fc",
+        "shape": [
+          10,
+          2048
+        ],
+        "dtype": "fp32",
+        "role": "fc",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      },
+      {
+        "name": "fc.bias",
+        "module_group": "fc",
+        "shape": [
+          10
+        ],
+        "dtype": "fp32",
+        "role": "fc",
+        "tied_to": null,
+        "tp_axis": null,
+        "is_expert": false,
+        "trainable": true,
+        "host_only": false,
+        "quant_bits": null,
+        "quant_group_size": null
+      }
+    ],
+    "buffers": [
+      {
+        "name": "bn1.running_mean",
+        "module_group": "stem",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "bn1.running_var",
+        "module_group": "stem",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "bn1.num_batches_tracked",
+        "module_group": "stem",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.bn1.running_mean",
+        "module_group": "layer1.0",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.bn1.running_var",
+        "module_group": "layer1.0",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.bn1.num_batches_tracked",
+        "module_group": "layer1.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.bn2.running_mean",
+        "module_group": "layer1.0",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.bn2.running_var",
+        "module_group": "layer1.0",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.bn2.num_batches_tracked",
+        "module_group": "layer1.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.bn3.running_mean",
+        "module_group": "layer1.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.bn3.running_var",
+        "module_group": "layer1.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.bn3.num_batches_tracked",
+        "module_group": "layer1.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.downsample.1.running_mean",
+        "module_group": "layer1.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.downsample.1.running_var",
+        "module_group": "layer1.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.0.downsample.1.num_batches_tracked",
+        "module_group": "layer1.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.1.bn1.running_mean",
+        "module_group": "layer1.1",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.1.bn1.running_var",
+        "module_group": "layer1.1",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.1.bn1.num_batches_tracked",
+        "module_group": "layer1.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.1.bn2.running_mean",
+        "module_group": "layer1.1",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.1.bn2.running_var",
+        "module_group": "layer1.1",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.1.bn2.num_batches_tracked",
+        "module_group": "layer1.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.1.bn3.running_mean",
+        "module_group": "layer1.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.1.bn3.running_var",
+        "module_group": "layer1.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.1.bn3.num_batches_tracked",
+        "module_group": "layer1.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.2.bn1.running_mean",
+        "module_group": "layer1.2",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.2.bn1.running_var",
+        "module_group": "layer1.2",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.2.bn1.num_batches_tracked",
+        "module_group": "layer1.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.2.bn2.running_mean",
+        "module_group": "layer1.2",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.2.bn2.running_var",
+        "module_group": "layer1.2",
+        "shape": [
+          64
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.2.bn2.num_batches_tracked",
+        "module_group": "layer1.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.2.bn3.running_mean",
+        "module_group": "layer1.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.2.bn3.running_var",
+        "module_group": "layer1.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer1.2.bn3.num_batches_tracked",
+        "module_group": "layer1.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.bn1.running_mean",
+        "module_group": "layer2.0",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.bn1.running_var",
+        "module_group": "layer2.0",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.bn1.num_batches_tracked",
+        "module_group": "layer2.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.bn2.running_mean",
+        "module_group": "layer2.0",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.bn2.running_var",
+        "module_group": "layer2.0",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.bn2.num_batches_tracked",
+        "module_group": "layer2.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.bn3.running_mean",
+        "module_group": "layer2.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.bn3.running_var",
+        "module_group": "layer2.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.bn3.num_batches_tracked",
+        "module_group": "layer2.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.downsample.1.running_mean",
+        "module_group": "layer2.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.downsample.1.running_var",
+        "module_group": "layer2.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.0.downsample.1.num_batches_tracked",
+        "module_group": "layer2.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.1.bn1.running_mean",
+        "module_group": "layer2.1",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.1.bn1.running_var",
+        "module_group": "layer2.1",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.1.bn1.num_batches_tracked",
+        "module_group": "layer2.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.1.bn2.running_mean",
+        "module_group": "layer2.1",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.1.bn2.running_var",
+        "module_group": "layer2.1",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.1.bn2.num_batches_tracked",
+        "module_group": "layer2.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.1.bn3.running_mean",
+        "module_group": "layer2.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.1.bn3.running_var",
+        "module_group": "layer2.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.1.bn3.num_batches_tracked",
+        "module_group": "layer2.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.2.bn1.running_mean",
+        "module_group": "layer2.2",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.2.bn1.running_var",
+        "module_group": "layer2.2",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.2.bn1.num_batches_tracked",
+        "module_group": "layer2.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.2.bn2.running_mean",
+        "module_group": "layer2.2",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.2.bn2.running_var",
+        "module_group": "layer2.2",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.2.bn2.num_batches_tracked",
+        "module_group": "layer2.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.2.bn3.running_mean",
+        "module_group": "layer2.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.2.bn3.running_var",
+        "module_group": "layer2.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.2.bn3.num_batches_tracked",
+        "module_group": "layer2.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.3.bn1.running_mean",
+        "module_group": "layer2.3",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.3.bn1.running_var",
+        "module_group": "layer2.3",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.3.bn1.num_batches_tracked",
+        "module_group": "layer2.3",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.3.bn2.running_mean",
+        "module_group": "layer2.3",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.3.bn2.running_var",
+        "module_group": "layer2.3",
+        "shape": [
+          128
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.3.bn2.num_batches_tracked",
+        "module_group": "layer2.3",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.3.bn3.running_mean",
+        "module_group": "layer2.3",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.3.bn3.running_var",
+        "module_group": "layer2.3",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer2.3.bn3.num_batches_tracked",
+        "module_group": "layer2.3",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.bn1.running_mean",
+        "module_group": "layer3.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.bn1.running_var",
+        "module_group": "layer3.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.bn1.num_batches_tracked",
+        "module_group": "layer3.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.bn2.running_mean",
+        "module_group": "layer3.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.bn2.running_var",
+        "module_group": "layer3.0",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.bn2.num_batches_tracked",
+        "module_group": "layer3.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.bn3.running_mean",
+        "module_group": "layer3.0",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.bn3.running_var",
+        "module_group": "layer3.0",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.bn3.num_batches_tracked",
+        "module_group": "layer3.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.downsample.1.running_mean",
+        "module_group": "layer3.0",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.downsample.1.running_var",
+        "module_group": "layer3.0",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.0.downsample.1.num_batches_tracked",
+        "module_group": "layer3.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.1.bn1.running_mean",
+        "module_group": "layer3.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.1.bn1.running_var",
+        "module_group": "layer3.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.1.bn1.num_batches_tracked",
+        "module_group": "layer3.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.1.bn2.running_mean",
+        "module_group": "layer3.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.1.bn2.running_var",
+        "module_group": "layer3.1",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.1.bn2.num_batches_tracked",
+        "module_group": "layer3.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.1.bn3.running_mean",
+        "module_group": "layer3.1",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.1.bn3.running_var",
+        "module_group": "layer3.1",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.1.bn3.num_batches_tracked",
+        "module_group": "layer3.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.2.bn1.running_mean",
+        "module_group": "layer3.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.2.bn1.running_var",
+        "module_group": "layer3.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.2.bn1.num_batches_tracked",
+        "module_group": "layer3.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.2.bn2.running_mean",
+        "module_group": "layer3.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.2.bn2.running_var",
+        "module_group": "layer3.2",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.2.bn2.num_batches_tracked",
+        "module_group": "layer3.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.2.bn3.running_mean",
+        "module_group": "layer3.2",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.2.bn3.running_var",
+        "module_group": "layer3.2",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.2.bn3.num_batches_tracked",
+        "module_group": "layer3.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.3.bn1.running_mean",
+        "module_group": "layer3.3",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.3.bn1.running_var",
+        "module_group": "layer3.3",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.3.bn1.num_batches_tracked",
+        "module_group": "layer3.3",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.3.bn2.running_mean",
+        "module_group": "layer3.3",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.3.bn2.running_var",
+        "module_group": "layer3.3",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.3.bn2.num_batches_tracked",
+        "module_group": "layer3.3",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.3.bn3.running_mean",
+        "module_group": "layer3.3",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.3.bn3.running_var",
+        "module_group": "layer3.3",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.3.bn3.num_batches_tracked",
+        "module_group": "layer3.3",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.4.bn1.running_mean",
+        "module_group": "layer3.4",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.4.bn1.running_var",
+        "module_group": "layer3.4",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.4.bn1.num_batches_tracked",
+        "module_group": "layer3.4",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.4.bn2.running_mean",
+        "module_group": "layer3.4",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.4.bn2.running_var",
+        "module_group": "layer3.4",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.4.bn2.num_batches_tracked",
+        "module_group": "layer3.4",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.4.bn3.running_mean",
+        "module_group": "layer3.4",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.4.bn3.running_var",
+        "module_group": "layer3.4",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.4.bn3.num_batches_tracked",
+        "module_group": "layer3.4",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.5.bn1.running_mean",
+        "module_group": "layer3.5",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.5.bn1.running_var",
+        "module_group": "layer3.5",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.5.bn1.num_batches_tracked",
+        "module_group": "layer3.5",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.5.bn2.running_mean",
+        "module_group": "layer3.5",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.5.bn2.running_var",
+        "module_group": "layer3.5",
+        "shape": [
+          256
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.5.bn2.num_batches_tracked",
+        "module_group": "layer3.5",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.5.bn3.running_mean",
+        "module_group": "layer3.5",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.5.bn3.running_var",
+        "module_group": "layer3.5",
+        "shape": [
+          1024
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer3.5.bn3.num_batches_tracked",
+        "module_group": "layer3.5",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.bn1.running_mean",
+        "module_group": "layer4.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.bn1.running_var",
+        "module_group": "layer4.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.bn1.num_batches_tracked",
+        "module_group": "layer4.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.bn2.running_mean",
+        "module_group": "layer4.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.bn2.running_var",
+        "module_group": "layer4.0",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.bn2.num_batches_tracked",
+        "module_group": "layer4.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.bn3.running_mean",
+        "module_group": "layer4.0",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.bn3.running_var",
+        "module_group": "layer4.0",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.bn3.num_batches_tracked",
+        "module_group": "layer4.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.downsample.1.running_mean",
+        "module_group": "layer4.0",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.downsample.1.running_var",
+        "module_group": "layer4.0",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.0.downsample.1.num_batches_tracked",
+        "module_group": "layer4.0",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.1.bn1.running_mean",
+        "module_group": "layer4.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.1.bn1.running_var",
+        "module_group": "layer4.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.1.bn1.num_batches_tracked",
+        "module_group": "layer4.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.1.bn2.running_mean",
+        "module_group": "layer4.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.1.bn2.running_var",
+        "module_group": "layer4.1",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.1.bn2.num_batches_tracked",
+        "module_group": "layer4.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.1.bn3.running_mean",
+        "module_group": "layer4.1",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.1.bn3.running_var",
+        "module_group": "layer4.1",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.1.bn3.num_batches_tracked",
+        "module_group": "layer4.1",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.2.bn1.running_mean",
+        "module_group": "layer4.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.2.bn1.running_var",
+        "module_group": "layer4.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.2.bn1.num_batches_tracked",
+        "module_group": "layer4.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.2.bn2.running_mean",
+        "module_group": "layer4.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.2.bn2.running_var",
+        "module_group": "layer4.2",
+        "shape": [
+          512
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.2.bn2.num_batches_tracked",
+        "module_group": "layer4.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.2.bn3.running_mean",
+        "module_group": "layer4.2",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.2.bn3.running_var",
+        "module_group": "layer4.2",
+        "shape": [
+          2048
+        ],
+        "dtype": "fp32",
+        "persistent": true,
+        "host_only": false
+      },
+      {
+        "name": "layer4.2.bn3.num_batches_tracked",
+        "module_group": "layer4.2",
+        "shape": [
+          1
+        ],
+        "dtype": "int64",
+        "persistent": true,
+        "host_only": false
+      }
+    ],
+    "source_files": [
+      "torchvision/models/resnet.py"
+    ],
+    "source_overrides": [],
+    "notes": [],
+    "unknown_items": []
+  },
+  "inputs": [
+    {
+      "name": "step.input",
+      "shape": [
+        1,
+        3,
+        244,
+        244
+      ],
+      "dtype": "fp32",
+      "category": "input",
+      "requires_grad": false,
+      "pinned_for_step": true
+    },
+    {
+      "name": "step.target",
+      "shape": [
+        1,
+        10
+      ],
+      "dtype": "fp32",
+      "category": "input",
+      "requires_grad": false,
+      "pinned_for_step": true
+    }
+  ],
+  "blocks": [
+    {
+      "name": "stem",
+      "wrap_unit": "stem",
+      "checkpoint": false,
+      "inputs": [
+        "step.input"
+      ],
+      "outputs": [
+        "maxpool.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "conv1",
+          "op": "conv2d",
+          "inputs": [
+            "step.input"
+          ],
+          "outputs": [
+            "conv1.out"
+          ],
+          "params": [
+            "conv1.weight"
+          ],
+          "attrs": {
+            "stride": 2,
+            "padding": 3,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "conv1.out"
+          ],
+          "outputs": [
+            "bn1.out"
+          ],
+          "params": [
+            "bn1.weight",
+            "bn1.bias"
+          ],
+          "buffers": [
+            "bn1.running_mean",
+            "bn1.running_var",
+            "bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "relu",
+          "op": "relu",
+          "inputs": [
+            "bn1.out"
+          ],
+          "outputs": [
+            "relu.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "maxpool",
+          "op": "max_pool2d",
+          "inputs": [
+            "relu.out"
+          ],
+          "outputs": [
+            "maxpool.out"
+          ],
+          "attrs": {
+            "kernel_size": 3,
+            "stride": 2,
+            "padding": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer1.0",
+      "wrap_unit": "layer1.0",
+      "checkpoint": false,
+      "inputs": [
+        "maxpool.out"
+      ],
+      "outputs": [
+        "layer1.0.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer1.0.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "maxpool.out"
+          ],
+          "outputs": [
+            "layer1.0.conv1.out"
+          ],
+          "params": [
+            "layer1.0.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer1.0.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer1.0.conv1.out"
+          ],
+          "outputs": [
+            "layer1.0.bn1.out"
+          ],
+          "params": [
+            "layer1.0.bn1.weight",
+            "layer1.0.bn1.bias"
+          ],
+          "buffers": [
+            "layer1.0.bn1.running_mean",
+            "layer1.0.bn1.running_var",
+            "layer1.0.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer1.0.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer1.0.bn1.out"
+          ],
+          "outputs": [
+            "layer1.0.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer1.0.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer1.0.relu1.out"
+          ],
+          "outputs": [
+            "layer1.0.conv2.out"
+          ],
+          "params": [
+            "layer1.0.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer1.0.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer1.0.conv2.out"
+          ],
+          "outputs": [
+            "layer1.0.bn2.out"
+          ],
+          "params": [
+            "layer1.0.bn2.weight",
+            "layer1.0.bn2.bias"
+          ],
+          "buffers": [
+            "layer1.0.bn2.running_mean",
+            "layer1.0.bn2.running_var",
+            "layer1.0.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer1.0.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer1.0.bn2.out"
+          ],
+          "outputs": [
+            "layer1.0.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer1.0.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer1.0.relu2.out"
+          ],
+          "outputs": [
+            "layer1.0.conv3.out"
+          ],
+          "params": [
+            "layer1.0.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer1.0.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer1.0.conv3.out"
+          ],
+          "outputs": [
+            "layer1.0.bn3.out"
+          ],
+          "params": [
+            "layer1.0.bn3.weight",
+            "layer1.0.bn3.bias"
+          ],
+          "buffers": [
+            "layer1.0.bn3.running_mean",
+            "layer1.0.bn3.running_var",
+            "layer1.0.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer1.0.downsample.0",
+          "op": "conv2d",
+          "inputs": [
+            "maxpool.out"
+          ],
+          "outputs": [
+            "layer1.0.downsample.0.out"
+          ],
+          "params": [
+            "layer1.0.downsample.0.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer1.0.downsample.1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer1.0.downsample.0.out"
+          ],
+          "outputs": [
+            "layer1.0.downsample.1.out"
+          ],
+          "params": [
+            "layer1.0.downsample.1.weight",
+            "layer1.0.downsample.1.bias"
+          ],
+          "buffers": [
+            "layer1.0.downsample.1.running_mean",
+            "layer1.0.downsample.1.running_var",
+            "layer1.0.downsample.1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer1.0.add",
+          "op": "add",
+          "inputs": [
+            "layer1.0.bn3.out",
+            "layer1.0.downsample.1.out"
+          ],
+          "outputs": [
+            "layer1.0.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer1.0.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer1.0.add.out"
+          ],
+          "outputs": [
+            "layer1.0.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer1.1",
+      "wrap_unit": "layer1.1",
+      "checkpoint": false,
+      "inputs": [
+        "layer1.0.relu3.out"
+      ],
+      "outputs": [
+        "layer1.1.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer1.1.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer1.0.relu3.out"
+          ],
+          "outputs": [
+            "layer1.1.conv1.out"
+          ],
+          "params": [
+            "layer1.1.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer1.1.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer1.1.conv1.out"
+          ],
+          "outputs": [
+            "layer1.1.bn1.out"
+          ],
+          "params": [
+            "layer1.1.bn1.weight",
+            "layer1.1.bn1.bias"
+          ],
+          "buffers": [
+            "layer1.1.bn1.running_mean",
+            "layer1.1.bn1.running_var",
+            "layer1.1.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer1.1.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer1.1.bn1.out"
+          ],
+          "outputs": [
+            "layer1.1.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer1.1.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer1.1.relu1.out"
+          ],
+          "outputs": [
+            "layer1.1.conv2.out"
+          ],
+          "params": [
+            "layer1.1.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer1.1.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer1.1.conv2.out"
+          ],
+          "outputs": [
+            "layer1.1.bn2.out"
+          ],
+          "params": [
+            "layer1.1.bn2.weight",
+            "layer1.1.bn2.bias"
+          ],
+          "buffers": [
+            "layer1.1.bn2.running_mean",
+            "layer1.1.bn2.running_var",
+            "layer1.1.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer1.1.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer1.1.bn2.out"
+          ],
+          "outputs": [
+            "layer1.1.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer1.1.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer1.1.relu2.out"
+          ],
+          "outputs": [
+            "layer1.1.conv3.out"
+          ],
+          "params": [
+            "layer1.1.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer1.1.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer1.1.conv3.out"
+          ],
+          "outputs": [
+            "layer1.1.bn3.out"
+          ],
+          "params": [
+            "layer1.1.bn3.weight",
+            "layer1.1.bn3.bias"
+          ],
+          "buffers": [
+            "layer1.1.bn3.running_mean",
+            "layer1.1.bn3.running_var",
+            "layer1.1.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer1.1.add",
+          "op": "add",
+          "inputs": [
+            "layer1.1.bn3.out",
+            "layer1.0.relu3.out"
+          ],
+          "outputs": [
+            "layer1.1.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer1.1.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer1.1.add.out"
+          ],
+          "outputs": [
+            "layer1.1.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer1.2",
+      "wrap_unit": "layer1.2",
+      "checkpoint": false,
+      "inputs": [
+        "layer1.1.relu3.out"
+      ],
+      "outputs": [
+        "layer1.2.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer1.2.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer1.1.relu3.out"
+          ],
+          "outputs": [
+            "layer1.2.conv1.out"
+          ],
+          "params": [
+            "layer1.2.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer1.2.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer1.2.conv1.out"
+          ],
+          "outputs": [
+            "layer1.2.bn1.out"
+          ],
+          "params": [
+            "layer1.2.bn1.weight",
+            "layer1.2.bn1.bias"
+          ],
+          "buffers": [
+            "layer1.2.bn1.running_mean",
+            "layer1.2.bn1.running_var",
+            "layer1.2.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer1.2.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer1.2.bn1.out"
+          ],
+          "outputs": [
+            "layer1.2.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer1.2.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer1.2.relu1.out"
+          ],
+          "outputs": [
+            "layer1.2.conv2.out"
+          ],
+          "params": [
+            "layer1.2.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer1.2.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer1.2.conv2.out"
+          ],
+          "outputs": [
+            "layer1.2.bn2.out"
+          ],
+          "params": [
+            "layer1.2.bn2.weight",
+            "layer1.2.bn2.bias"
+          ],
+          "buffers": [
+            "layer1.2.bn2.running_mean",
+            "layer1.2.bn2.running_var",
+            "layer1.2.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer1.2.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer1.2.bn2.out"
+          ],
+          "outputs": [
+            "layer1.2.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer1.2.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer1.2.relu2.out"
+          ],
+          "outputs": [
+            "layer1.2.conv3.out"
+          ],
+          "params": [
+            "layer1.2.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer1.2.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer1.2.conv3.out"
+          ],
+          "outputs": [
+            "layer1.2.bn3.out"
+          ],
+          "params": [
+            "layer1.2.bn3.weight",
+            "layer1.2.bn3.bias"
+          ],
+          "buffers": [
+            "layer1.2.bn3.running_mean",
+            "layer1.2.bn3.running_var",
+            "layer1.2.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer1.2.add",
+          "op": "add",
+          "inputs": [
+            "layer1.2.bn3.out",
+            "layer1.1.relu3.out"
+          ],
+          "outputs": [
+            "layer1.2.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer1.2.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer1.2.add.out"
+          ],
+          "outputs": [
+            "layer1.2.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer2.0",
+      "wrap_unit": "layer2.0",
+      "checkpoint": false,
+      "inputs": [
+        "layer1.2.relu3.out"
+      ],
+      "outputs": [
+        "layer2.0.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer2.0.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer1.2.relu3.out"
+          ],
+          "outputs": [
+            "layer2.0.conv1.out"
+          ],
+          "params": [
+            "layer2.0.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.0.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.0.conv1.out"
+          ],
+          "outputs": [
+            "layer2.0.bn1.out"
+          ],
+          "params": [
+            "layer2.0.bn1.weight",
+            "layer2.0.bn1.bias"
+          ],
+          "buffers": [
+            "layer2.0.bn1.running_mean",
+            "layer2.0.bn1.running_var",
+            "layer2.0.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.0.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer2.0.bn1.out"
+          ],
+          "outputs": [
+            "layer2.0.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.0.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.0.relu1.out"
+          ],
+          "outputs": [
+            "layer2.0.conv2.out"
+          ],
+          "params": [
+            "layer2.0.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 2,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.0.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.0.conv2.out"
+          ],
+          "outputs": [
+            "layer2.0.bn2.out"
+          ],
+          "params": [
+            "layer2.0.bn2.weight",
+            "layer2.0.bn2.bias"
+          ],
+          "buffers": [
+            "layer2.0.bn2.running_mean",
+            "layer2.0.bn2.running_var",
+            "layer2.0.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.0.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer2.0.bn2.out"
+          ],
+          "outputs": [
+            "layer2.0.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.0.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.0.relu2.out"
+          ],
+          "outputs": [
+            "layer2.0.conv3.out"
+          ],
+          "params": [
+            "layer2.0.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.0.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.0.conv3.out"
+          ],
+          "outputs": [
+            "layer2.0.bn3.out"
+          ],
+          "params": [
+            "layer2.0.bn3.weight",
+            "layer2.0.bn3.bias"
+          ],
+          "buffers": [
+            "layer2.0.bn3.running_mean",
+            "layer2.0.bn3.running_var",
+            "layer2.0.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.0.downsample.0",
+          "op": "conv2d",
+          "inputs": [
+            "layer1.2.relu3.out"
+          ],
+          "outputs": [
+            "layer2.0.downsample.0.out"
+          ],
+          "params": [
+            "layer2.0.downsample.0.weight"
+          ],
+          "attrs": {
+            "stride": 2,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.0.downsample.1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.0.downsample.0.out"
+          ],
+          "outputs": [
+            "layer2.0.downsample.1.out"
+          ],
+          "params": [
+            "layer2.0.downsample.1.weight",
+            "layer2.0.downsample.1.bias"
+          ],
+          "buffers": [
+            "layer2.0.downsample.1.running_mean",
+            "layer2.0.downsample.1.running_var",
+            "layer2.0.downsample.1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.0.add",
+          "op": "add",
+          "inputs": [
+            "layer2.0.bn3.out",
+            "layer2.0.downsample.1.out"
+          ],
+          "outputs": [
+            "layer2.0.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.0.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer2.0.add.out"
+          ],
+          "outputs": [
+            "layer2.0.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer2.1",
+      "wrap_unit": "layer2.1",
+      "checkpoint": false,
+      "inputs": [
+        "layer2.0.relu3.out"
+      ],
+      "outputs": [
+        "layer2.1.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer2.1.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.0.relu3.out"
+          ],
+          "outputs": [
+            "layer2.1.conv1.out"
+          ],
+          "params": [
+            "layer2.1.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.1.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.1.conv1.out"
+          ],
+          "outputs": [
+            "layer2.1.bn1.out"
+          ],
+          "params": [
+            "layer2.1.bn1.weight",
+            "layer2.1.bn1.bias"
+          ],
+          "buffers": [
+            "layer2.1.bn1.running_mean",
+            "layer2.1.bn1.running_var",
+            "layer2.1.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.1.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer2.1.bn1.out"
+          ],
+          "outputs": [
+            "layer2.1.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.1.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.1.relu1.out"
+          ],
+          "outputs": [
+            "layer2.1.conv2.out"
+          ],
+          "params": [
+            "layer2.1.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.1.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.1.conv2.out"
+          ],
+          "outputs": [
+            "layer2.1.bn2.out"
+          ],
+          "params": [
+            "layer2.1.bn2.weight",
+            "layer2.1.bn2.bias"
+          ],
+          "buffers": [
+            "layer2.1.bn2.running_mean",
+            "layer2.1.bn2.running_var",
+            "layer2.1.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.1.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer2.1.bn2.out"
+          ],
+          "outputs": [
+            "layer2.1.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.1.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.1.relu2.out"
+          ],
+          "outputs": [
+            "layer2.1.conv3.out"
+          ],
+          "params": [
+            "layer2.1.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.1.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.1.conv3.out"
+          ],
+          "outputs": [
+            "layer2.1.bn3.out"
+          ],
+          "params": [
+            "layer2.1.bn3.weight",
+            "layer2.1.bn3.bias"
+          ],
+          "buffers": [
+            "layer2.1.bn3.running_mean",
+            "layer2.1.bn3.running_var",
+            "layer2.1.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.1.add",
+          "op": "add",
+          "inputs": [
+            "layer2.1.bn3.out",
+            "layer2.0.relu3.out"
+          ],
+          "outputs": [
+            "layer2.1.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.1.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer2.1.add.out"
+          ],
+          "outputs": [
+            "layer2.1.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer2.2",
+      "wrap_unit": "layer2.2",
+      "checkpoint": false,
+      "inputs": [
+        "layer2.1.relu3.out"
+      ],
+      "outputs": [
+        "layer2.2.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer2.2.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.1.relu3.out"
+          ],
+          "outputs": [
+            "layer2.2.conv1.out"
+          ],
+          "params": [
+            "layer2.2.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.2.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.2.conv1.out"
+          ],
+          "outputs": [
+            "layer2.2.bn1.out"
+          ],
+          "params": [
+            "layer2.2.bn1.weight",
+            "layer2.2.bn1.bias"
+          ],
+          "buffers": [
+            "layer2.2.bn1.running_mean",
+            "layer2.2.bn1.running_var",
+            "layer2.2.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.2.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer2.2.bn1.out"
+          ],
+          "outputs": [
+            "layer2.2.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.2.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.2.relu1.out"
+          ],
+          "outputs": [
+            "layer2.2.conv2.out"
+          ],
+          "params": [
+            "layer2.2.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.2.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.2.conv2.out"
+          ],
+          "outputs": [
+            "layer2.2.bn2.out"
+          ],
+          "params": [
+            "layer2.2.bn2.weight",
+            "layer2.2.bn2.bias"
+          ],
+          "buffers": [
+            "layer2.2.bn2.running_mean",
+            "layer2.2.bn2.running_var",
+            "layer2.2.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.2.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer2.2.bn2.out"
+          ],
+          "outputs": [
+            "layer2.2.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.2.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.2.relu2.out"
+          ],
+          "outputs": [
+            "layer2.2.conv3.out"
+          ],
+          "params": [
+            "layer2.2.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.2.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.2.conv3.out"
+          ],
+          "outputs": [
+            "layer2.2.bn3.out"
+          ],
+          "params": [
+            "layer2.2.bn3.weight",
+            "layer2.2.bn3.bias"
+          ],
+          "buffers": [
+            "layer2.2.bn3.running_mean",
+            "layer2.2.bn3.running_var",
+            "layer2.2.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.2.add",
+          "op": "add",
+          "inputs": [
+            "layer2.2.bn3.out",
+            "layer2.1.relu3.out"
+          ],
+          "outputs": [
+            "layer2.2.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.2.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer2.2.add.out"
+          ],
+          "outputs": [
+            "layer2.2.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer2.3",
+      "wrap_unit": "layer2.3",
+      "checkpoint": false,
+      "inputs": [
+        "layer2.2.relu3.out"
+      ],
+      "outputs": [
+        "layer2.3.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer2.3.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.2.relu3.out"
+          ],
+          "outputs": [
+            "layer2.3.conv1.out"
+          ],
+          "params": [
+            "layer2.3.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.3.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.3.conv1.out"
+          ],
+          "outputs": [
+            "layer2.3.bn1.out"
+          ],
+          "params": [
+            "layer2.3.bn1.weight",
+            "layer2.3.bn1.bias"
+          ],
+          "buffers": [
+            "layer2.3.bn1.running_mean",
+            "layer2.3.bn1.running_var",
+            "layer2.3.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.3.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer2.3.bn1.out"
+          ],
+          "outputs": [
+            "layer2.3.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.3.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.3.relu1.out"
+          ],
+          "outputs": [
+            "layer2.3.conv2.out"
+          ],
+          "params": [
+            "layer2.3.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.3.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.3.conv2.out"
+          ],
+          "outputs": [
+            "layer2.3.bn2.out"
+          ],
+          "params": [
+            "layer2.3.bn2.weight",
+            "layer2.3.bn2.bias"
+          ],
+          "buffers": [
+            "layer2.3.bn2.running_mean",
+            "layer2.3.bn2.running_var",
+            "layer2.3.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.3.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer2.3.bn2.out"
+          ],
+          "outputs": [
+            "layer2.3.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.3.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.3.relu2.out"
+          ],
+          "outputs": [
+            "layer2.3.conv3.out"
+          ],
+          "params": [
+            "layer2.3.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer2.3.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer2.3.conv3.out"
+          ],
+          "outputs": [
+            "layer2.3.bn3.out"
+          ],
+          "params": [
+            "layer2.3.bn3.weight",
+            "layer2.3.bn3.bias"
+          ],
+          "buffers": [
+            "layer2.3.bn3.running_mean",
+            "layer2.3.bn3.running_var",
+            "layer2.3.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer2.3.add",
+          "op": "add",
+          "inputs": [
+            "layer2.3.bn3.out",
+            "layer2.2.relu3.out"
+          ],
+          "outputs": [
+            "layer2.3.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer2.3.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer2.3.add.out"
+          ],
+          "outputs": [
+            "layer2.3.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer3.0",
+      "wrap_unit": "layer3.0",
+      "checkpoint": false,
+      "inputs": [
+        "layer2.3.relu3.out"
+      ],
+      "outputs": [
+        "layer3.0.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer3.0.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.3.relu3.out"
+          ],
+          "outputs": [
+            "layer3.0.conv1.out"
+          ],
+          "params": [
+            "layer3.0.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.0.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.0.conv1.out"
+          ],
+          "outputs": [
+            "layer3.0.bn1.out"
+          ],
+          "params": [
+            "layer3.0.bn1.weight",
+            "layer3.0.bn1.bias"
+          ],
+          "buffers": [
+            "layer3.0.bn1.running_mean",
+            "layer3.0.bn1.running_var",
+            "layer3.0.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.0.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer3.0.bn1.out"
+          ],
+          "outputs": [
+            "layer3.0.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.0.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.0.relu1.out"
+          ],
+          "outputs": [
+            "layer3.0.conv2.out"
+          ],
+          "params": [
+            "layer3.0.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 2,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.0.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.0.conv2.out"
+          ],
+          "outputs": [
+            "layer3.0.bn2.out"
+          ],
+          "params": [
+            "layer3.0.bn2.weight",
+            "layer3.0.bn2.bias"
+          ],
+          "buffers": [
+            "layer3.0.bn2.running_mean",
+            "layer3.0.bn2.running_var",
+            "layer3.0.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.0.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer3.0.bn2.out"
+          ],
+          "outputs": [
+            "layer3.0.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.0.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.0.relu2.out"
+          ],
+          "outputs": [
+            "layer3.0.conv3.out"
+          ],
+          "params": [
+            "layer3.0.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.0.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.0.conv3.out"
+          ],
+          "outputs": [
+            "layer3.0.bn3.out"
+          ],
+          "params": [
+            "layer3.0.bn3.weight",
+            "layer3.0.bn3.bias"
+          ],
+          "buffers": [
+            "layer3.0.bn3.running_mean",
+            "layer3.0.bn3.running_var",
+            "layer3.0.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.0.downsample.0",
+          "op": "conv2d",
+          "inputs": [
+            "layer2.3.relu3.out"
+          ],
+          "outputs": [
+            "layer3.0.downsample.0.out"
+          ],
+          "params": [
+            "layer3.0.downsample.0.weight"
+          ],
+          "attrs": {
+            "stride": 2,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.0.downsample.1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.0.downsample.0.out"
+          ],
+          "outputs": [
+            "layer3.0.downsample.1.out"
+          ],
+          "params": [
+            "layer3.0.downsample.1.weight",
+            "layer3.0.downsample.1.bias"
+          ],
+          "buffers": [
+            "layer3.0.downsample.1.running_mean",
+            "layer3.0.downsample.1.running_var",
+            "layer3.0.downsample.1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.0.add",
+          "op": "add",
+          "inputs": [
+            "layer3.0.bn3.out",
+            "layer3.0.downsample.1.out"
+          ],
+          "outputs": [
+            "layer3.0.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.0.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer3.0.add.out"
+          ],
+          "outputs": [
+            "layer3.0.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer3.1",
+      "wrap_unit": "layer3.1",
+      "checkpoint": false,
+      "inputs": [
+        "layer3.0.relu3.out"
+      ],
+      "outputs": [
+        "layer3.1.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer3.1.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.0.relu3.out"
+          ],
+          "outputs": [
+            "layer3.1.conv1.out"
+          ],
+          "params": [
+            "layer3.1.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.1.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.1.conv1.out"
+          ],
+          "outputs": [
+            "layer3.1.bn1.out"
+          ],
+          "params": [
+            "layer3.1.bn1.weight",
+            "layer3.1.bn1.bias"
+          ],
+          "buffers": [
+            "layer3.1.bn1.running_mean",
+            "layer3.1.bn1.running_var",
+            "layer3.1.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.1.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer3.1.bn1.out"
+          ],
+          "outputs": [
+            "layer3.1.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.1.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.1.relu1.out"
+          ],
+          "outputs": [
+            "layer3.1.conv2.out"
+          ],
+          "params": [
+            "layer3.1.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.1.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.1.conv2.out"
+          ],
+          "outputs": [
+            "layer3.1.bn2.out"
+          ],
+          "params": [
+            "layer3.1.bn2.weight",
+            "layer3.1.bn2.bias"
+          ],
+          "buffers": [
+            "layer3.1.bn2.running_mean",
+            "layer3.1.bn2.running_var",
+            "layer3.1.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.1.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer3.1.bn2.out"
+          ],
+          "outputs": [
+            "layer3.1.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.1.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.1.relu2.out"
+          ],
+          "outputs": [
+            "layer3.1.conv3.out"
+          ],
+          "params": [
+            "layer3.1.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.1.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.1.conv3.out"
+          ],
+          "outputs": [
+            "layer3.1.bn3.out"
+          ],
+          "params": [
+            "layer3.1.bn3.weight",
+            "layer3.1.bn3.bias"
+          ],
+          "buffers": [
+            "layer3.1.bn3.running_mean",
+            "layer3.1.bn3.running_var",
+            "layer3.1.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.1.add",
+          "op": "add",
+          "inputs": [
+            "layer3.1.bn3.out",
+            "layer3.0.relu3.out"
+          ],
+          "outputs": [
+            "layer3.1.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.1.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer3.1.add.out"
+          ],
+          "outputs": [
+            "layer3.1.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer3.2",
+      "wrap_unit": "layer3.2",
+      "checkpoint": false,
+      "inputs": [
+        "layer3.1.relu3.out"
+      ],
+      "outputs": [
+        "layer3.2.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer3.2.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.1.relu3.out"
+          ],
+          "outputs": [
+            "layer3.2.conv1.out"
+          ],
+          "params": [
+            "layer3.2.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.2.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.2.conv1.out"
+          ],
+          "outputs": [
+            "layer3.2.bn1.out"
+          ],
+          "params": [
+            "layer3.2.bn1.weight",
+            "layer3.2.bn1.bias"
+          ],
+          "buffers": [
+            "layer3.2.bn1.running_mean",
+            "layer3.2.bn1.running_var",
+            "layer3.2.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.2.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer3.2.bn1.out"
+          ],
+          "outputs": [
+            "layer3.2.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.2.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.2.relu1.out"
+          ],
+          "outputs": [
+            "layer3.2.conv2.out"
+          ],
+          "params": [
+            "layer3.2.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.2.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.2.conv2.out"
+          ],
+          "outputs": [
+            "layer3.2.bn2.out"
+          ],
+          "params": [
+            "layer3.2.bn2.weight",
+            "layer3.2.bn2.bias"
+          ],
+          "buffers": [
+            "layer3.2.bn2.running_mean",
+            "layer3.2.bn2.running_var",
+            "layer3.2.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.2.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer3.2.bn2.out"
+          ],
+          "outputs": [
+            "layer3.2.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.2.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.2.relu2.out"
+          ],
+          "outputs": [
+            "layer3.2.conv3.out"
+          ],
+          "params": [
+            "layer3.2.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.2.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.2.conv3.out"
+          ],
+          "outputs": [
+            "layer3.2.bn3.out"
+          ],
+          "params": [
+            "layer3.2.bn3.weight",
+            "layer3.2.bn3.bias"
+          ],
+          "buffers": [
+            "layer3.2.bn3.running_mean",
+            "layer3.2.bn3.running_var",
+            "layer3.2.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.2.add",
+          "op": "add",
+          "inputs": [
+            "layer3.2.bn3.out",
+            "layer3.1.relu3.out"
+          ],
+          "outputs": [
+            "layer3.2.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.2.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer3.2.add.out"
+          ],
+          "outputs": [
+            "layer3.2.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer3.3",
+      "wrap_unit": "layer3.3",
+      "checkpoint": false,
+      "inputs": [
+        "layer3.2.relu3.out"
+      ],
+      "outputs": [
+        "layer3.3.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer3.3.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.2.relu3.out"
+          ],
+          "outputs": [
+            "layer3.3.conv1.out"
+          ],
+          "params": [
+            "layer3.3.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.3.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.3.conv1.out"
+          ],
+          "outputs": [
+            "layer3.3.bn1.out"
+          ],
+          "params": [
+            "layer3.3.bn1.weight",
+            "layer3.3.bn1.bias"
+          ],
+          "buffers": [
+            "layer3.3.bn1.running_mean",
+            "layer3.3.bn1.running_var",
+            "layer3.3.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.3.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer3.3.bn1.out"
+          ],
+          "outputs": [
+            "layer3.3.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.3.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.3.relu1.out"
+          ],
+          "outputs": [
+            "layer3.3.conv2.out"
+          ],
+          "params": [
+            "layer3.3.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.3.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.3.conv2.out"
+          ],
+          "outputs": [
+            "layer3.3.bn2.out"
+          ],
+          "params": [
+            "layer3.3.bn2.weight",
+            "layer3.3.bn2.bias"
+          ],
+          "buffers": [
+            "layer3.3.bn2.running_mean",
+            "layer3.3.bn2.running_var",
+            "layer3.3.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.3.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer3.3.bn2.out"
+          ],
+          "outputs": [
+            "layer3.3.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.3.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.3.relu2.out"
+          ],
+          "outputs": [
+            "layer3.3.conv3.out"
+          ],
+          "params": [
+            "layer3.3.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.3.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.3.conv3.out"
+          ],
+          "outputs": [
+            "layer3.3.bn3.out"
+          ],
+          "params": [
+            "layer3.3.bn3.weight",
+            "layer3.3.bn3.bias"
+          ],
+          "buffers": [
+            "layer3.3.bn3.running_mean",
+            "layer3.3.bn3.running_var",
+            "layer3.3.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.3.add",
+          "op": "add",
+          "inputs": [
+            "layer3.3.bn3.out",
+            "layer3.2.relu3.out"
+          ],
+          "outputs": [
+            "layer3.3.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.3.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer3.3.add.out"
+          ],
+          "outputs": [
+            "layer3.3.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer3.4",
+      "wrap_unit": "layer3.4",
+      "checkpoint": false,
+      "inputs": [
+        "layer3.3.relu3.out"
+      ],
+      "outputs": [
+        "layer3.4.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer3.4.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.3.relu3.out"
+          ],
+          "outputs": [
+            "layer3.4.conv1.out"
+          ],
+          "params": [
+            "layer3.4.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.4.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.4.conv1.out"
+          ],
+          "outputs": [
+            "layer3.4.bn1.out"
+          ],
+          "params": [
+            "layer3.4.bn1.weight",
+            "layer3.4.bn1.bias"
+          ],
+          "buffers": [
+            "layer3.4.bn1.running_mean",
+            "layer3.4.bn1.running_var",
+            "layer3.4.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.4.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer3.4.bn1.out"
+          ],
+          "outputs": [
+            "layer3.4.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.4.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.4.relu1.out"
+          ],
+          "outputs": [
+            "layer3.4.conv2.out"
+          ],
+          "params": [
+            "layer3.4.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.4.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.4.conv2.out"
+          ],
+          "outputs": [
+            "layer3.4.bn2.out"
+          ],
+          "params": [
+            "layer3.4.bn2.weight",
+            "layer3.4.bn2.bias"
+          ],
+          "buffers": [
+            "layer3.4.bn2.running_mean",
+            "layer3.4.bn2.running_var",
+            "layer3.4.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.4.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer3.4.bn2.out"
+          ],
+          "outputs": [
+            "layer3.4.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.4.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.4.relu2.out"
+          ],
+          "outputs": [
+            "layer3.4.conv3.out"
+          ],
+          "params": [
+            "layer3.4.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.4.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.4.conv3.out"
+          ],
+          "outputs": [
+            "layer3.4.bn3.out"
+          ],
+          "params": [
+            "layer3.4.bn3.weight",
+            "layer3.4.bn3.bias"
+          ],
+          "buffers": [
+            "layer3.4.bn3.running_mean",
+            "layer3.4.bn3.running_var",
+            "layer3.4.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.4.add",
+          "op": "add",
+          "inputs": [
+            "layer3.4.bn3.out",
+            "layer3.3.relu3.out"
+          ],
+          "outputs": [
+            "layer3.4.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.4.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer3.4.add.out"
+          ],
+          "outputs": [
+            "layer3.4.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer3.5",
+      "wrap_unit": "layer3.5",
+      "checkpoint": false,
+      "inputs": [
+        "layer3.4.relu3.out"
+      ],
+      "outputs": [
+        "layer3.5.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer3.5.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.4.relu3.out"
+          ],
+          "outputs": [
+            "layer3.5.conv1.out"
+          ],
+          "params": [
+            "layer3.5.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.5.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.5.conv1.out"
+          ],
+          "outputs": [
+            "layer3.5.bn1.out"
+          ],
+          "params": [
+            "layer3.5.bn1.weight",
+            "layer3.5.bn1.bias"
+          ],
+          "buffers": [
+            "layer3.5.bn1.running_mean",
+            "layer3.5.bn1.running_var",
+            "layer3.5.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.5.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer3.5.bn1.out"
+          ],
+          "outputs": [
+            "layer3.5.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.5.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.5.relu1.out"
+          ],
+          "outputs": [
+            "layer3.5.conv2.out"
+          ],
+          "params": [
+            "layer3.5.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.5.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.5.conv2.out"
+          ],
+          "outputs": [
+            "layer3.5.bn2.out"
+          ],
+          "params": [
+            "layer3.5.bn2.weight",
+            "layer3.5.bn2.bias"
+          ],
+          "buffers": [
+            "layer3.5.bn2.running_mean",
+            "layer3.5.bn2.running_var",
+            "layer3.5.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.5.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer3.5.bn2.out"
+          ],
+          "outputs": [
+            "layer3.5.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.5.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.5.relu2.out"
+          ],
+          "outputs": [
+            "layer3.5.conv3.out"
+          ],
+          "params": [
+            "layer3.5.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer3.5.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer3.5.conv3.out"
+          ],
+          "outputs": [
+            "layer3.5.bn3.out"
+          ],
+          "params": [
+            "layer3.5.bn3.weight",
+            "layer3.5.bn3.bias"
+          ],
+          "buffers": [
+            "layer3.5.bn3.running_mean",
+            "layer3.5.bn3.running_var",
+            "layer3.5.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer3.5.add",
+          "op": "add",
+          "inputs": [
+            "layer3.5.bn3.out",
+            "layer3.4.relu3.out"
+          ],
+          "outputs": [
+            "layer3.5.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer3.5.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer3.5.add.out"
+          ],
+          "outputs": [
+            "layer3.5.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer4.0",
+      "wrap_unit": "layer4.0",
+      "checkpoint": false,
+      "inputs": [
+        "layer3.5.relu3.out"
+      ],
+      "outputs": [
+        "layer4.0.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer4.0.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.5.relu3.out"
+          ],
+          "outputs": [
+            "layer4.0.conv1.out"
+          ],
+          "params": [
+            "layer4.0.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer4.0.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer4.0.conv1.out"
+          ],
+          "outputs": [
+            "layer4.0.bn1.out"
+          ],
+          "params": [
+            "layer4.0.bn1.weight",
+            "layer4.0.bn1.bias"
+          ],
+          "buffers": [
+            "layer4.0.bn1.running_mean",
+            "layer4.0.bn1.running_var",
+            "layer4.0.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer4.0.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer4.0.bn1.out"
+          ],
+          "outputs": [
+            "layer4.0.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer4.0.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer4.0.relu1.out"
+          ],
+          "outputs": [
+            "layer4.0.conv2.out"
+          ],
+          "params": [
+            "layer4.0.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 2,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer4.0.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer4.0.conv2.out"
+          ],
+          "outputs": [
+            "layer4.0.bn2.out"
+          ],
+          "params": [
+            "layer4.0.bn2.weight",
+            "layer4.0.bn2.bias"
+          ],
+          "buffers": [
+            "layer4.0.bn2.running_mean",
+            "layer4.0.bn2.running_var",
+            "layer4.0.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer4.0.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer4.0.bn2.out"
+          ],
+          "outputs": [
+            "layer4.0.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer4.0.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer4.0.relu2.out"
+          ],
+          "outputs": [
+            "layer4.0.conv3.out"
+          ],
+          "params": [
+            "layer4.0.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer4.0.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer4.0.conv3.out"
+          ],
+          "outputs": [
+            "layer4.0.bn3.out"
+          ],
+          "params": [
+            "layer4.0.bn3.weight",
+            "layer4.0.bn3.bias"
+          ],
+          "buffers": [
+            "layer4.0.bn3.running_mean",
+            "layer4.0.bn3.running_var",
+            "layer4.0.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer4.0.downsample.0",
+          "op": "conv2d",
+          "inputs": [
+            "layer3.5.relu3.out"
+          ],
+          "outputs": [
+            "layer4.0.downsample.0.out"
+          ],
+          "params": [
+            "layer4.0.downsample.0.weight"
+          ],
+          "attrs": {
+            "stride": 2,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer4.0.downsample.1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer4.0.downsample.0.out"
+          ],
+          "outputs": [
+            "layer4.0.downsample.1.out"
+          ],
+          "params": [
+            "layer4.0.downsample.1.weight",
+            "layer4.0.downsample.1.bias"
+          ],
+          "buffers": [
+            "layer4.0.downsample.1.running_mean",
+            "layer4.0.downsample.1.running_var",
+            "layer4.0.downsample.1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer4.0.add",
+          "op": "add",
+          "inputs": [
+            "layer4.0.bn3.out",
+            "layer4.0.downsample.1.out"
+          ],
+          "outputs": [
+            "layer4.0.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer4.0.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer4.0.add.out"
+          ],
+          "outputs": [
+            "layer4.0.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer4.1",
+      "wrap_unit": "layer4.1",
+      "checkpoint": false,
+      "inputs": [
+        "layer4.0.relu3.out"
+      ],
+      "outputs": [
+        "layer4.1.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer4.1.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer4.0.relu3.out"
+          ],
+          "outputs": [
+            "layer4.1.conv1.out"
+          ],
+          "params": [
+            "layer4.1.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer4.1.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer4.1.conv1.out"
+          ],
+          "outputs": [
+            "layer4.1.bn1.out"
+          ],
+          "params": [
+            "layer4.1.bn1.weight",
+            "layer4.1.bn1.bias"
+          ],
+          "buffers": [
+            "layer4.1.bn1.running_mean",
+            "layer4.1.bn1.running_var",
+            "layer4.1.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer4.1.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer4.1.bn1.out"
+          ],
+          "outputs": [
+            "layer4.1.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer4.1.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer4.1.relu1.out"
+          ],
+          "outputs": [
+            "layer4.1.conv2.out"
+          ],
+          "params": [
+            "layer4.1.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer4.1.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer4.1.conv2.out"
+          ],
+          "outputs": [
+            "layer4.1.bn2.out"
+          ],
+          "params": [
+            "layer4.1.bn2.weight",
+            "layer4.1.bn2.bias"
+          ],
+          "buffers": [
+            "layer4.1.bn2.running_mean",
+            "layer4.1.bn2.running_var",
+            "layer4.1.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer4.1.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer4.1.bn2.out"
+          ],
+          "outputs": [
+            "layer4.1.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer4.1.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer4.1.relu2.out"
+          ],
+          "outputs": [
+            "layer4.1.conv3.out"
+          ],
+          "params": [
+            "layer4.1.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer4.1.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer4.1.conv3.out"
+          ],
+          "outputs": [
+            "layer4.1.bn3.out"
+          ],
+          "params": [
+            "layer4.1.bn3.weight",
+            "layer4.1.bn3.bias"
+          ],
+          "buffers": [
+            "layer4.1.bn3.running_mean",
+            "layer4.1.bn3.running_var",
+            "layer4.1.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer4.1.add",
+          "op": "add",
+          "inputs": [
+            "layer4.1.bn3.out",
+            "layer4.0.relu3.out"
+          ],
+          "outputs": [
+            "layer4.1.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer4.1.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer4.1.add.out"
+          ],
+          "outputs": [
+            "layer4.1.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "layer4.2",
+      "wrap_unit": "layer4.2",
+      "checkpoint": false,
+      "inputs": [
+        "layer4.1.relu3.out"
+      ],
+      "outputs": [
+        "layer4.2.relu3.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "layer4.2.conv1",
+          "op": "conv2d",
+          "inputs": [
+            "layer4.1.relu3.out"
+          ],
+          "outputs": [
+            "layer4.2.conv1.out"
+          ],
+          "params": [
+            "layer4.2.conv1.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer4.2.bn1",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer4.2.conv1.out"
+          ],
+          "outputs": [
+            "layer4.2.bn1.out"
+          ],
+          "params": [
+            "layer4.2.bn1.weight",
+            "layer4.2.bn1.bias"
+          ],
+          "buffers": [
+            "layer4.2.bn1.running_mean",
+            "layer4.2.bn1.running_var",
+            "layer4.2.bn1.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer4.2.relu1",
+          "op": "relu",
+          "inputs": [
+            "layer4.2.bn1.out"
+          ],
+          "outputs": [
+            "layer4.2.relu1.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer4.2.conv2",
+          "op": "conv2d",
+          "inputs": [
+            "layer4.2.relu1.out"
+          ],
+          "outputs": [
+            "layer4.2.conv2.out"
+          ],
+          "params": [
+            "layer4.2.conv2.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 1,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer4.2.bn2",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer4.2.conv2.out"
+          ],
+          "outputs": [
+            "layer4.2.bn2.out"
+          ],
+          "params": [
+            "layer4.2.bn2.weight",
+            "layer4.2.bn2.bias"
+          ],
+          "buffers": [
+            "layer4.2.bn2.running_mean",
+            "layer4.2.bn2.running_var",
+            "layer4.2.bn2.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer4.2.relu2",
+          "op": "relu",
+          "inputs": [
+            "layer4.2.bn2.out"
+          ],
+          "outputs": [
+            "layer4.2.relu2.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer4.2.conv3",
+          "op": "conv2d",
+          "inputs": [
+            "layer4.2.relu2.out"
+          ],
+          "outputs": [
+            "layer4.2.conv3.out"
+          ],
+          "params": [
+            "layer4.2.conv3.weight"
+          ],
+          "attrs": {
+            "stride": 1,
+            "padding": 0,
+            "dilation": 1,
+            "groups": 1
+          }
+        },
+        {
+          "id": "layer4.2.bn3",
+          "op": "batch_norm2d",
+          "inputs": [
+            "layer4.2.conv3.out"
+          ],
+          "outputs": [
+            "layer4.2.bn3.out"
+          ],
+          "params": [
+            "layer4.2.bn3.weight",
+            "layer4.2.bn3.bias"
+          ],
+          "buffers": [
+            "layer4.2.bn3.running_mean",
+            "layer4.2.bn3.running_var",
+            "layer4.2.bn3.num_batches_tracked"
+          ]
+        },
+        {
+          "id": "layer4.2.add",
+          "op": "add",
+          "inputs": [
+            "layer4.2.bn3.out",
+            "layer4.1.relu3.out"
+          ],
+          "outputs": [
+            "layer4.2.add.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        },
+        {
+          "id": "layer4.2.relu3",
+          "op": "relu",
+          "inputs": [
+            "layer4.2.add.out"
+          ],
+          "outputs": [
+            "layer4.2.relu3.out"
+          ],
+          "attrs": {
+            "inplace": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "fc",
+      "wrap_unit": "fc",
+      "checkpoint": false,
+      "inputs": [
+        "layer4.2.relu3.out"
+      ],
+      "outputs": [
+        "fc.out"
+      ],
+      "is_loss_block": false,
+      "ops": [
+        {
+          "id": "avgpool",
+          "op": "adaptive_avg_pool2d",
+          "inputs": [
+            "layer4.2.relu3.out"
+          ],
+          "outputs": [
+            "avgpool.out"
+          ],
+          "attrs": {
+            "output_size": [
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "id": "flatten",
+          "op": "flatten",
+          "inputs": [
+            "avgpool.out"
+          ],
+          "outputs": [
+            "flatten.out"
+          ],
+          "attrs": {
+            "start_dim": 1,
+            "end_dim": -1
+          }
+        },
+        {
+          "id": "fc",
+          "op": "linear",
+          "inputs": [
+            "flatten.out"
+          ],
+          "outputs": [
+            "fc.out"
+          ],
+          "params": [
+            "fc.weight",
+            "fc.bias"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "loss",
+      "wrap_unit": null,
+      "checkpoint": false,
+      "inputs": [
+        "fc.out",
+        "step.target"
+      ],
+      "outputs": [
+        "cross_entropy.out"
+      ],
+      "is_loss_block": true,
+      "ops": [
+        {
+          "id": "cross_entropy",
+          "op": "cross_entropy",
+          "inputs": [
+            "fc.out",
+            "step.target"
+          ],
+          "outputs": [
+            "cross_entropy.out"
+          ],
+          "attrs": {
+            "upcast_dtype": "fp32",
+            "release_logits_before_backward": false
+          },
+          "phase": "loss"
+        }
+      ]
+    }
+  ],
+  "unknown_items": []
+}

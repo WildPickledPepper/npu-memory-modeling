@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import html
 import math
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 
 from .schema import GIB, MIB, PredictionResult
 
@@ -29,7 +29,7 @@ def _downsample_xy(pts: List[Tuple[int, float]], target_n: int = 900) -> List[Tu
 
 
 def render_prediction_html(res: PredictionResult) -> str:
-    """Render an interactive-grade standalone HTML report with inline SVG memory curve."""
+    """Render an offline standalone HTML report with inline SVG timeline curve."""
     peak_bytes = max(res.cold_peak["peak_bytes"], res.steady_peak["peak_bytes"])
     use_gib = peak_bytes >= 512 * MIB
     unit_div = GIB if use_gib else MIB
@@ -65,7 +65,6 @@ def render_prediction_html(res: PredictionResult) -> str:
     base_val = res.static_ledger.resident_steady_bytes / unit_div
     base_y = pad_t + ph * (1.0 - base_val / y_ceil)
 
-    # Phase spans
     phase_colors = {
         "init": "#f1f5f9",
         "forward": "#ffffff",
@@ -127,6 +126,9 @@ def render_prediction_html(res: PredictionResult) -> str:
         for pk, v in res.phase_peaks.items()
     )
 
+    fw_id = html.escape(str(res.framework_profile.get("profile_id", "")))
+    lower_val = res.reserved_lower_bound["lower_bound_bytes"] / unit_div
+
     return f"""<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -151,12 +153,12 @@ def render_prediction_html(res: PredictionResult) -> str:
 <body>
   <div class="card">
     <h1>{html.escape(str(res.model_summary['name']))} — 静态常驻 + 计算图/图外峰值预测</h1>
-    <p class="sub">口径：逻辑 <code>allocated</code>（rank {res.rank}, device {res.device_id}） | 总事件数：{len(res.event_table)} | 峰值算子：<code>{html.escape(steady_pk['op'])}</code>（{html.escape(steady_pk['phase'])} / {html.escape(steady_pk['source'])}）</p>
+    <p class="sub">框架：<code>{fw_id}</code> | 口径：逻辑 <code>allocated</code>（rank {res.rank}, device {res.device_id}） | 总事件数：{len(res.event_table)} | 峰值算子：<code>{html.escape(steady_pk['op'])}</code>（{html.escape(steady_pk['phase'])} / {html.escape(steady_pk['source'])}）</p>
     <div class="kpis">
       <div class="kpi"><div class="lbl">稳态静态基线 S_k</div><div class="val">{base_val:.3f} {unit_lbl}</div></div>
       <div class="kpi"><div class="lbl">稳态全局峰值 (allocated)</div><div class="val" style="color:#dc2626;">{pk_val:.3f} {unit_lbl}</div></div>
       <div class="kpi"><div class="lbl">瞬时动态峰值增量</div><div class="val">{steady_pk['dynamic_bytes'] / unit_div:.3f} {unit_lbl}</div></div>
-      <div class="kpi"><div class="lbl">Reserved 估算区间</div><div class="val">{res.reserved_estimate_band['low_gib']:.2f}–{res.reserved_estimate_band['high_gib']:.2f} GiB</div></div>
+      <div class="kpi"><div class="lbl">Reserved 物理下界 (碎片未建模)</div><div class="val">&ge; {lower_val:.3f} {unit_lbl}</div></div>
     </div>
     <svg width="{w}" height="{h}" viewBox="0 0 {w} {h}" style="width:100%;height:auto;background:#fff;">
       {''.join(spans)}

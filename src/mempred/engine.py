@@ -1,455 +1,596 @@
-"""Unified execution engine combining StaticLedger, MemoryGraph, in-graph, and off-graph builders."""
+"""Model-agnostic execution engine uniting StaticLedger, IR/ops, and composable RuntimeSpec runtimes."""
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .config import TrainingPlan
-from .graph import MemoryGraph
-from .in_graph import ResNetInGraphBuilder, TransformerInGraphBuilder
-from .off_graph import (
+from .frameworks import (
     ActivationOffloadRuntime,
     EPRuntime,
     FSDP2Runtime,
     OptimizerRuntime,
+    RuntimeHookExecutor,
+    WrapUnit,
     build_wrap_units,
+    get_framework_profile,
 )
-from .schema import GIB, ModelSpec, PredictionResult, StaticLedger, dtype_width
-from .static_model import compute_layer_grad_split_bytes, compute_static_ledger
+from .graph import MemoryGraph
+from .ir import ModelGraphSpec, ModuleBlock
+from .ops import GraphExecContext, OpSavedState, TensorState, emit_backward, emit_forward
+from .schema import ModelManifest, PredictionResult
+from .static_model import compute_static_ledger, group_pp_stage_map
 
 
-def _is_layer_checkpointed(layer_attn: str, plan: TrainingPlan) -> bool:
-    if plan.inference_only:
-        return False
-    if plan.activation_checkpointing == "none":
-        return False
-    if plan.activation_checkpointing == "full_layer":
-        return True
-    if plan.activation_checkpointing == "selective_linear_only":
-        return layer_attn == "linear"
-    return False
+def _block_wrap_units(block: ModuleBlock, manifest: ModelManifest, units: Dict[str, WrapUnit]) -> List[str]:
+    found: List[str] = []
+    seen: set[str] = set()
+    if block.wrap_unit and block.wrap_unit in units:
+        found.append(block.wrap_unit)
+        seen.add(block.wrap_unit)
+    for node in block.ops:
+        for pname in node.params:
+            owner = manifest.resolve_owner_param(pname)
+            if owner.module_group in units and owner.module_group not in seen:
+                found.append(owner.module_group)
+                seen.add(owner.module_group)
+    return found
 
 
-def _pp_range(model: ModelSpec, plan: TrainingPlan) -> Tuple[int, int]:
+def _block_stage_group(
+    blk: ModuleBlock,
+    manifest: ModelManifest,
+    stage_map: Dict[str, int],
+) -> Optional[str]:
+    if blk.pp_stage_group:
+        return blk.pp_stage_group
+    if blk.name in stage_map:
+        return blk.name
+    if blk.wrap_unit:
+        return blk.wrap_unit
+    for node in blk.ops:
+        if node.params:
+            return manifest.resolve_owner_param(node.params[0]).module_group
+    return None
+
+
+def _stage_blocks(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> Tuple[List[ModuleBlock], Set[str]]:
     if plan.pp_size <= 1:
-        return 0, model.num_layers
-    base = model.num_layers // plan.pp_size
-    rem = model.num_layers % plan.pp_size
-    lo = plan.pp_stage * base + min(plan.pp_stage, rem)
-    cnt = base + (1 if plan.pp_stage < rem else 0)
-    return lo, lo + cnt
+        return list(graph_spec.blocks), set()
+    stage_map = group_pp_stage_map(graph_spec.manifest, plan)
+    selected: List[ModuleBlock] = []
+    downstream_inputs: Set[str] = set()
+    for blk in graph_spec.blocks:
+        if blk.is_loss_block:
+            stg = plan.pp_size - 1
+        else:
+            grp = _block_stage_group(blk, graph_spec.manifest, stage_map)
+            stg = stage_map.get(grp, 0) if grp is not None else 0
+        if stg == plan.pp_stage:
+            selected.append(blk)
+        elif stg > plan.pp_stage:
+            downstream_inputs.update(blk.inputs)
+            for node in blk.ops:
+                downstream_inputs.update(node.inputs)
+    return selected, downstream_inputs
 
 
-def _run_transformer_micro_forward(
-    micro: int,
-    seq_len: int,
-    model: ModelSpec,
+def _infer_pp_tensor_specs(
+    graph_spec: ModelGraphSpec,
     plan: TrainingPlan,
-    in_graph: TransformerInGraphBuilder,
+) -> Dict[str, Tuple[Tuple[int, ...], str, bool]]:
+    """Run a fast full-graph dry pass to obtain exact shapes/dtypes for pipeline stage boundaries."""
+    dry_g = MemoryGraph()
+    dry_ctx = GraphExecContext(dry_g, graph_spec.manifest, plan)
+    for tspec in graph_spec.inputs:
+        dry_ctx.tensors[tspec.name] = TensorState(
+            None,
+            tspec.shape,
+            tspec.dtype,
+            requires_grad=tspec.requires_grad,
+        )
+    for blk in graph_spec.blocks:
+        for node in blk.ops:
+            emit_forward(dry_ctx, node, module=blk.name, prefix="dry.")
+    return {name: (ts.shape, ts.dtype, ts.requires_grad) for name, ts in dry_ctx.tensors.items()}
+
+
+def _collect_live_saved_block_ids(saved_blocks: Dict[str, List[OpSavedState]]) -> set[int]:
+    ids: set[int] = set()
+    for states in saved_blocks.values():
+        for st in states:
+            ids.update(st.saved_ids)
+    return ids
+
+
+def _run_micro_forward(
+    micro: int,
+    graph_spec: ModelGraphSpec,
+    stage_blocks: List[ModuleBlock],
+    plan: TrainingPlan,
+    g: MemoryGraph,
     fsdp_rt: FSDP2Runtime,
     act_offload: ActivationOffloadRuntime,
     ep_rt: EPRuntime,
-    units: Dict,
-    lo: int,
-    hi: int,
-) -> dict:
-    g = in_graph.g
+    units: Dict[str, WrapUnit],
+    param_blocks: Dict[str, int],
+    buffer_blocks: Dict[str, int],
+    *,
+    pp_tensor_specs: Optional[Dict[str, Tuple[Tuple[int, ...], str, bool]]] = None,
+    pp_downstream_inputs: Optional[Set[str]] = None,
+) -> Dict[str, Any]:
+    manifest = graph_spec.manifest
     g.phase = "forward"
     g.microbatch = micro
-    tok_id, lbl_id = in_graph.forward_inputs(seq_len)
 
-    vis_ckpts: List[int] = []
-    if plan.pp_stage == 0 and model.has_vision:
-        vis_units = [u for u in ("vision.stem", *(f"vision.block.{i}" for i in range(model.vision_layers)), "vision.merger") if u in units]
-        if vis_units:
-            vis_w, vis_comm = fsdp_rt.unshard(vis_units[0])
-            vis_ckpts = in_graph.forward_vision_aux(vis_w)
-            fsdp_rt.reshard(vis_units[0], vis_w, vis_comm)
+    ctx = GraphExecContext(
+        g,
+        manifest,
+        plan,
+        param_blocks=param_blocks,
+        buffer_blocks=buffer_blocks,
+        ep_runtime=ep_rt,
+    )
+    ctx.unit_weight_ids = {k: list(v) for k, v in fsdp_rt.resident_weights.items()}
 
-    x: Optional[int] = None
-    if plan.pp_stage == 0:
-        if model.vocab_size > 0:
-            emb_w, emb_comm = fsdp_rt.unshard("embedding")
-            x = in_graph.forward_embedding(tok_id, emb_w, seq_len)
-            fsdp_rt.reshard("embedding", emb_w, emb_comm)
-        else:
-            tokens = max(1, (plan.micro_batch_size * seq_len) // max(1, plan.cp_size))
-            x = g.temp(
-                "input.hidden",
-                tokens * model.hidden_size * dtype_width(plan.compute_dtype),
-                module="data",
-                inputs=[tok_id],
-                category="input",
-                shape=(tokens, model.hidden_size),
-                dtype=plan.compute_dtype,
+    # 1. Emit microbatch input tensors
+    pinned_inputs: List[int] = []
+    if graph_spec.inputs:
+        in_outs: List[Tuple[str, str, int, Tuple[int, ...], str]] = []
+        for tspec in graph_spec.inputs:
+            in_outs.append(
+                (tspec.name, tspec.category, ctx.nbytes(tspec.shape, tspec.dtype), tspec.shape, tspec.dtype)
             )
-    else:
-        tokens = max(1, (plan.micro_batch_size * seq_len) // max(1, plan.cp_size))
-        x = g.temp(
-            f"pp.recv_act.m{micro}",
-            tokens * model.hidden_size * model.hc_count * dtype_width(plan.compute_dtype),
-            module="pp",
-            category="comm_buffer",
-            dtype=plan.compute_dtype,
-            external=True,
-        )
+        in_bids = g.emit("batch.inputs", module="data", outputs=in_outs, external=True)
+        for tspec, bid in zip(graph_spec.inputs, in_bids):
+            if tspec.pinned_for_step:
+                g.blocks[bid].pinned = True
+                pinned_inputs.append(bid)
+            ctx.tensors[tspec.name] = TensorState(bid, tspec.shape, tspec.dtype, requires_grad=tspec.requires_grad)
 
-    checkpoints: Dict[int, int] = {}
-    saved_acts: Dict[int, Dict[str, object]] = {}
-    prefetched: Optional[Tuple[List[int], List[int]]] = None
-    pre_head_comm: List[int] = []
+    # 2. General pipeline activation receive for any upstream cross-stage tensor consumed in this stage
+    recv_inputs: List[str] = []
+    if plan.pp_size > 1 and plan.pp_stage > 0 and stage_blocks:
+        produced_locally: Set[str] = set(ctx.tensors.keys())
+        for blk in stage_blocks:
+            for node in blk.ops:
+                produced_locally.update(node.outputs)
+        needed_order: List[str] = []
+        seen_in: Set[str] = set()
+        for blk in stage_blocks:
+            for nm in (*blk.inputs, *(in_n for nd in blk.ops for in_n in nd.inputs)):
+                if nm not in produced_locally and nm not in seen_in:
+                    seen_in.add(nm)
+                    needed_order.append(nm)
+        for idx_i, in_name in enumerate(needed_order):
+            if pp_tensor_specs and in_name in pp_tensor_specs:
+                shp, dt, req_grad = pp_tensor_specs[in_name]
+            else:
+                ref = next(iter(ctx.tensors.values()))
+                shp, dt, req_grad = ref.shape, plan.compute_dtype, True
+            bid = g.temp(
+                f"pp.recv_act.m{micro}.{idx_i}",
+                ctx.nbytes(shp, dt),
+                module="pp",
+                category="comm_buffer",
+                shape=shp,
+                dtype=dt,
+                external=True,
+            )
+            ctx.tensors[in_name] = TensorState(bid, shp, dt, requires_grad=req_grad)
+            recv_inputs.append(in_name)
 
-    for i in range(lo, hi):
-        layer = model.layers[i]
-        is_fine_moe = f"layer.{i}.experts" in units
-        if is_fine_moe:
-            nonexp_name = f"layer.{i}.non_expert"
-            exp_name = f"layer.{i}.experts"
-            if prefetched is not None:
-                w_nonexp, comm_nonexp = prefetched
+    block_units_list = [_block_wrap_units(b, manifest, units) for b in stage_blocks]
+    checkpoints: Dict[str, List[Tuple[str, int, Tuple[int, ...], str]]] = {}
+    ckpt_boundary_specs: Dict[str, List[Tuple[Tuple[int, ...], str, int]]] = {}
+    saved_blocks: Dict[str, List[OpSavedState]] = {}
+    prefetched: Optional[Tuple[str, Tuple[List[int], List[int]]]] = None
+
+    for pos, blk in enumerate(stage_blocks):
+        b_units = block_units_list[pos]
+
+        boundary_entries: List[Tuple[str, int, Tuple[int, ...], str]] = []
+        boundary_specs: List[Tuple[Tuple[int, ...], str, int]] = []
+        if blk.checkpoint and not plan.inference_only:
+            in_names = blk.inputs or (() if not blk.ops else blk.ops[0].inputs[:1])
+            for in_name in in_names:
+                ts = ctx.tensors.get(in_name)
+                if ts is not None and ts.block_id is not None and not g.blocks[ts.block_id].resident:
+                    boundary_entries.append((in_name, ts.block_id, ts.shape, ts.dtype))
+                    boundary_specs.append((ts.shape, ts.dtype, g.blocks[ts.block_id].nbytes))
+
+        # Pre-forward unshard
+        for u in b_units:
+            used_pref = prefetched if (prefetched is not None and prefetched[0] == u) else None
+            if used_pref is not None:
                 prefetched = None
-            else:
-                w_nonexp, comm_nonexp = fsdp_rt.unshard(nonexp_name)
-            w_exp, comm_exp = fsdp_rt.unshard(exp_name)
-            w_ids = [*w_nonexp, *w_exp]
-            if plan.fwd_prefetch > 0 and i + 1 < hi:
-                next_uname = f"layer.{i + 1}.non_expert" if f"layer.{i + 1}.experts" in units else f"layer.{i + 1}"
-                prefetched = fsdp_rt.unshard(next_uname, prefetch=True)
-        else:
-            uname = f"layer.{i}"
-            if prefetched is not None:
-                w_ids, comm_ids = prefetched
-                prefetched = None
-            else:
-                w_ids, comm_ids = fsdp_rt.unshard(uname)
-            if plan.fwd_prefetch > 0 and i + 1 < hi:
-                next_uname = f"layer.{i + 1}.non_expert" if f"layer.{i + 1}.experts" in units else f"layer.{i + 1}"
-                prefetched = fsdp_rt.unshard(next_uname, prefetch=True)
+            w_ids, _ = fsdp_rt.pre_forward(u, prefetched=used_pref)
+            if w_ids:
+                ctx.unit_weight_ids[u] = w_ids
 
-        prev_x = x
-        is_ckpt = _is_layer_checkpointed(layer.attention_type, plan)
-        x, sdict = in_graph.forward_layer(layer, x, w_ids, seq_len, recompute=False, ep_runtime=ep_rt)
+        # Optional forward prefetch for next distinct wrap unit
+        if plan.fwd_prefetch > 0 and prefetched is None and pos + 1 < len(stage_blocks):
+            for nxt_u in block_units_list[pos + 1]:
+                if nxt_u not in b_units and nxt_u in units:
+                    prefetched = (nxt_u, fsdp_rt.unshard(nxt_u, prefetch=True))
+                    break
 
-        if is_ckpt and prev_x is not None:
-            g.blocks[prev_x].category = "checkpoint"
-            g.blocks[prev_x].pinned = True
-            if plan.activation_offload:
-                act_offload.offload_checkpoint(i, prev_x)
-            else:
-                checkpoints[i] = prev_x
+        op_states: List[OpSavedState] = []
+        for node in blk.ops:
+            st = emit_forward(ctx, node, module=blk.name)
+            op_states.append(st)
+
+        if blk.checkpoint and not plan.inference_only:
+            if boundary_entries:
+                for _, bid, _, _ in boundary_entries:
+                    g.blocks[bid].category = "checkpoint"
+                    g.blocks[bid].pinned = True
+                if plan.activation_offload:
+                    act_offload.offload_boundary(blk.name, [e[1] for e in boundary_entries])
+                    checkpoints[blk.name] = [(n, -1, shp, dt) for n, _, shp, dt in boundary_entries]
+                else:
+                    checkpoints[blk.name] = boundary_entries
+            ckpt_boundary_specs[blk.name] = boundary_specs
         elif not plan.inference_only:
-            saved_acts[i] = sdict
+            saved_blocks[blk.name] = op_states
 
-        # In CCE loss mode, the top layer's AllGather comm buffer overlaps into CCE entry (observed in S6)
-        keep_last_comm = (i == hi - 1) and (plan.loss_impl == "chunked_cce") and (not plan.inference_only)
-        if is_fine_moe:
-            fsdp_rt.reshard(f"layer.{i}.non_expert", w_nonexp, comm_nonexp, release_comm=not keep_last_comm)
-            fsdp_rt.reshard(f"layer.{i}.experts", w_exp, comm_exp, release_comm=not keep_last_comm)
-            if keep_last_comm:
-                pre_head_comm = [*comm_nonexp, *comm_exp]
-        else:
-            fsdp_rt.reshard(f"layer.{i}", w_ids, comm_ids, release_comm=not keep_last_comm)
-            if keep_last_comm:
-                pre_head_comm = comm_ids
+        # Uniform post-forward lifecycle for non-loss blocks
+        if not blk.is_loss_block:
+            for u in b_units:
+                fsdp_rt.post_forward(u)
+                if plan.reshard_after_forward:
+                    ctx.unit_weight_ids[u] = list(fsdp_rt.resident_weights.get(u, ()))
 
-    if plan.pp_stage < plan.pp_size - 1 and x is not None:
-        g.emit(f"pp.send_act.m{micro}", module="pp", inputs=[x], external=True)
+    send_outputs: List[str] = []
+    if plan.pp_size > 1 and plan.pp_stage < plan.pp_size - 1 and stage_blocks:
+        if pp_downstream_inputs:
+            send_outputs = [
+                oname
+                for blk in stage_blocks
+                for node in blk.ops
+                for oname in node.outputs
+                if oname in pp_downstream_inputs and oname in ctx.tensors
+            ]
+        if not send_outputs and stage_blocks[-1].outputs:
+            send_outputs = [n for n in stage_blocks[-1].outputs if n in ctx.tensors]
+        if not send_outputs and stage_blocks[-1].ops:
+            send_outputs = [n for n in stage_blocks[-1].ops[-1].outputs if n in ctx.tensors]
+        send_ids = [ctx.tensors[n].block_id for n in send_outputs if ctx.tensors[n].block_id is not None]
+        if send_ids:
+            g.emit(f"pp.send_act.m{micro}", module="pp", inputs=send_ids, external=True)
 
     return {
         "micro": micro,
-        "seq_len": seq_len,
-        "tok_id": tok_id,
-        "lbl_id": lbl_id,
-        "x": x,
-        "vis_ckpts": vis_ckpts,
+        "ctx": ctx,
+        "stage_blocks": stage_blocks,
+        "block_units_list": block_units_list,
         "checkpoints": checkpoints,
-        "saved_acts": saved_acts,
-        "pre_head_comm": pre_head_comm,
+        "ckpt_boundary_specs": ckpt_boundary_specs,
+        "saved_blocks": saved_blocks,
+        "pinned_inputs": pinned_inputs,
+        "recv_inputs": recv_inputs,
+        "send_outputs": send_outputs,
     }
 
 
-def _run_transformer_micro_backward(
-    state: dict,
-    model: ModelSpec,
+def _run_micro_backward(
+    state: Dict[str, Any],
+    graph_spec: ModelGraphSpec,
     plan: TrainingPlan,
-    in_graph: TransformerInGraphBuilder,
+    g: MemoryGraph,
     fsdp_rt: FSDP2Runtime,
     act_offload: ActivationOffloadRuntime,
-    ep_rt: EPRuntime,
-    units: Dict,
-    layer_grad_splits: Dict[int, Tuple[int, int, int]],
-    lo: int,
-    hi: int,
+    units: Dict[str, WrapUnit],
     is_last_micro: bool,
 ) -> None:
-    g = in_graph.g
-    seq_len = state["seq_len"]
+    _ = graph_spec
+    ctx: GraphExecContext = state["ctx"]
+    stage_blocks: List[ModuleBlock] = state["stage_blocks"]
+    block_units_list: List[List[str]] = state["block_units_list"]
+    checkpoints: Dict[str, List[Tuple[str, int, Tuple[int, ...], str]]] = state["checkpoints"]
+    ckpt_boundary_specs: Dict[str, List[Tuple[Tuple[int, ...], str, int]]] = state["ckpt_boundary_specs"]
+    saved_blocks: Dict[str, List[OpSavedState]] = state["saved_blocks"]
     g.microbatch = state["micro"]
-    tokens = max(1, (plan.micro_batch_size * seq_len) // max(1, plan.cp_size))
-    boundary_bytes = tokens * model.hidden_size * model.hc_count * dtype_width(plan.compute_dtype)
 
-    dy: Optional[int] = None
-    if plan.pp_stage == plan.pp_size - 1:
-        g.phase = "loss"
-        if model.vocab_size > 0:
-            norm_w, norm_comm = fsdp_rt.unshard("norm")
-            fsdp_rt.reshard("norm", [], norm_comm, release_comm=True)
-            head_unit = "embedding" if model.tie_word_embeddings else "lm_head"
-            head_w, head_comm = fsdp_rt.unshard(head_unit, keep_comm=False)
-            # Release AllGather comm buffer before raw logits peak (matches S1 snapshot)
-            if head_comm:
-                fsdp_rt.reshard(head_unit, [], head_comm, release_comm=True)
-            head_grad_bytes = units[head_unit].trainable_bytes(plan.compute_dtype) if head_unit in units else 0
-            norm_grad_bytes = units["norm"].trainable_bytes(plan.compute_dtype) if "norm" in units else 0
-            dy, _, _ = in_graph.forward_and_backward_loss(
-                state["x"],
-                state["lbl_id"],
-                norm_w,
-                head_w,
-                head_grad_bytes,
-                norm_grad_bytes,
-                fsdp_rt,
-                seq_len,
-                pre_head_unsharded=state["pre_head_comm"],
-            )
-            fsdp_rt.reshard("norm", norm_w, [])
-        else:
-            dy, _, _ = in_graph.forward_and_backward_loss(
-                state["x"], state["lbl_id"], [], [], 0, 0, None, seq_len
-            )
-    else:
+    if plan.pp_size > 1 and plan.pp_stage < plan.pp_size - 1 and stage_blocks:
         g.phase = "backward"
-        dy = g.temp(
-            f"pp.recv_grad.m{state['micro']}",
-            boundary_bytes,
-            module="pp",
-            category="comm_buffer",
-            dtype=plan.compute_dtype,
-            external=True,
-        )
+        for idx_o, out_name in enumerate(state.get("send_outputs", ())):
+            t = ctx.tensors.get(out_name)
+            if t is not None and t.requires_grad:
+                dy = g.temp(
+                    f"pp.recv_grad.m{state['micro']}.{idx_o}",
+                    ctx.nbytes(t.shape, t.dtype),
+                    module="pp",
+                    category="comm_buffer",
+                    shape=t.shape,
+                    dtype=t.dtype,
+                    external=True,
+                )
+                ctx.grads[out_name] = dy
 
-    g.phase = "backward"
-    checkpoints = state["checkpoints"]
-    saved_acts = state["saved_acts"]
-    prefetched_bwd: Optional[Tuple[List[int], List[int]]] = None
+    # Determine the final backward block where each wrap_unit finishes all its gradients (handles tied_to)
+    last_bwd_pos_for_unit: Dict[str, int] = {}
+    for pos in reversed(range(len(stage_blocks))):
+        for u in block_units_list[pos]:
+            last_bwd_pos_for_unit[u] = pos
 
-    for i in reversed(range(lo, hi)):
-        layer = model.layers[i]
-        is_fine_moe = f"layer.{i}.experts" in units
-        if is_fine_moe:
-            exp_name = f"layer.{i}.experts"
-            nonexp_name = f"layer.{i}.non_expert"
-            if prefetched_bwd is not None:
-                w_exp, comm_exp = prefetched_bwd
+    ckpt_block_order = [stage_blocks[p].name for p in reversed(range(len(stage_blocks))) if stage_blocks[p].checkpoint]
+    ckpt_pos_map = {name: idx for idx, name in enumerate(ckpt_block_order)}
+
+    prefetched_bwd: Optional[Tuple[str, Tuple[List[int], List[int]]]] = None
+    bwd_positions = list(reversed(range(len(stage_blocks))))
+
+    for b_idx, pos in enumerate(bwd_positions):
+        blk = stage_blocks[pos]
+        b_units = block_units_list[pos]
+        g.phase = "backward"
+
+        for u in reversed(b_units):
+            used_pref = prefetched_bwd if (prefetched_bwd is not None and prefetched_bwd[0] == u) else None
+            if used_pref is not None:
                 prefetched_bwd = None
-            else:
-                w_exp, comm_exp = fsdp_rt.unshard(exp_name)
-            w_nonexp, comm_nonexp = fsdp_rt.unshard(nonexp_name)
-            w_ids = [*w_exp, *w_nonexp]
-            if plan.bwd_prefetch > 0 and i > lo:
-                prev_uname = f"layer.{i - 1}.experts" if f"layer.{i - 1}.experts" in units else f"layer.{i - 1}"
-                prefetched_bwd = fsdp_rt.unshard(prev_uname, prefetch=True)
-        else:
-            uname = f"layer.{i}"
-            if prefetched_bwd is not None:
-                w_ids, comm_ids = prefetched_bwd
-                prefetched_bwd = None
-            else:
-                w_ids, comm_ids = fsdp_rt.unshard(uname)
-            if plan.bwd_prefetch > 0 and i > lo:
-                prev_uname = f"layer.{i - 1}.experts" if f"layer.{i - 1}.experts" in units else f"layer.{i - 1}"
-                prefetched_bwd = fsdp_rt.unshard(prev_uname, prefetch=True)
+            w_ids, _ = fsdp_rt.pre_backward(u, prefetched=used_pref)
+            if w_ids:
+                ctx.unit_weight_ids[u] = w_ids
 
-        is_ckpt = _is_layer_checkpointed(layer.attention_type, plan)
-        ckpt_in: Optional[int] = None
-        if is_ckpt:
+        if plan.bwd_prefetch > 0 and prefetched_bwd is None and b_idx + 1 < len(bwd_positions):
+            nxt_units = block_units_list[bwd_positions[b_idx + 1]]
+            for nxt_u in reversed(nxt_units):
+                if nxt_u not in b_units and nxt_u in units:
+                    prefetched_bwd = (nxt_u, fsdp_rt.unshard(nxt_u, prefetch=True))
+                    break
+
+        if blk.checkpoint:
+            raw_ckpts = checkpoints.pop(blk.name, [])
+            restored_inputs: Dict[str, TensorState] = {}
+            release_ckpt_ids: List[int] = []
+            if plan.activation_offload and blk.name in ckpt_pos_map:
+                h2d_ids = act_offload.prefetch_for_backward(ckpt_block_order, ckpt_pos_map[blk.name], ckpt_boundary_specs)
+                for (in_name, _, shp, dt), h2d_id in zip(raw_ckpts, h2d_ids):
+                    orig_req = ctx.tensors[in_name].requires_grad if in_name in ctx.tensors else True
+                    restored_inputs[in_name] = TensorState(h2d_id, shp, dt, requires_grad=orig_req)
+            else:
+                for in_name, bid, shp, dt in raw_ckpts:
+                    orig_req = ctx.tensors[in_name].requires_grad if in_name in ctx.tensors else True
+                    restored_inputs[in_name] = TensorState(bid, shp, dt, requires_grad=orig_req)
+                    release_ckpt_ids.append(bid)
+
+            rec_ctx = ctx.clone_for_recompute(restored_inputs)
+            rec_states = [emit_forward(rec_ctx, node, module=blk.name, prefix="recompute.") for node in blk.ops]
+            for st in reversed(rec_states):
+                emit_backward(rec_ctx, st, module=blk.name)
+
             if plan.activation_offload:
-                ckpt_in = act_offload.prefetch_for_backward(i, boundary_bytes)
+                act_offload.release_after_backward(blk.name)
+            elif release_ckpt_ids:
+                still_needed = _collect_live_saved_block_ids(saved_blocks)
+                to_release: List[int] = []
+                for bid in release_ckpt_ids:
+                    if bid in still_needed:
+                        g.blocks[bid].pinned = False
+                    else:
+                        to_release.append(bid)
+                if to_release:
+                    g.release(f"ckpt.free.{blk.name}", to_release, module=blk.name, external=True)
+        else:
+            op_states = saved_blocks.pop(blk.name, [])
+            for st in reversed(op_states):
+                emit_backward(ctx, st, module=blk.name)
+
+        for u in reversed(b_units):
+            is_final_u = last_bwd_pos_for_unit.get(u) == pos
+            if is_final_u:
+                grad_map = ctx.unit_full_grads.pop(u, {})
+                grad_ids = list(grad_map.values())
+                is_last_in_micro = (b_idx == len(bwd_positions) - 1)
+                fsdp_rt.post_backward(u, grad_ids, hold_async_reduce=not is_last_in_micro)
+                ctx.unit_weight_ids[u] = list(fsdp_rt.resident_weights.get(u, ()))
             else:
-                ckpt_in = checkpoints.pop(i, None)
+                fsdp_rt.reshard(u)
+                ctx.unit_weight_ids[u] = list(fsdp_rt.resident_weights.get(u, ()))
 
-        exp_grad_b, mlp_nonexp_b, attn_grad_b = layer_grad_splits.get(i, (0, 0, 0))
-        if is_fine_moe:
-            dy, non_exp_grads, exp_grads = in_graph.backward_layer(
-                layer,
-                dy,
-                ckpt_in,
-                saved_acts.pop(i, None),
-                w_ids,
-                mlp_nonexp_b,
-                seq_len,
-                attn_grad_bytes=attn_grad_b,
-                expert_grad_bytes=exp_grad_b,
-                is_checkpointed=is_ckpt,
-                ep_runtime=ep_rt,
-            )
-        else:
-            dy, non_exp_grads, exp_grads = in_graph.backward_layer(
-                layer,
-                dy,
-                ckpt_in,
-                saved_acts.pop(i, None),
-                w_ids,
-                exp_grad_b + mlp_nonexp_b,
-                seq_len,
-                attn_grad_bytes=attn_grad_b,
-                expert_grad_bytes=0,
-                is_checkpointed=is_ckpt,
-                ep_runtime=ep_rt,
-            )
+    if plan.pp_size > 1 and state.get("recv_inputs"):
+        g.phase = "backward"
+        for idx_r, in_name in enumerate(state["recv_inputs"]):
+            d_in = ctx.grads.pop(in_name, None)
+            if d_in is not None:
+                g.emit(
+                    f"pp.send_grad.m{state['micro']}.{idx_r}",
+                    module="pp",
+                    inputs=[d_in],
+                    free_ids=[d_in],
+                    external=True,
+                )
 
-        if is_ckpt:
-            if plan.activation_offload:
-                act_offload.release_after_backward(i)
-            elif ckpt_in is not None:
-                g.release(f"ckpt.free.layer.{i}", [ckpt_in], module=f"layer.{i}", external=True)
-
-        if is_fine_moe:
-            fsdp_rt.post_backward(
-                f"layer.{i}.experts",
-                exp_grads,
-                w_exp,
-                comm_ids=comm_exp,
-                hold_async_reduce=True,
-            )
-            fsdp_rt.post_backward(
-                f"layer.{i}.non_expert",
-                non_exp_grads,
-                w_nonexp,
-                comm_ids=comm_nonexp,
-                hold_async_reduce=True,
-            )
-        else:
-            fsdp_rt.post_backward(
-                f"layer.{i}",
-                [*non_exp_grads, *exp_grads],
-                w_ids,
-                comm_ids=comm_ids,
-                hold_async_reduce=True,
-            )
-
-    # Vision runs before embedding in forward -> backward order is vision then embedding
-    if plan.pp_stage == 0 and model.has_vision:
-        vis_units = [u for u in ("vision.merger", *(f"vision.block.{i}" for i in reversed(range(model.vision_layers))), "vision.stem") if u in units]
-        for v_idx, vname in enumerate(vis_units):
-            vis_w, vis_comm = fsdp_rt.unshard(vname)
-            if v_idx == 0 and state["vis_ckpts"]:
-                g.release("vision.free_ckpts", state["vis_ckpts"], module="vision", external=True)
-            vis_grad = units[vname].trainable_bytes(plan.compute_dtype)
-            vdw = g.temp(f"{vname}.dw", vis_grad, module=vname, inputs=vis_w, category="full_grad", dtype=plan.compute_dtype)
-            fsdp_rt.post_backward(
-                vname,
-                [vdw] if (vdw is not None and vis_grad > 0) else [],
-                vis_w,
-                comm_ids=vis_comm,
-                hold_async_reduce=True,
-            )
-
-    if plan.pp_stage == 0 and model.vocab_size > 0 and "embedding" in units:
-        emb_w, emb_comm = fsdp_rt.unshard("embedding")
-        if emb_comm:
-            fsdp_rt.reshard("embedding", [], emb_comm, release_comm=True)
-        emb_grad = units["embedding"].trainable_bytes(plan.compute_dtype)
-        emb_dw = g.temp(
-            "embedding.dw",
-            emb_grad,
-            module="embedding",
-            inputs=[state["tok_id"], dy, *emb_w],
-            category="full_grad",
-            dtype=plan.compute_dtype,
-        )
-        fsdp_rt.post_backward(
-            "embedding",
-            [emb_dw] if (emb_dw is not None and emb_grad > 0) else [],
-            emb_w,
-            comm_ids=[],
-            hold_async_reduce=not is_last_micro,
-        )
-
-    if is_last_micro:
+    if is_last_micro or plan.grad_sync_mode == "every_microbatch":
         fsdp_rt.final_callback(clear_async_reduce=True)
+    else:
+        fsdp_rt.flush_async_reduce()
 
 
-def run_prediction(model: ModelSpec, plan: TrainingPlan) -> PredictionResult:
-    """Run full static + graph + off-graph lifetime prediction for any ModelSpec & TrainingPlan."""
-    ledger: StaticLedger = compute_static_ledger(model, plan)
+def run_prediction(graph_spec: ModelGraphSpec, plan: TrainingPlan) -> PredictionResult:
+    """Run full static + computation-graph + RuntimeSpec off-graph lifetime prediction."""
+    profile = get_framework_profile(plan.framework_profile, plan.runtime_spec)
+    rs = profile.default_runtime_spec
+    if plan.activation_offload and not any(b.checkpoint for b in graph_spec.blocks):
+        raise ValueError("activation_offload=True requires at least one checkpoint=True ModuleBlock in ModelGraphSpec")
+
+    ledger = compute_static_ledger(graph_spec.manifest, plan)
     g = MemoryGraph()
-    units = build_wrap_units(model, plan, ledger)
-    fsdp_rt = FSDP2Runtime(g, model, plan, ledger, units)
-    opt_rt = OptimizerRuntime(g, model, plan, ledger)
+    units = build_wrap_units(graph_spec.manifest, plan, ledger)
+    hooks = RuntimeHookExecutor(g, plan, ledger, rs, units)
+    fsdp_rt = FSDP2Runtime(g, graph_spec.manifest, plan, ledger, units, hooks=hooks)
+    opt_rt = OptimizerRuntime(g, graph_spec.manifest, plan, ledger, hooks=hooks)
+    act_offload = ActivationOffloadRuntime(g, plan)
+    ep_rt = EPRuntime(g, plan)
 
     param_blocks, buffer_blocks = fsdp_rt.emit_init()
+    stage_blocks, pp_downstream_inputs = _stage_blocks(graph_spec, plan)
+    pp_tensor_specs = _infer_pp_tensor_specs(graph_spec, plan) if plan.pp_size > 1 else None
     num_steps = 1 if plan.inference_only else plan.num_steps
 
-    if model.architecture_family == "resnet":
-        resnet = ResNetInGraphBuilder(g, model, plan)
-        for step in range(1, num_steps + 1):
-            g.step = step
-            g.microbatch = 1
-            pgrads, input_ids = resnet.run_step(param_blocks, buffer_blocks)
-            if not plan.inference_only:
-                opt_rt.step(step, None, direct_grads=pgrads, param_blocks=param_blocks)
-                opt_rt.zero_grad(None, direct_grads=pgrads)
-                g.release(f"end_train_one_step:step{step}", input_ids, module="data", external=True)
-    else:
-        in_graph = TransformerInGraphBuilder(g, model, plan)
-        act_offload = ActivationOffloadRuntime(g, plan)
-        ep_rt = EPRuntime(g, plan)
-        lo, hi = _pp_range(model, plan)
-        layer_grad_splits = compute_layer_grad_split_bytes(model, plan)
-        mb_seqs = plan.step_microbatches
+    for step in range(1, num_steps + 1):
+        g.step = step
+        step_pinned_inputs: List[int] = []
 
-        for step in range(1, num_steps + 1):
-            g.step = step
-            if plan.inference_only:
-                for m_idx, seq_len in enumerate(mb_seqs):
-                    _run_transformer_micro_forward(
-                        m_idx + 1, seq_len, model, plan, in_graph, fsdp_rt, act_offload, ep_rt, units, lo, hi
-                    )
-                continue
+        if plan.inference_only:
+            for m_idx in range(plan.grad_accum_steps):
+                st = _run_micro_forward(
+                    m_idx + 1,
+                    graph_spec,
+                    stage_blocks,
+                    plan,
+                    g,
+                    fsdp_rt,
+                    act_offload,
+                    ep_rt,
+                    units,
+                    param_blocks,
+                    buffer_blocks,
+                    pp_tensor_specs=pp_tensor_specs,
+                    pp_downstream_inputs=pp_downstream_inputs,
+                )
+                step_pinned_inputs.extend(st["pinned_inputs"])
+            for uname in list(fsdp_rt._unsharded_state.keys()):
+                fsdp_rt.reshard(uname)
+            if step_pinned_inputs:
+                g.release("eval_cleanup", step_pinned_inputs, module="data", external=True)
+            continue
 
-            if plan.pp_schedule == "1f1b" and plan.pp_size > 1:
-                num_warmup = min(len(mb_seqs), max(1, plan.pp_size - plan.pp_stage - 1))
-                in_flight: Dict[int, dict] = {}
-                for w_i in range(num_warmup):
-                    in_flight[w_i] = _run_transformer_micro_forward(
-                        w_i + 1, mb_seqs[w_i], model, plan, in_graph, fsdp_rt, act_offload, ep_rt, units, lo, hi
-                    )
-                for m_i in range(num_warmup, len(mb_seqs)):
-                    in_flight[m_i] = _run_transformer_micro_forward(
-                        m_i + 1, mb_seqs[m_i], model, plan, in_graph, fsdp_rt, act_offload, ep_rt, units, lo, hi
-                    )
-                    b_i = m_i - num_warmup
-                    _run_transformer_micro_backward(
-                        in_flight.pop(b_i), model, plan, in_graph, fsdp_rt, act_offload, ep_rt, units, layer_grad_splits, lo, hi,
-                        is_last_micro=(b_i == len(mb_seqs) - 1),
-                    )
-                for b_i in sorted(in_flight.keys()):
-                    _run_transformer_micro_backward(
-                        in_flight.pop(b_i), model, plan, in_graph, fsdp_rt, act_offload, ep_rt, units, layer_grad_splits, lo, hi,
-                        is_last_micro=(b_i == len(mb_seqs) - 1),
-                    )
-            else:
-                for m_idx, seq_len in enumerate(mb_seqs):
-                    state = _run_transformer_micro_forward(
-                        m_idx + 1, seq_len, model, plan, in_graph, fsdp_rt, act_offload, ep_rt, units, lo, hi
-                    )
-                    _run_transformer_micro_backward(
-                        state, model, plan, in_graph, fsdp_rt, act_offload, ep_rt, units, layer_grad_splits, lo, hi,
-                        is_last_micro=(m_idx == len(mb_seqs) - 1),
-                    )
+        if plan.pp_schedule == "fill_drain" and plan.pp_size > 1:
+            in_flight_fd: Dict[int, Dict[str, Any]] = {}
+            for m_idx in range(plan.grad_accum_steps):
+                st = _run_micro_forward(
+                    m_idx + 1,
+                    graph_spec,
+                    stage_blocks,
+                    plan,
+                    g,
+                    fsdp_rt,
+                    act_offload,
+                    ep_rt,
+                    units,
+                    param_blocks,
+                    buffer_blocks,
+                    pp_tensor_specs=pp_tensor_specs,
+                    pp_downstream_inputs=pp_downstream_inputs,
+                )
+                in_flight_fd[m_idx] = st
+                step_pinned_inputs.extend(st["pinned_inputs"])
+            for b_i in reversed(range(plan.grad_accum_steps)):
+                _run_micro_backward(
+                    in_flight_fd.pop(b_i),
+                    graph_spec,
+                    plan,
+                    g,
+                    fsdp_rt,
+                    act_offload,
+                    units,
+                    is_last_micro=(b_i == plan.grad_accum_steps - 1),
+                )
+        elif plan.pp_schedule == "1f1b" and plan.pp_size > 1:
+            num_warmup = min(plan.grad_accum_steps, max(1, plan.pp_size - plan.pp_stage - 1))
+            in_flight: Dict[int, Dict[str, Any]] = {}
+            for w_i in range(num_warmup):
+                st = _run_micro_forward(
+                    w_i + 1,
+                    graph_spec,
+                    stage_blocks,
+                    plan,
+                    g,
+                    fsdp_rt,
+                    act_offload,
+                    ep_rt,
+                    units,
+                    param_blocks,
+                    buffer_blocks,
+                    pp_tensor_specs=pp_tensor_specs,
+                    pp_downstream_inputs=pp_downstream_inputs,
+                )
+                in_flight[w_i] = st
+                step_pinned_inputs.extend(st["pinned_inputs"])
+            for m_i in range(num_warmup, plan.grad_accum_steps):
+                st = _run_micro_forward(
+                    m_i + 1,
+                    graph_spec,
+                    stage_blocks,
+                    plan,
+                    g,
+                    fsdp_rt,
+                    act_offload,
+                    ep_rt,
+                    units,
+                    param_blocks,
+                    buffer_blocks,
+                    pp_tensor_specs=pp_tensor_specs,
+                    pp_downstream_inputs=pp_downstream_inputs,
+                )
+                in_flight[m_i] = st
+                step_pinned_inputs.extend(st["pinned_inputs"])
+                b_i = m_i - num_warmup
+                _run_micro_backward(
+                    in_flight.pop(b_i),
+                    graph_spec,
+                    plan,
+                    g,
+                    fsdp_rt,
+                    act_offload,
+                    units,
+                    is_last_micro=(b_i == plan.grad_accum_steps - 1),
+                )
+            for b_i in sorted(in_flight.keys()):
+                _run_micro_backward(
+                    in_flight.pop(b_i),
+                    graph_spec,
+                    plan,
+                    g,
+                    fsdp_rt,
+                    act_offload,
+                    units,
+                    is_last_micro=(b_i == plan.grad_accum_steps - 1),
+                )
+        else:
+            for m_idx in range(plan.grad_accum_steps):
+                st = _run_micro_forward(
+                    m_idx + 1,
+                    graph_spec,
+                    stage_blocks,
+                    plan,
+                    g,
+                    fsdp_rt,
+                    act_offload,
+                    ep_rt,
+                    units,
+                    param_blocks,
+                    buffer_blocks,
+                    pp_tensor_specs=pp_tensor_specs,
+                    pp_downstream_inputs=pp_downstream_inputs,
+                )
+                step_pinned_inputs.extend(st["pinned_inputs"])
+                _run_micro_backward(
+                    st,
+                    graph_spec,
+                    plan,
+                    g,
+                    fsdp_rt,
+                    act_offload,
+                    units,
+                    is_last_micro=(m_idx == plan.grad_accum_steps - 1),
+                )
 
-            opt_rt.step(step, fsdp_rt)
-            opt_rt.zero_grad(fsdp_rt)
+        opt_rt.step(fsdp_rt, param_blocks=param_blocks)
+        opt_rt.zero_grad(fsdp_rt)
+        hooks.release_all_remaining()
+        if step_pinned_inputs:
+            g.release(f"end_train_one_step:step{step}", step_pinned_inputs, module="data", external=True)
 
     sweep = g.sweep(expected_steady_bytes=ledger.resident_steady_bytes)
     steady_pk = sweep.steady_peak["peak_bytes"]
-    res_band = {
-        "low_bytes": int(steady_pk * plan.reserved_overhead_low),
-        "high_bytes": int(steady_pk * plan.reserved_overhead_high),
-        "low_gib": round(steady_pk * plan.reserved_overhead_low / GIB, 3),
-        "high_gib": round(steady_pk * plan.reserved_overhead_high / GIB, 3),
-        "note": "Allocator reserved pool estimate band; depends on fragmentation and expandable_segments.",
+    res_lower = {
+        "lower_bound_bytes": steady_pk,
+        "lower_bound_gib": round(steady_pk / (1024 ** 3), 4),
+        "allocator_fragmentation": "unknown",
+        "note": "Exact physical lower bound (reserved >= allocated); allocator caching/fragmentation is not empirically fitted.",
     }
 
     curve = [
@@ -465,12 +606,15 @@ def run_prediction(model: ModelSpec, plan: TrainingPlan) -> PredictionResult:
         for r in sweep.rows
     ]
 
+    all_unknowns = tuple(dict.fromkeys([*ledger.unknown_items, *graph_spec.unknown_items]))
+
     return PredictionResult(
-        schema_version="mempred-v1",
+        schema_version="mempred-v2",
         metric_scope="logical_device_allocated_bytes",
         rank=plan.rank,
         device_id=plan.device_id,
-        model_summary=model.summary(),
+        framework_profile=profile.to_dict(),
+        model_summary=graph_spec.manifest.summary(),
         plan_summary=plan.to_dict(),
         static_ledger=ledger,
         cold_peak=sweep.cold_peak,
@@ -478,6 +622,6 @@ def run_prediction(model: ModelSpec, plan: TrainingPlan) -> PredictionResult:
         phase_peaks=sweep.phase_peaks,
         event_table=sweep.rows,
         timeline_curve=curve,
-        reserved_estimate_band=res_band,
-        unknown_items=ledger.unknown_items,
+        reserved_lower_bound=res_lower,
+        unknown_items=all_unknowns,
     )

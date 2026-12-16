@@ -1,0 +1,172 @@
+{
+  "schema_version": "mempred-graph-v2",
+  "dims": {
+    "B": 1,
+    "S": 256,
+    "H": 2048,
+    "I": 4096,
+    "MI": 1024,
+    "E": 16,
+    "NH": 16,
+    "QLR": 512,
+    "KVLR": 512,
+    "Q_DIM": 3072,
+    "KV_PROJ_OUT": 576,
+    "KV_UP_OUT": 4096,
+    "V_DIM": 2048,
+    "V": 129280
+  },
+  "manifest": {
+    "name": "deepseek_mla_moe_4l",
+    "source_files": ["modeling_deepseek.py"],
+    "parameters": [
+      {"name": "model.embed_tokens.weight", "module_group": "embedding", "shape": ["V", "H"], "dtype": "bf16", "role": "embed", "tp_axis": "col"},
+      {"name": "model.layers.0.input_layernorm.weight", "module_group": "layer.0", "shape": ["H"], "dtype": "bf16", "role": "norm"},
+      {"name": "model.layers.0.self_attn.q_a_proj.weight", "module_group": "layer.0", "shape": ["QLR", "H"], "dtype": "bf16", "role": "attn"},
+      {"name": "model.layers.0.self_attn.q_a_layernorm.weight", "module_group": "layer.0", "shape": ["QLR"], "dtype": "bf16", "role": "norm"},
+      {"name": "model.layers.0.self_attn.q_b_proj.weight", "module_group": "layer.0", "shape": ["Q_DIM", "QLR"], "dtype": "bf16", "role": "attn", "tp_axis": "col"},
+      {"name": "model.layers.0.self_attn.kv_a_proj_with_mqa.weight", "module_group": "layer.0", "shape": ["KV_PROJ_OUT", "H"], "dtype": "bf16", "role": "attn"},
+      {"name": "model.layers.0.self_attn.kv_a_layernorm.weight", "module_group": "layer.0", "shape": ["KVLR"], "dtype": "bf16", "role": "norm"},
+      {"name": "model.layers.0.self_attn.kv_b_proj.weight", "module_group": "layer.0", "shape": ["KV_UP_OUT", "KVLR"], "dtype": "bf16", "role": "attn", "tp_axis": "col"},
+      {"name": "model.layers.0.self_attn.o_proj.weight", "module_group": "layer.0", "shape": ["H", "V_DIM"], "dtype": "bf16", "role": "attn", "tp_axis": "row"},
+      {"name": "model.layers.0.post_attention_layernorm.weight", "module_group": "layer.0", "shape": ["H"], "dtype": "bf16", "role": "norm"},
+      {"name": "model.layers.0.mlp.gate_proj.weight", "module_group": "layer.0", "shape": ["I", "H"], "dtype": "bf16", "role": "mlp", "tp_axis": "col"},
+      {"name": "model.layers.0.mlp.up_proj.weight", "module_group": "layer.0", "shape": ["I", "H"], "dtype": "bf16", "role": "mlp", "tp_axis": "col"},
+      {"name": "model.layers.0.mlp.down_proj.weight", "module_group": "layer.0", "shape": ["H", "I"], "dtype": "bf16", "role": "mlp", "tp_axis": "row"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.input_layernorm.weight", "module_group": "layer.{i}", "shape": ["H"], "dtype": "bf16", "role": "norm"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.self_attn.q_a_proj.weight", "module_group": "layer.{i}", "shape": ["QLR", "H"], "dtype": "bf16", "role": "attn"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.self_attn.q_a_layernorm.weight", "module_group": "layer.{i}", "shape": ["QLR"], "dtype": "bf16", "role": "norm"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.self_attn.q_b_proj.weight", "module_group": "layer.{i}", "shape": ["Q_DIM", "QLR"], "dtype": "bf16", "role": "attn", "tp_axis": "col"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.self_attn.kv_a_proj_with_mqa.weight", "module_group": "layer.{i}", "shape": ["KV_PROJ_OUT", "H"], "dtype": "bf16", "role": "attn"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.self_attn.kv_a_layernorm.weight", "module_group": "layer.{i}", "shape": ["KVLR"], "dtype": "bf16", "role": "norm"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.self_attn.kv_b_proj.weight", "module_group": "layer.{i}", "shape": ["KV_UP_OUT", "KVLR"], "dtype": "bf16", "role": "attn", "tp_axis": "col"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.self_attn.o_proj.weight", "module_group": "layer.{i}", "shape": ["H", "V_DIM"], "dtype": "bf16", "role": "attn", "tp_axis": "row"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.post_attention_layernorm.weight", "module_group": "layer.{i}", "shape": ["H"], "dtype": "bf16", "role": "norm"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.mlp.gate.weight", "module_group": "layer.{i}", "shape": ["E", "H"], "dtype": "bf16", "role": "mlp"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.mlp.experts.gate_up_proj", "module_group": "layer.{i}", "shape": ["E", "2*MI", "H"], "dtype": "bf16", "role": "expert", "tp_axis": "col", "is_expert": true},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.mlp.experts.down_proj", "module_group": "layer.{i}", "shape": ["E", "H", "MI"], "dtype": "bf16", "role": "expert", "tp_axis": "row", "is_expert": true},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.mlp.shared_experts.gate_proj.weight", "module_group": "layer.{i}", "shape": ["MI", "H"], "dtype": "bf16", "role": "mlp", "tp_axis": "col"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.mlp.shared_experts.up_proj.weight", "module_group": "layer.{i}", "shape": ["MI", "H"], "dtype": "bf16", "role": "mlp", "tp_axis": "col"},
+      {"repeat": {"count": 3, "index_var": "i", "start": 1}, "name": "model.layers.{i}.mlp.shared_experts.down_proj.weight", "module_group": "layer.{i}", "shape": ["H", "MI"], "dtype": "bf16", "role": "mlp", "tp_axis": "row"},
+      {"name": "model.norm.weight", "module_group": "norm", "shape": ["H"], "dtype": "bf16", "role": "norm"},
+      {"name": "lm_head.weight", "module_group": "lm_head", "shape": ["V", "H"], "dtype": "bf16", "role": "head", "tp_axis": "col"}
+    ],
+    "buffers": [
+      {"name": "model.rotary_emb.inv_freq", "module_group": "embedding", "shape": [32], "dtype": "fp32", "persistent": true}
+    ]
+  },
+  "inputs": [
+    {"name": "input_ids", "shape": ["B", "S"], "dtype": "int64", "category": "input", "requires_grad": false},
+    {"name": "labels", "shape": ["B", "S"], "dtype": "int64", "category": "input", "requires_grad": false}
+  ],
+  "blocks": [
+    {
+      "name": "embedding",
+      "wrap_unit": "embedding",
+      "checkpoint": false,
+      "inputs": ["input_ids"],
+      "outputs": ["emb.out"],
+      "ops": [
+        {"id": "embedding.forward", "op": "embedding", "inputs": ["input_ids"], "params": ["model.embed_tokens.weight"], "outputs": ["emb.out"]}
+      ]
+    },
+    {
+      "name": "layer.0",
+      "wrap_unit": "layer.0",
+      "checkpoint": true,
+      "inputs": ["emb.out"],
+      "outputs": ["layer.0.out"],
+      "ops": [
+        {"id": "layer.0.in_norm", "op": "rmsnorm", "inputs": ["emb.out"], "params": ["model.layers.0.input_layernorm.weight"], "attrs": {"upcast_dtype": "fp32"}, "outputs": ["l0.n1"]},
+        {"id": "layer.0.qa", "op": "linear", "inputs": ["l0.n1"], "params": ["model.layers.0.self_attn.q_a_proj.weight"], "outputs": ["l0.qa"]},
+        {"id": "layer.0.qa_norm", "op": "rmsnorm", "inputs": ["l0.qa"], "params": ["model.layers.0.self_attn.q_a_layernorm.weight"], "attrs": {"upcast_dtype": "fp32"}, "outputs": ["l0.qan"]},
+        {"id": "layer.0.qb", "op": "linear", "inputs": ["l0.qan"], "params": ["model.layers.0.self_attn.q_b_proj.weight"], "outputs": ["l0.q"]},
+        {"id": "layer.0.kva", "op": "linear", "inputs": ["l0.n1"], "params": ["model.layers.0.self_attn.kv_a_proj_with_mqa.weight"], "outputs": ["l0.kva"]},
+        {"id": "layer.0.kva_slice", "op": "slice", "inputs": ["l0.kva"], "attrs": {"dim": 2, "start": 0, "end": 512}, "outputs": ["l0.kvl"]},
+        {"id": "layer.0.kva_norm", "op": "rmsnorm", "inputs": ["l0.kvl"], "params": ["model.layers.0.self_attn.kv_a_layernorm.weight"], "attrs": {"upcast_dtype": "fp32"}, "outputs": ["l0.kvan"]},
+        {"id": "layer.0.kvb", "op": "linear", "inputs": ["l0.kvan"], "params": ["model.layers.0.self_attn.kv_b_proj.weight"], "outputs": ["l0.kv"]},
+        {"id": "layer.0.k_slice", "op": "slice", "inputs": ["l0.kv"], "attrs": {"dim": 2, "start": 0, "end": 2048}, "outputs": ["l0.k_nope"]},
+        {"id": "layer.0.v_slice", "op": "slice", "inputs": ["l0.kv"], "attrs": {"dim": 2, "start": 2048, "end": 4096}, "outputs": ["l0.v"]},
+        {"id": "layer.0.flash", "op": "flash_attention", "inputs": ["l0.q", "l0.k_nope", "l0.v"], "attrs": {"num_heads": 16}, "outputs": ["l0.ctx"]},
+        {"id": "layer.0.ctx_v", "op": "view", "inputs": ["l0.ctx"], "attrs": {"shape": ["B", "S", "V_DIM"]}, "outputs": ["l0.ctxv"]},
+        {"id": "layer.0.o_proj", "op": "linear", "inputs": ["l0.ctxv"], "params": ["model.layers.0.self_attn.o_proj.weight"], "outputs": ["l0.aout"]},
+        {"id": "layer.0.res1", "op": "add", "inputs": ["emb.out", "l0.aout"], "outputs": ["l0.r1"]},
+        {"id": "layer.0.post_norm", "op": "rmsnorm", "inputs": ["l0.r1"], "params": ["model.layers.0.post_attention_layernorm.weight"], "attrs": {"upcast_dtype": "fp32"}, "outputs": ["l0.n2"]},
+        {"id": "layer.0.gate", "op": "linear", "inputs": ["l0.n2"], "params": ["model.layers.0.mlp.gate_proj.weight"], "outputs": ["l0.g"]},
+        {"id": "layer.0.up", "op": "linear", "inputs": ["l0.n2"], "params": ["model.layers.0.mlp.up_proj.weight"], "outputs": ["l0.u"]},
+        {"id": "layer.0.silu_mul", "op": "silu_mul", "inputs": ["l0.g", "l0.u"], "outputs": ["l0.act"]},
+        {"id": "layer.0.down", "op": "linear", "inputs": ["l0.act"], "params": ["model.layers.0.mlp.down_proj.weight"], "outputs": ["l0.mout"]},
+        {"id": "layer.0.res2", "op": "add", "inputs": ["l0.r1", "l0.mout"], "outputs": ["layer.0.out"]}
+      ]
+    },
+    {
+      "repeat": {"count": 3, "index_var": "i", "start": 1},
+      "name": "layer.{i}",
+      "wrap_unit": "layer.{i}",
+      "checkpoint": true,
+      "inputs": ["layer.{i-1}.out"],
+      "outputs": ["layer.{i}.out"],
+      "ops": [
+        {"id": "layer.{i}.in_norm", "op": "rmsnorm", "inputs": ["layer.{i-1}.out"], "params": ["model.layers.{i}.input_layernorm.weight"], "attrs": {"upcast_dtype": "fp32"}, "outputs": ["layer.{i}.n1"]},
+        {"id": "layer.{i}.qa", "op": "linear", "inputs": ["layer.{i}.n1"], "params": ["model.layers.{i}.self_attn.q_a_proj.weight"], "outputs": ["layer.{i}.qa"]},
+        {"id": "layer.{i}.qa_norm", "op": "rmsnorm", "inputs": ["layer.{i}.qa"], "params": ["model.layers.{i}.self_attn.q_a_layernorm.weight"], "attrs": {"upcast_dtype": "fp32"}, "outputs": ["layer.{i}.qan"]},
+        {"id": "layer.{i}.qb", "op": "linear", "inputs": ["layer.{i}.qan"], "params": ["model.layers.{i}.self_attn.q_b_proj.weight"], "outputs": ["layer.{i}.q"]},
+        {"id": "layer.{i}.kva", "op": "linear", "inputs": ["layer.{i}.n1"], "params": ["model.layers.{i}.self_attn.kv_a_proj_with_mqa.weight"], "outputs": ["layer.{i}.kva"]},
+        {"id": "layer.{i}.kva_slice", "op": "slice", "inputs": ["layer.{i}.kva"], "attrs": {"dim": 2, "start": 0, "end": 512}, "outputs": ["layer.{i}.kvl"]},
+        {"id": "layer.{i}.kva_norm", "op": "rmsnorm", "inputs": ["layer.{i}.kvl"], "params": ["model.layers.{i}.self_attn.kv_a_layernorm.weight"], "attrs": {"upcast_dtype": "fp32"}, "outputs": ["layer.{i}.kvan"]},
+        {"id": "layer.{i}.kvb", "op": "linear", "inputs": ["layer.{i}.kvan"], "params": ["model.layers.{i}.self_attn.kv_b_proj.weight"], "outputs": ["layer.{i}.kv"]},
+        {"id": "layer.{i}.k_slice", "op": "slice", "inputs": ["layer.{i}.kv"], "attrs": {"dim": 2, "start": 0, "end": 2048}, "outputs": ["layer.{i}.k_nope"]},
+        {"id": "layer.{i}.v_slice", "op": "slice", "inputs": ["layer.{i}.kv"], "attrs": {"dim": 2, "start": 2048, "end": 4096}, "outputs": ["layer.{i}.v"]},
+        {"id": "layer.{i}.flash", "op": "flash_attention", "inputs": ["layer.{i}.q", "layer.{i}.k_nope", "layer.{i}.v"], "attrs": {"num_heads": 16}, "outputs": ["layer.{i}.ctx"]},
+        {"id": "layer.{i}.ctx_v", "op": "view", "inputs": ["layer.{i}.ctx"], "attrs": {"shape": ["B", "S", "V_DIM"]}, "outputs": ["layer.{i}.ctxv"]},
+        {"id": "layer.{i}.o_proj", "op": "linear", "inputs": ["layer.{i}.ctxv"], "params": ["model.layers.{i}.self_attn.o_proj.weight"], "outputs": ["layer.{i}.aout"]},
+        {"id": "layer.{i}.res1", "op": "add", "inputs": ["layer.{i-1}.out", "layer.{i}.aout"], "outputs": ["layer.{i}.r1"]},
+        {"id": "layer.{i}.post_norm", "op": "rmsnorm", "inputs": ["layer.{i}.r1"], "params": ["model.layers.{i}.post_attention_layernorm.weight"], "attrs": {"upcast_dtype": "fp32"}, "outputs": ["layer.{i}.n2"]},
+        {"id": "layer.{i}.router", "op": "linear", "inputs": ["layer.{i}.n2"], "params": ["model.layers.{i}.mlp.gate.weight"], "outputs": ["layer.{i}.logits_e"]},
+        {"id": "layer.{i}.router_v", "op": "view", "inputs": ["layer.{i}.n2"], "attrs": {"shape": ["B*S", "H"]}, "outputs": ["layer.{i}.tok2d"]},
+        {"id": "layer.{i}.ep_disp", "op": "ep_all_to_all", "inputs": ["layer.{i}.tok2d"], "attrs": {"direction": "dispatch"}, "outputs": ["layer.{i}.disp"]},
+        {"id": "layer.{i}.exp_gu", "op": "grouped_matmul", "inputs": ["layer.{i}.disp"], "params": ["model.layers.{i}.mlp.experts.gate_up_proj"], "attrs": {"top_k": 4, "out_dim": 2048, "transpose_weight_in_backward": false}, "outputs": ["layer.{i}.egu"]},
+        {"id": "layer.{i}.exp_silu", "op": "silu", "inputs": ["layer.{i}.egu"], "outputs": ["layer.{i}.eact"]},
+        {"id": "layer.{i}.exp_dn", "op": "grouped_matmul", "inputs": ["layer.{i}.eact"], "params": ["model.layers.{i}.mlp.experts.down_proj"], "attrs": {"top_k": 4, "out_dim": 2048, "already_routed": true, "transpose_weight_in_backward": false}, "outputs": ["layer.{i}.edown"]},
+        {"id": "layer.{i}.ep_comb", "op": "ep_all_to_all", "inputs": ["layer.{i}.edown"], "attrs": {"direction": "combine"}, "outputs": ["layer.{i}.ecomb"]},
+        {"id": "layer.{i}.exp_v", "op": "view", "inputs": ["layer.{i}.ecomb"], "attrs": {"shape": ["B", "4*S", "H"]}, "outputs": ["layer.{i}.ev"]},
+        {"id": "layer.{i}.exp_pool", "op": "slice", "inputs": ["layer.{i}.ev"], "attrs": {"dim": 1, "start": 0, "end": 256}, "outputs": ["layer.{i}.moe_out"]},
+        {"id": "layer.{i}.sh_g", "op": "linear", "inputs": ["layer.{i}.n2"], "params": ["model.layers.{i}.mlp.shared_experts.gate_proj.weight"], "outputs": ["layer.{i}.shg"]},
+        {"id": "layer.{i}.sh_u", "op": "linear", "inputs": ["layer.{i}.n2"], "params": ["model.layers.{i}.mlp.shared_experts.up_proj.weight"], "outputs": ["layer.{i}.shu"]},
+        {"id": "layer.{i}.sh_sm", "op": "silu_mul", "inputs": ["layer.{i}.shg", "layer.{i}.shu"], "outputs": ["layer.{i}.shact"]},
+        {"id": "layer.{i}.sh_d", "op": "linear", "inputs": ["layer.{i}.shact"], "params": ["model.layers.{i}.mlp.shared_experts.down_proj.weight"], "outputs": ["layer.{i}.sh_out"]},
+        {"id": "layer.{i}.moe_sum", "op": "add", "inputs": ["layer.{i}.moe_out", "layer.{i}.sh_out"], "outputs": ["layer.{i}.mout"]},
+        {"id": "layer.{i}.res2", "op": "add", "inputs": ["layer.{i}.r1", "layer.{i}.mout"], "outputs": ["layer.{i}.out"]}
+      ]
+    },
+    {
+      "name": "norm",
+      "wrap_unit": "norm",
+      "checkpoint": false,
+      "inputs": ["layer.3.out"],
+      "outputs": ["final_norm.out"],
+      "ops": [
+        {"id": "final_norm", "op": "rmsnorm", "inputs": ["layer.3.out"], "params": ["model.norm.weight"], "attrs": {"upcast_dtype": "fp32"}, "outputs": ["final_norm.out"]}
+      ]
+    },
+    {
+      "name": "loss",
+      "wrap_unit": "lm_head",
+      "checkpoint": false,
+      "is_loss_block": true,
+      "inputs": ["final_norm.out", "labels"],
+      "outputs": ["loss.val"],
+      "ops": [
+        {
+          "id": "loss",
+          "op": "chunked_cross_entropy",
+          "inputs": ["final_norm.out", "labels"],
+          "params": ["lm_head.weight"],
+          "attrs": {"tile_tokens": 128, "dual_dw_buffer": false},
+          "phase": "loss",
+          "outputs": ["loss.val"]
+        }
+      ]
+    }
+  ]
+}

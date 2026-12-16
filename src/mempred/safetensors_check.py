@@ -1,4 +1,4 @@
-"""Offline safetensors header inspector (reads metadata headers only, never loads weights)."""
+"""Offline safetensors header inspector, manifest extractor, and per-tensor verifier."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ import json
 import math
 import re
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-from .schema import ModelSpec
+from .schema import ModelManifest, ParameterSpec, normalize_dtype
 
 _VALID_SHARD_RE = re.compile(r"^[\w.\-/]+$")
 
@@ -63,16 +63,94 @@ def read_safetensors_headers(model_dir: Path) -> Dict[str, Any]:
     }
 
 
-def verify_model_spec_against_safetensors(spec: ModelSpec, model_dir: Path) -> Dict[str, Any]:
-    """Compare a parsed ModelSpec element count against safetensors header metadata."""
+def _infer_group_and_role(tensor_name: str) -> tuple[str, str, bool]:
+    m_layer = re.search(r"(?:^|\.)layers\.(\d+)\.", tensor_name)
+    if m_layer:
+        grp = f"layer.{m_layer.group(1)}"
+    elif "embed_tokens" in tensor_name or "wte" in tensor_name:
+        grp = "embedding"
+    elif "lm_head" in tensor_name:
+        grp = "lm_head"
+    elif "model.norm" in tensor_name or tensor_name == "norm.weight":
+        grp = "norm"
+    elif "visual." in tensor_name:
+        m_vis = re.search(r"visual\.blocks\.(\d+)\.", tensor_name)
+        grp = f"vision.block.{m_vis.group(1)}" if m_vis else "vision"
+    else:
+        grp = tensor_name.split(".", 1)[0]
+
+    is_exp = ".experts." in tensor_name or tensor_name.endswith(".experts")
+    if "embed" in tensor_name:
+        role = "embed"
+    elif "lm_head" in tensor_name:
+        role = "head"
+    elif "norm" in tensor_name:
+        role = "norm"
+    elif is_exp:
+        role = "expert"
+    elif "visual." in tensor_name:
+        role = "vision"
+    else:
+        role = "weight"
+    return grp, role, is_exp
+
+
+def extract_manifest_from_safetensors(model_dir: Path, name: Optional[str] = None) -> ModelManifest:
+    """Build a ModelManifest directly from safetensors tensor metadata headers."""
     hdr = read_safetensors_headers(model_dir)
-    summary = spec.summary()
+    params: List[ParameterSpec] = []
+    for tname, info in hdr["tensors"].items():
+        grp, role, is_exp = _infer_group_and_role(tname)
+        raw_dt = str(info["dtype"]).lower()
+        try:
+            dt = normalize_dtype(raw_dt)
+        except ValueError:
+            dt = "bf16"
+        params.append(
+            ParameterSpec(
+                name=tname,
+                module_group=grp,
+                shape=tuple(info["shape"]),
+                dtype=dt,
+                role=role,
+                is_expert=is_exp,
+            )
+        )
+    return ModelManifest(
+        name=name or Path(model_dir).name,
+        parameters=tuple(params),
+        source_files=tuple(hdr["files"]),
+    )
+
+
+def verify_manifest_against_safetensors(manifest: ModelManifest, model_dir: Path) -> Dict[str, Any]:
+    """Compare a ModelManifest against safetensors headers by total elements and overlapping tensor shapes."""
+    hdr = read_safetensors_headers(model_dir)
+    summary = manifest.summary()
     dev_elems = int(summary["device_parameter_elements"])
     host_elems = int(summary["host_only_parameter_elements"])
     hdr_elems = int(hdr["total_elements"])
     matched_with_host = hdr_elems == (dev_elems + host_elems)
-    ok = (hdr_elems == dev_elems) or matched_with_host
+    elem_ok = (hdr_elems == dev_elems) or matched_with_host
     expected = (dev_elems + host_elems) if matched_with_host else dev_elems
+
+    hdr_tensors: Dict[str, Dict[str, Any]] = hdr["tensors"]
+    manifest_unique = {p.name: p for p in manifest.parameters if p.tied_to is None}
+    overlapping = [n for n in manifest_unique if n in hdr_tensors]
+    shape_mismatches: List[Dict[str, Any]] = []
+    for n in overlapping:
+        m_shp = list(manifest_unique[n].shape)
+        h_shp = list(hdr_tensors[n]["shape"])
+        if m_shp != h_shp:
+            shape_mismatches.append({"name": n, "manifest_shape": m_shp, "header_shape": h_shp})
+
+    missing_in_header: List[str] = []
+    extra_in_header: List[str] = []
+    if overlapping:
+        missing_in_header = [n for n in manifest_unique if n not in hdr_tensors and not manifest_unique[n].host_only][:20]
+        extra_in_header = [n for n in hdr_tensors if n not in manifest_unique][:20]
+
+    ok = elem_ok and (not shape_mismatches)
     return {
         "ok": ok,
         "spec_elements": dev_elems,
@@ -80,6 +158,10 @@ def verify_model_spec_against_safetensors(spec: ModelSpec, model_dir: Path) -> D
         "header_elements": hdr_elems,
         "delta_elements": dev_elems - hdr_elems if not matched_with_host else 0,
         "matched_expected": expected,
+        "overlapping_tensors": len(overlapping),
+        "shape_mismatches": shape_mismatches,
+        "missing_in_header": missing_in_header,
+        "extra_in_header": extra_in_header,
         "tensor_count": hdr["tensor_count"],
         "files": hdr["files"],
     }
