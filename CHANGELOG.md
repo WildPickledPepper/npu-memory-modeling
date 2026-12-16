@@ -1,5 +1,13 @@
 # 更新记录
 
+## 2026-12-16
+
+- 封装标准 Agent Skill 包 [npu-memory-modeling](skills/npu-memory-modeling/SKILL.md) 并通过 [.agents/skills.json](.agents/skills.json) 注册，提供零依赖入口脚本 `skills/npu-memory-modeling/scripts/predict_memory.py`、结构/图规则/验证矩阵参考文档与可执行示例。
+- 落地独立零标定预测系统 [mempred](src/mempred/__init__.py)（设计文档见 [mempred_design.md](docs/mempred_design.md)）：
+  - 支持精确注意力头数、Eager `SoftmaxBackward0`、单层 `experts.dw`/`mlp.dw`/`attn.dw` 拆分、`release_logits_before_backward`、`fine_grained` MoE FSDP2 wrap 与 PyTorch FSDP2 `post_backward` 异步 ReduceScatter 流重叠；
+  - 集成离线 `safetensors` 头文件校验（`safetensors_check.py`）、白名单受限分配器快照回放（`snapshot_replay.py`）与 `seal.json` SHA-256 封存。
+- 完成 19 组昇腾 910B2 与公开快照验证：Qwen4 7 组 **7/7** 位置命中、**MAPE `0.99%`**；12 组独立稠密 Held-Out **6/6** 参数一致、**12/12** 触发算子命中、总体 **MAPE `1.12%`**（Offload **2.09%**）。
+
 ## 2026-12-02
 
 - 在 [前人工作](docs/前人工作.md) 补充离线峰值位置与时间线预测路线调研（Calculon、OpenXLA `BufferAssignment`/JAX AOT、PyTorch `FakeTensorMode` + `FSDPMemTracker`/`sac_estimator`、xMem，以及昇腾 MindSpore DryRun/SOMAS 与 `msMemScope` 的适用边界）。
