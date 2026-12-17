@@ -1,10 +1,10 @@
 ---
 name: npu-memory-modeling
 description: >-
-  Model-agnostic and framework-composable zero-calibration offline static ledger,
+  Model-agnostic and framework-composable zero-calibration static ledger,
   source-driven computation graph IR, declarative RuntimeSpec framework composer,
   and per-device peak GPU/NPU training memory predictor. Use when the user asks to
-  inspect open-source modeling_*.py / training scripts / safetensors headers offline,
+  locate version-matched upstream sources, inspect modeling_*.py / training scripts / safetensors headers,
   audit a trainer and translate its storage lifecycle into FrameworkSpec events,
   build ModelGraphSpec + RuntimeSpec JSONs, predict per-card static base and peak allocated
   memory, or safely replay allocator snapshots.
@@ -12,7 +12,9 @@ description: >-
 
 # Source-Driven NPU / GPU Peak Memory Modeling
 
-Predict per-device training or inference memory offline. Use the repository containing this Skill and `src/mempred`; the wrapper does not bundle the engine. Run commands below from the Skill directory.
+Predict per-device training or inference memory without running the workload. **Simulation is offline; source lookup is a separate step.** Unless network access is restricted, retrieve missing public implementations before estimating. Use the repository containing this Skill and `src/mempred`; the wrapper does not bundle the engine. Run commands below from the Skill directory.
+
+**Before calculating any peak**, inventory the actual training entry/config, model code, framework code (including wrappers) and backend separately. Missing from the workspace does not mean private or offline. A workspace boundary limits where files are read/written, not access to public code unless explicitly stated. Do not send user files or private identifiers to public services. If search or web fetch fails, try `fetch-source` over HTTPS or Git against the official repository for **each** missing public component. Follow the [lookup and fallback contract](./references/fact_pipeline.md). Use only `predict` or `run_prediction` for user predictions, never internal simulation, benchmarks or sensitivity results.
 
 Core formulation:
 
@@ -32,12 +34,17 @@ Never assume the tool already has a hard-coded template for your model OR your d
 ## 6-Step Agent Workflow
 
 ### Step 1: Confirm Metric Scope & Prediction Fields
+- For batches, enumerate the supplied case index (e.g. `inputs/cases.json`), not just top-level model files. Resolve referenced subdirectories, scripts and configurations relative to the index. Keep distinct cases sharing a model. Report a result or specific blocker for every requested ID.
 - Target metric: per-rank logical device `allocated` bytes (`metric_scope = "logical_device_allocated_bytes"`).
 - Allocator `reserved` caching/fragmentation is **never fitted empirically**; only the physical lower bound `reserved >= peak_allocated` (`reserved_lower_bound`) is emitted, with fragmentation noted in `unknown_items`.
 - Read [Schema & Field Reference](./references/schema_and_fields.md) for the exact `ModelGraphSpec`, `RuntimeSpec`, and output contracts.
 
-### Step 2: Inspect Open-Source Model, Training Script & Optional Safetensors Offline
-Extract AST facts without importing or executing untrusted Python code:
+### Step 2: Extract first, interpret only the gaps
+Follow the [source lookup checklist](./references/fact_pipeline.md). Blindness excludes measurements and prior answers, not public implementation code. Check **training entry/config**, **model implementation**, **framework implementation** and **backend/kernel** separately. A config is not a forward method. A training script is not the implementation of the library it calls.
+
+Inspect supplied and installed files first. If a public implementation is missing, retrieve and read the matching official source (GitHub, GitCode or official release archive), respecting network and workspace restrictions. Use only public identifiers in queries. Record revision and hash, check wrappers and patches, and follow the active branch. Never infer a unique implementation from a package version alone. Do not substitute `main`, a recipe or a preset for source lookup.
+
+Use `extract-facts` on the **resolved trainer config**, entry point and implementation files. It emits locked fields, provenance, candidate sites and review questions. Never supply a guessed training plan as if it were the original config. Resolve conflicts at the source. `inspect-source` is a supplementary inventory, not proof of active control flow.
 
 ```bash
 python ./scripts/predict_memory.py inspect-source \
@@ -51,7 +58,7 @@ python ./scripts/predict_memory.py extract-safetensors \
 ```
 
 ### Step 3: Build a Source-Derived `ModelGraph` JSON (or `ModelGraphBuilder`)
-Read `config.json`, `modeling_*.py`, and backend kernel notes line by line to build a `ModelGraph` JSON:
+Try `extract-graph` on supported single-wrap modules first. For unsupported constructs, inspect the indicated source, config and backend kernel, then complete the graph explicitly. Never omit an unrecognized operation.
 - Follow [Source-to-Graph Guide](./references/source_to_graph_guide.md) for mapping `__init__` -> `manifest.parameters` / `manifest.buffers` and `forward()` -> `blocks` / `ops`.
 - Use `repeat` + `dims` to keep multi-layer graphs compact, and use `custom_op` for any non-standard operator whose exact tensor shapes/dtypes are observed in source.
 - Backend kernel note: standard PyTorch `embedding` computes `dw` in `compute_dtype`; if source/kernel verification shows a backend kernel (e.g. `torch_npu` ACLNN `embedding_dense_backward` in BF16 for certain shapes) allocates an extra FP32 gradient accumulator workspace, declare it explicitly on the op node via `"attrs": {"backward_accum_dtype": "fp32"}` — never silently guess it.
@@ -64,7 +71,7 @@ python ./scripts/predict_memory.py verify-manifest \
 ```
 
 ### Step 4: Audit the trainer and write the lifecycle
-Read the [event contract](./references/framework_program.md) and [worked sample](./examples/demo_framework.json). Use `inspect-framework` to create an unresolved checklist, read the relevant functions, then fill in the evidence and events yourself. `check-framework` checks hashes and ranges, not your interpretation. Never claim a guessed rule as verified. If source is missing, request the specific file/setting, or give separate, explicitly authorized `assumed` scenarios. Never silently substitute FSDP2.
+Read the [event contract](./references/framework_program.md) and [worked sample](./examples/demo_framework.json). Use `inspect-framework` with the same `--facts` throughout. Reviewers must try to disprove the proposed branch, storage ownership and release order before `bind-review`. A digest cannot prove a human-language explanation. Use `sensitivity` to prioritize unresolved branches that move the peak. Only after the Step 2 lookup, request a specific private file/setting or give a clearly labeled `assumed` scenario if authorized. Never silently substitute FSDP2.
 
 Answer these **6 Framework Source Audit Questions** by reading the training script and framework code, then compose a `TrainingPlan` (+ inline `runtime_spec` or standalone `--runtime-spec <spec.json>`):
 
@@ -86,6 +93,7 @@ Check [field names](./references/schema_and_fields.md) and [preset boundaries](.
 python ./scripts/predict_memory.py static \
   --model-graph <model_graph.json> \
   --plan <plan.json> \
+  --facts <facts.json> --evidence-root <source_root> \
   [--runtime-spec <runtime_spec.json>] \
   [--compact]
 
@@ -93,12 +101,13 @@ python ./scripts/predict_memory.py predict \
   --model-graph <model_graph.json> \
   --plan <plan.json> \
   --framework-spec <framework.json> --evidence-root <source_root> \
+  --facts <facts.json> --require-evidence \
   [--runtime-spec <runtime_spec.json>] \
   [--weights-dir <path/to/weights>] \
   --out <output_dir>
 ```
 
-Omit the framework-spec and evidence-root flags only for a deliberately chosen preset. Before reporting, inspect `framework_profile.audit`, confirm the active weights and competing live buffers at the peak, and distinguish the operator from a module inferred by event order. Report unresolved assumptions beside the peak. Check `<output_dir>`:
+Both Python and CLI require strict evidence by default. If a branch remains unresolved **after lookup**, an authorized estimate needs `--allow-assumptions --source-lookup lookup.json --facts facts.json` instead of `--require-evidence`. Otherwise report the blocker. Never batch-enable assumptions to meet a coverage goal. Inspect `framework_profile.audit`, confirm active weights and live buffers, and distinguish the operator from a module inferred by event order. Report each source gap by side, file or symbol, lookup result, affected rule and fallback. Reconcile returned IDs against the original index. Count strict, scenario and blocked cases separately. Check `<output_dir>`:
 1. `prediction_summary.json` — static ledger (`Y1..Y7` + CPU), cold/steady peaks, phase peaks, live blocks, `framework_profile` (with resolved `runtime_spec`), `reserved_lower_bound`, and `unknown_items`.
 2. `event_table.csv` & `event_table.md` — full timeline sorted strictly by `event_id` (`in_graph` vs `off_graph`).
 3. `curve_report.html` — standalone HTML/SVG memory curve.

@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "benchmarks"))
 
-from mempred import MIB, TrainingPlan, run_prediction, write_prediction_bundle  # noqa: E402
+from mempred.engine import _simulate
+from mempred import MIB, TrainingPlan, write_prediction_bundle  # noqa: E402
 from model_recipes import build_simple_transformer_graph, build_torchvision_resnet50_graph  # noqa: E402
 
 
@@ -103,8 +104,8 @@ def run_public_benchmarks(cache_dir: Optional[Path], out_dir: Path) -> Dict[str,
         zero_grad_set_to_none=True,
         base_runtime_bytes=0,
     )
-    resnet_pred = run_prediction(resnet_graph, resnet_plan)
-    write_prediction_bundle(resnet_pred, out_dir / "resnet50_ascend")
+    resnet_pred = _simulate(resnet_graph, resnet_plan)
+    write_prediction_bundle(resnet_pred, out_dir / "resnet50_ascend", diagnostic=True)
 
     resnet_pkl = (cache_dir / "ascend-snapshot" / "snapshot_1768383987920985470.pkl") if cache_dir else None
     if resnet_pkl and resnet_pkl.exists():
@@ -164,8 +165,8 @@ def run_public_benchmarks(cache_dir: Optional[Path], out_dir: Path) -> Dict[str,
             inference_only=inf_only,
             base_runtime_bytes=0,
         )
-        pred = run_prediction(t4_graph, plan)
-        write_prediction_bundle(pred, out_dir / f"transformer_4l_{fname.replace('.pickle', '')}")
+        pred = _simulate(t4_graph, plan)
+        write_prediction_bundle(pred, out_dir / f"transformer_4l_{fname.replace('.pickle', '')}", diagnostic=True)
         pkl = (cache_dir / "kapilsh-memory-viz" / fname) if cache_dir else None
         if pkl and pkl.exists():
             act = _parse_kapilsh_snapshot(pkl)

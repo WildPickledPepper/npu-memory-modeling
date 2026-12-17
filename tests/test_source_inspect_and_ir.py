@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "benchmarks"))
 
+from mempred.engine import _simulate
 from mempred import (  # noqa: E402
     ModelGraphBuilder,
     ModelGraphSpec,
@@ -17,7 +18,6 @@ from mempred import (  # noqa: E402
     extract_manifest_from_safetensors,
     inspect_modeling_source,
     inspect_training_script,
-    run_prediction,
     verify_manifest_against_safetensors,
 )
 from model_recipes import build_hf_causal_lm_graph  # noqa: E402
@@ -105,7 +105,7 @@ def test_ir_repeat_dims_and_custom_op_conservation(tmp_path: Path):
     spec.to_json(jpath)
     reloaded = ModelGraphSpec.from_json(jpath)
 
-    res = run_prediction(
+    res = _simulate(
         reloaded,
         TrainingPlan(framework_profile="pytorch_2.x_single", world_size=1, fsdp_size=1, sharding_strategy="none"),
     )

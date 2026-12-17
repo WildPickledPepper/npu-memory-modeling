@@ -1,4 +1,4 @@
-"""Measure the harness's post-backward tensor storage, independently of mempred."""
+"""Track full-step tensor storage and the post-backward increment independently of mempred."""
 
 import argparse
 import ast
@@ -51,24 +51,39 @@ def load_components(root):
 class StorageProbe(TorchDispatchMode):
     def __init__(self, params):
         super().__init__()
-        self.baseline = {t.untyped_storage()._cdata for p in params for t in (p, p.grad)}
-        self.extra = {}
-        self.peak = 0
-        self.trigger = "none"
+        self.storages = {}
+        self.track(params, "parameter")
+
+    def track(self, tensors, op):
+        for tensor in tree_leaves(tensors):
+            if isinstance(tensor, Tensor):
+                storage = tensor.untyped_storage()
+                self.storages.setdefault(storage._cdata, (StorageWeakRef(storage), storage.nbytes(), op))
+
+    def begin_step(self):
+        self.stage = "input"
+        self.step_peak = self.live_bytes()
+        self.step_trigger = self.peak_stage = "entry"
+        self.peak_live = self.live_blocks()
+        self.stage_peaks = {}
+        self.peak, self.trigger = 0, "none"
+
+    def live_blocks(self):
+        return [(op, size) for ref, size, op in self.storages.values() if not ref.expired()]
 
     def live_bytes(self):
-        return sum(size for ref, size in self.extra.values() if not ref.expired())
+        return sum(size for _, size in self.live_blocks())
 
     def __torch_dispatch__(self, func, types, args=(), kwargs=None):
         output = func(*args, **(kwargs or {}))
-        for tensor in tree_leaves(output):
-            if isinstance(tensor, Tensor):
-                storage = tensor.untyped_storage()
-                if storage._cdata not in self.baseline:
-                    self.extra[storage._cdata] = (StorageWeakRef(storage), storage.nbytes())
+        self.track(output, str(func))
         now = self.live_bytes()
-        if now > self.peak:
-            self.peak, self.trigger = now, str(func)
+        self.stage_peaks[self.stage] = max(self.stage_peaks.get(self.stage, 0), now)
+        if now > self.step_peak:
+            self.step_peak, self.step_trigger, self.peak_stage = now, str(func), self.stage
+            self.peak_live = self.live_blocks()
+        if self.stage == "post_backward" and now - self.entry > self.peak:
+            self.peak, self.trigger = now - self.entry, str(func)
         return output
 
 
@@ -84,18 +99,34 @@ def worker(rank, root, rendezvous, out):
             layer = nn.Linear(1024, 512)
             params = list(layer.parameters())
             opt = torch.optim.SGD(params, lr=0.001, foreach=False)
+            probe = StorageProbe(params)
             for step in (1, 2):
-                x = torch.randn(2, 1024) + rank
-                layer(x).square().mean().backward()
-                probe = StorageProbe(params)
+                probe.begin_step()
                 with probe:
+                    x = torch.randn(2, 1024) + rank
+                    probe.stage = "forward"
+                    loss = layer(x).square().mean()
+                    probe.stage = "backward"
+                    loss.backward()
+                    del loss
+                    probe.stage = "post_backward"
+                    probe.entry = probe.live_bytes()
                     train.post_backward(case, params)
-                if probe.live_bytes():
-                    raise RuntimeError(f"{case} left live scratch")
+                    if probe.live_bytes() != probe.entry:
+                        raise RuntimeError(f"{case} left live scratch")
+                    probe.stage = "optimizer"
+                    opt.step()
+                    probe.stage = "zero_grad"
+                    probe.stage_peaks["zero_grad"] = probe.live_bytes()
+                    opt.zero_grad(set_to_none=True)
+                if probe.live_bytes() != sum(t.untyped_storage().nbytes() for t in (*params, x)):
+                    raise RuntimeError(f"{case}: unexpected live storage after zero_grad")
                 rows.append(dict(case=case, rank=rank, step=step, extra_bytes=probe.peak,
-                                 trigger=probe.trigger, device="cpu", torch=torch.__version__))
-                opt.step()
-                opt.zero_grad(set_to_none=True)
+                                 trigger=probe.trigger, device="cpu", torch=torch.__version__,
+                                 step_peak_bytes=probe.step_peak, step_trigger=probe.step_trigger,
+                                 peak_stage=probe.peak_stage, stage_peaks=probe.stage_peaks,
+                                 peak_live=probe.peak_live, post_backward_entry=probe.entry))
+            del x
     finally:
         dist.destroy_process_group()
     (out / f"cpu-{rank}.json").write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8", newline="\n")

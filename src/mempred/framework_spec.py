@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from copy import deepcopy
 import hashlib
 import json
 from dataclasses import dataclass
@@ -96,6 +97,57 @@ def _check_event(phase: str, event: dict) -> None:
             raise ValueError(f"{phase}: invalid bytes expression: {exc}") from exc
 
 
+def _binding(data, key):
+    item = data["evidence"][key]
+    return _digest({
+        "phase": key, "framework": data["framework"], "version": data["version"],
+        "plan": data["plan_sha256"], "files": data["files"],
+        "claim": {k: v for k, v in item.items() if k != "review_sha256"},
+        "events": data["rules"].get(key, []),
+    })
+
+
+def _check_reference(key, item, content, plan, data):
+    start, end = item["lines"]
+    snippet = b"\n".join(content.splitlines()[start - 1:end]).decode("utf-8-sig")
+    if item["status"] == "config_verified":
+        cfg = json.loads(content)
+        if not isinstance(cfg, dict):
+            raise ValueError(f"{key}: expected a configuration object")
+        resolved = plan.to_dict()
+        for field in cfg.keys() & resolved.keys():
+            if field == "runtime_spec" or json.dumps(field) not in snippet:
+                continue
+            if json.dumps(cfg[field], sort_keys=True) != json.dumps(resolved[field], sort_keys=True):
+                raise ValueError(f"{key}: cited {field} conflicts with plan")
+        if not snippet.strip(" \n\t{},"):
+            raise ValueError(f"{key}: empty config citation")
+        return
+    if not item["file"].endswith(".py"):
+        raise ValueError(f"{key}: use Python source or mark this evidence as assumed")
+    tree = ast.parse(content)
+    for n in tree.body:
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant):
+            if any(isinstance(t, ast.Name) and t.id in ("VERSION", "__version__") for t in n.targets):
+                if isinstance(n.value.value, str) and n.value.value != data["version"]:
+                    raise ValueError(f"{key}: version contradicts {item['file']}:{n.lineno}")
+    nodes = [n for n in ast.walk(tree) if start <= getattr(n, "lineno", 0) <= end]
+    if not any(isinstance(n, (ast.Call, ast.Assign, ast.AnnAssign, ast.Delete, ast.Return, ast.If))
+               for n in nodes):
+        raise ValueError(f"{key}: no executable evidence in citation")
+    # Where handles are named explicitly in source, check the ordered operations.
+    # Other implementations (views, reference drops, C++ hooks) still require review.
+    actions = []
+    for node in sorted(nodes, key=lambda n: (n.lineno, n.col_offset)):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute) or not node.args:
+            continue
+        if node.func.attr in ("release", "publish") and isinstance(node.args[0], (ast.Name, ast.Attribute)):
+            actions.append((node.func.attr, ast.unparse(node.args[0]).split(".")[-1]))
+    events = data["rules"].get(key, [])
+    if actions and [(e["action"], e["name"]) for e in events if e["action"] in ("release", "publish")] != actions:
+        raise ValueError(f"{key}: release/publish order contradicts cited calls {actions}")
+
+
 @dataclass(frozen=True)
 class FrameworkSpec:
     data: dict[str, Any]
@@ -105,6 +157,15 @@ class FrameworkSpec:
     def from_json(cls, path: Path, evidence_root: Path | None = None) -> FrameworkSpec:
         path = Path(path)
         return cls(json.loads(path.read_text(encoding="utf-8-sig")), evidence_root or path.parent)
+
+    def bind_review(self, plan: TrainingPlan) -> FrameworkSpec:
+        """Pin explicitly reviewed claims. This records a decision, not proof of intent."""
+        result = deepcopy(self)
+        for key, claim in result.data["evidence"].items():
+            if claim.get("status") in ("source_verified", "config_verified"):
+                claim["review_sha256"] = _binding(result.data, key)
+        result.audit(plan, allow_assumptions=True)
+        return result
 
     def audit(self, plan: TrainingPlan, *, allow_assumptions: bool = False) -> dict:
         d = self.data
@@ -139,7 +200,7 @@ class FrameworkSpec:
             content = _file(self.evidence_root, name).read_bytes()
             if not isinstance(info, dict) or hashlib.sha256(content).hexdigest() != info.get("sha256"):
                 raise ValueError(f"Evidence changed: {name}; inspect and review again")
-            checked[name] = len(content.splitlines())
+            checked[name] = content
         for key, item in d["evidence"].items():
             if not isinstance(item, dict):
                 raise ValueError(f"Invalid evidence: {key}")
@@ -158,8 +219,11 @@ class FrameworkSpec:
                 raise ValueError(f"{key}: missing evidence file reference")
             lines = item.get("lines")
             if not (isinstance(lines, list) and len(lines) == 2 and all(type(i) is int for i in lines)
-                    and 1 <= lines[0] <= lines[1] <= checked[ref]):
+                    and 1 <= lines[0] <= lines[1] <= len(checked[ref].splitlines())):
                 raise ValueError(f"{key}: expected valid [first_line, last_line] in {ref}")
+            _check_reference(key, item, checked[ref], plan, d)
+            if item.get("review_sha256") != _binding(d, key):
+                raise ValueError(f"{key}: missing or stale review; inspect the claim and events before binding")
         if issues:
             raise ValueError(f"Unresolved framework evidence: {', '.join(issues)}")
         if assumptions and not allow_assumptions:
@@ -167,5 +231,7 @@ class FrameworkSpec:
         return {
             "framework": d["framework"], "version": d["version"], "spec_sha256": _digest(d),
             "mode": "scenario" if assumptions else "evidence_checked",
+            "semantic_proof": False,
+            "source_hashes": {name: info["sha256"] for name, info in d["files"].items()},
             "assumptions": assumptions, "evidence": d["evidence"],
         }

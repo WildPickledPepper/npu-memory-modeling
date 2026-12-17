@@ -1,8 +1,10 @@
 # Cross-Architecture Validation Matrix (`mempred` v2 — Zero Empirical Constants)
 
+**Source fact checks (2026-12-16):** the six previously sealed ZeRO configurations conflict with the FP32 master selector extracted from the DeepSpeed 0.20.3 runtime. The two FSDPTurbo source snapshots both report `0.1.0`, but the `dp_fsdp` flatten expressions differ for a replica count of one. These are source/plan checks, not new blind accuracy measurements. `tests/test_fact_pipeline.py` also injects a stale review, an unrelated citation, a changed version and a moved release.
+
 **FrameworkSpec verification:** `tests/test_framework_program.py` uses a synthetic trainer, not device measurements. On one unchanged projection graph, releasing packed weights at copy-out versus retaining both buffers through reduction moves the predicted peak from projection backward to reduction. Tests also check alias storage, missing or stale evidence and invalid releases. This verifies program execution, not independent accuracy on a new trainer.
 
-**Blind component check:** [Horovod, MMCV and FairScale](../../../experiments/2026-12-16-framework-blind/README.md) — six sealed programs, two CPU/Gloo ranks, two steps. All 24 observations matched the predicted incremental peak of post-backward tensor storage. This is not an accelerator or end-to-end peak benchmark.
+**Blind component check:** [Horovod, MMCV and FairScale](../../../experiments/2026-12-16-framework-blind/README.md) — six sealed programs, two CPU/Gloo ranks, two steps. Post-backward increments matched exactly. A follow-up using the original sealed predictions measured whole-step tensor storage (0.07818% MAPE, 24/24 stage matches, 0/24 byte-exact). These are CPU observations of a small harness, not accelerator allocator peaks.
 
 All predictions below run **completely offline** using the model-agnostic `ModelGraphSpec` IR + ATen operator primitives (`src/mempred/ops.py`) and version-pinned framework runtimes (`src/mempred/frameworks/`), with **zero empirical multipliers, zero measured residual constants (`base_runtime_bytes = 0`), and zero snapshot-fitted workarounds**.
 

@@ -16,6 +16,8 @@
 
 ## 快速上手（Skill 入口脚本 & CLI）
 
+正式预测先走[事实提取与证据核验](skills/npu-memory-modeling/references/fact_pipeline.md)。`predict` 和 Python `run_prediction` 默认要求已提取的训练事实和复核过的框架程序。只传图和预设不再返回峰值。缺少公开实现时先查对应版本，`fetch-source` 可单独下载并记录结果；预测本身不联网。核验后仍需估算时，显式传入 `--allow-assumptions --source-lookup lookup.json --facts facts.json`。`sensitivity` 只做风险排序，不封存为正式预测。
+
 ```bash
 # 1. 纯 AST 离线提取开源 modeling_*.py 与训练脚本的客观结构事实（不执行代码）
 python skills/npu-memory-modeling/scripts/predict_memory.py inspect-source \
@@ -34,17 +36,22 @@ python skills/npu-memory-modeling/scripts/predict_memory.py static \
   --model-graph skills/npu-memory-modeling/examples/qwen25_0.5b_graph.json \
   --plan skills/npu-memory-modeling/examples/sample_plan.json
 
-# 4. 运行模型无关计算图 + 版本化框架运行时预测，并导出排序算子表、HTML 曲线与 SHA-256 封存
+# 4. 用合成训练器演示证据流程，不代表真实模型已核验。输出目录应为新目录。
+mkdir outputs/skill-demo
+python skills/npu-memory-modeling/scripts/predict_memory.py extract-facts \
+  --evidence-root skills/npu-memory-modeling/examples --config demo_train_args.json \
+  --source demo_trainer.py --out outputs/skill-demo/facts.json
 python skills/npu-memory-modeling/scripts/predict_memory.py predict \
   --model-graph skills/npu-memory-modeling/examples/deepseek_mla_moe_4l_graph.json \
-  --plan skills/npu-memory-modeling/examples/sample_plan.json \
-  --out outputs/skill-demo-deepseek
+  --evidence-root skills/npu-memory-modeling/examples --facts outputs/skill-demo/facts.json \
+  --plan skills/npu-memory-modeling/examples/demo_plan.json \
+  --framework-spec skills/npu-memory-modeling/examples/demo_framework.json \
+  --out outputs/skill-demo/deepseek
 
-# 5. 运行非 Transformer CNN 示例（torchvision ResNet50）与全量基准
-python skills/npu-memory-modeling/scripts/predict_memory.py predict \
+# 5. 非 Transformer CNN 静态账本与全量基准
+python skills/npu-memory-modeling/scripts/predict_memory.py static --compact \
   --model-graph skills/npu-memory-modeling/examples/resnet50_graph.json \
-  --plan skills/npu-memory-modeling/examples/resnet50_plan.json \
-  --out outputs/skill-demo-resnet50
+  --plan skills/npu-memory-modeling/examples/resnet50_plan.json
 
 pytest -v tests/
 python skills/npu-memory-modeling/scripts/predict_memory.py benchmark-heldout --out outputs/heldout-dense-benchmark

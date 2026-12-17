@@ -37,7 +37,11 @@ def verify(folder):
     delta = int(peak["peak_bytes"]) - entry
     if int(events[-1]["after_bytes"]) != entry:
         raise ValueError(f"Unexpected net growth in {folder.name}")
-    return delta, peak["op"] if delta else "none"
+    return {
+        "extra_bytes": delta, "trigger": peak["op"] if delta else "none",
+        "steps": [(summary[k]["peak_bytes"], summary[k]["op"], summary[k]["source"], summary[k]["phase"])
+                  for k in ("cold_peak", "steady_peak")],
+    }
 
 
 if __name__ == "__main__":
@@ -48,6 +52,8 @@ if __name__ == "__main__":
     predictions = {c: verify(args.pred / c) for c in ("h16", "h0", "mc", "mi", "fv", "fc")}
     print(json.dumps(predictions, indent=2))
     if args.measured:
+        errors = []
+        stage_hits = 0
         for rank in (0, 1):
             rows = json.loads((args.measured / f"cpu-{rank}.json").read_text(encoding="utf-8"))
             if len(rows) != 12 or {(r["case"], r["step"]) for r in rows} != {
@@ -55,6 +61,20 @@ if __name__ == "__main__":
             }:
                 raise ValueError("Incomplete observation matrix")
             for row in rows:
-                if row["rank"] != rank or row["extra_bytes"] != predictions[row["case"]][0]:
+                pred = predictions[row["case"]]
+                if row["rank"] != rank or row["extra_bytes"] != pred["extra_bytes"]:
                     raise ValueError(f"Mismatch: {row}")
+                expected, op, source, stage = pred["steps"][row["step"] - 1]
+                actual = row["step_peak_bytes"]
+                if actual != sum(size for _, size in row["peak_live"]) or actual != max(row["stage_peaks"].values()):
+                    raise ValueError(f"Inconsistent step observation: {row}")
+                # This harness has one gradient hook, immediately after the linear backward.
+                if stage == "backward" and source == "off_graph" and op == pred["trigger"]:
+                    stage = "post_backward"
+                stage_hits += stage == row["peak_stage"]
+                error = (expected - actual) / actual * 100
+                errors.append(abs(error))
+                print(row["case"], rank, row["step"], expected, actual, f"{error:+.6f}%", op, row["step_trigger"])
         print("24/24 post-backward peak increments matched. Inspect trigger semantics separately.")
+        print(f"Whole-step MAPE={sum(errors)/len(errors):.6f}% max={max(errors):.6f}% "
+              f"exact={errors.count(0)}/{len(errors)} stage_hits={stage_hits}/{len(errors)}")

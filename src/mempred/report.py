@@ -17,8 +17,11 @@ def _sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def write_prediction_bundle(result: PredictionResult, out_dir: Path) -> Dict[str, str]:
+def write_prediction_bundle(result: PredictionResult, out_dir: Path, *, diagnostic: bool = False) -> Dict[str, str]:
     """Write prediction_summary.json, event_table.csv, event_table.md, curve_report.html, and seal.json."""
+    audit = result.framework_profile["audit"]
+    if audit.get("purpose") not in {"strict", "estimate"} and not diagnostic:
+        raise ValueError("Diagnostic simulation is not a prediction; use run_prediction with source evidence")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -61,7 +64,6 @@ def write_prediction_bundle(result: PredictionResult, out_dir: Path) -> Dict[str
         sorted(result.event_table, key=lambda r: r["peak_bytes"], reverse=True)[:40],
         key=lambda r: r["event_id"],
     )
-    audit = result.framework_profile.get("audit", {})
     lines = [
         f"# `{result.model_summary['name']}` 显存预测事件表与峰值摘要",
         "",
@@ -106,6 +108,7 @@ def write_prediction_bundle(result: PredictionResult, out_dir: Path) -> Dict[str
         "model": result.model_summary.get("name"),
         "framework_profile": result.framework_profile.get("profile_id"),
         "framework_audit_mode": audit.get("mode"),
+        "purpose": audit["purpose"],
         "framework_spec_sha256": audit.get("spec_sha256"),
         "rank": result.rank,
         "device_id": result.device_id,

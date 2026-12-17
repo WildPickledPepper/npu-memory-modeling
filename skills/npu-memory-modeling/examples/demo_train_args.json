@@ -1,0 +1,15 @@
+{
+  "world_size": 4,
+  "fsdp_size": 4,
+  "weight_dtype": "bf16",
+  "compute_dtype": "bf16",
+  "grad_dtype": "bf16",
+  "reduce_dtype": "bf16",
+  "master_dtype": "none",
+  "moment_dtype": "bf16",
+  "fwd_prefetch": 0,
+  "bwd_prefetch": 0,
+  "cpu_offload_params": false,
+  "optimizer": "adamw_fused",
+  "zero_grad_set_to_none": true
+}

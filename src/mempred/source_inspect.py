@@ -255,7 +255,8 @@ def inspect_training_script(script_path: Path) -> TrainingScriptFactReport:
                 flags.add("gradient_checkpointing_enable")
             if fname == "zero_grad":
                 kw_map = {kw.arg: _unparse(kw.value) for kw in node.keywords if kw.arg}
-                flags.add(f"zero_grad(set_to_none={kw_map.get('set_to_none', 'False')})")
+                value = kw_map.get("set_to_none", _unparse(node.args[0]) if node.args else "unknown")
+                flags.add(f"zero_grad(set_to_none={value})")
             if fname == "cross_entropy":
                 flags.add("cross_entropy")
             if fname == "prepare" and chain and "accelerator" in chain[0].lower():

@@ -75,7 +75,19 @@ def test_skill_cli_script_runs_diverse_examples_without_pythonpath(tmp_path: Pat
         ("deepseek", SKILL_DIR / "examples" / "deepseek_mla_moe_4l_graph.json", SKILL_DIR / "examples" / "sample_plan.json"),
         ("resnet50", SKILL_DIR / "examples" / "resnet50_graph.json", SKILL_DIR / "examples" / "resnet50_plan.json"),
     ]
+    # Exercise the explicitly offline estimate path for the three synthetic fixtures.
+    lookup = tmp_path / "lookup.json"
+    lookup.write_text(json.dumps({
+        side: {"target": side, "version": "test", "restriction": "user_offline", "impact": "fixture only"}
+        for side in ("model", "framework", "backend")
+    }), encoding="utf-8")
     for tag, gpath, ppath in cases:
+        train = tmp_path / f"{tag}.json"
+        train.write_text(json.dumps({"world_size": json.loads(ppath.read_bytes())["world_size"]}), encoding="utf-8")
+        facts = tmp_path / f"facts-{tag}.json"
+        subprocess.run([sys.executable, str(script), "extract-facts", "--config", train.name, "--out", str(facts)],
+                       cwd=tmp_path, env=clean_env, check=True)
+        estimate = ["--facts", str(facts), "--source-lookup", str(lookup), "--allow-assumptions"]
         r_static = subprocess.run(
             [sys.executable, str(script), "static", "--model-graph", str(gpath), "--plan", str(ppath)],
             cwd=str(tmp_path),
@@ -105,7 +117,8 @@ def test_skill_cli_script_runs_diverse_examples_without_pythonpath(tmp_path: Pat
 
         out_dir = tmp_path / f"out-{tag}"
         subprocess.run(
-            [sys.executable, str(script), "predict", "--model-graph", str(gpath), "--plan", str(ppath), "--out", str(out_dir)],
+            [sys.executable, str(script), "predict", "--model-graph", str(gpath), "--plan", str(ppath),
+             "--out", str(out_dir), *estimate],
             cwd=str(tmp_path),
             env=clean_env,
             capture_output=True,
@@ -122,6 +135,8 @@ def test_skill_cli_script_runs_diverse_examples_without_pythonpath(tmp_path: Pat
             sys.executable,
             str(script),
             "predict",
+            "--facts", str(tmp_path / "facts-qwen25.json"),
+            "--source-lookup", str(lookup), "--allow-assumptions",
             "--model-graph",
             str(SKILL_DIR / "examples" / "qwen25_0.5b_graph.json"),
             "--plan",
@@ -138,5 +153,6 @@ def test_skill_cli_script_runs_diverse_examples_without_pythonpath(tmp_path: Pat
         check=True,
     )
     custom_sum = json.loads((out_custom / "prediction_summary.json").read_text(encoding="utf-8"))
+    assert custom_sum["framework_profile"]["audit"]["purpose"] == "estimate"
     assert custom_sum["framework_profile"]["runtime_spec"]["persistent_grad_buffer"] is True
     assert custom_sum["static_ledger"]["y4_grad_buffer_bytes"] > 0

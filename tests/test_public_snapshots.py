@@ -9,14 +9,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "benchmarks"))
 
-from mempred import MIB, ModelGraphSpec, TrainingPlan, run_prediction  # noqa: E402
+from mempred.engine import _simulate
+from mempred import MIB, ModelGraphSpec, TrainingPlan  # noqa: E402
 from model_recipes import build_simple_transformer_graph  # noqa: E402
 
 
 def test_resnet50_via_generic_ir_matches_ascend_snapshot_exact():
     g = ModelGraphSpec.from_json(ROOT / "skills" / "npu-memory-modeling" / "examples" / "resnet50_graph.json")
     p = TrainingPlan.from_json(ROOT / "skills" / "npu-memory-modeling" / "examples" / "resnet50_plan.json")
-    res = run_prediction(g, p)
+    res = _simulate(g, p)
 
     assert len(g.manifest.parameters) == 161
     assert len(g.manifest.buffers) == 159
@@ -41,6 +42,6 @@ def test_simple_transformer_4l_conservation():
         moment_dtype="fp32",
         optimizer="adamw_foreach",
     )
-    r_train = run_prediction(g, p_train)
+    r_train = _simulate(g, p_train)
     assert r_train.event_table[-1]["after_bytes"] == r_train.static_ledger.resident_steady_bytes
     assert r_train.steady_peak["phase"] == "backward"

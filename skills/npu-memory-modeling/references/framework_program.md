@@ -9,11 +9,14 @@ Work from the Skill directory. Check the actual launch command, resolved configu
 ```bash
 python scripts/predict_memory.py inspect-framework --plan plan.json \
   --evidence-root <root> --source trainer.py --source runtime/collectives.py \
-  --source resolved_config.json --out framework.json
+  --source resolved_config.json --facts facts.json --out draft.json
+# Complete draft.json and independently review the active branches before binding.
+python scripts/predict_memory.py bind-review --plan plan.json --facts facts.json \
+  --evidence-root <root> --framework-spec draft.json --confirm-reviewed --out framework.json
 python scripts/predict_memory.py check-framework --plan plan.json \
-  --evidence-root <root> --framework-spec framework.json
+  --evidence-root <root> --facts facts.json --framework-spec framework.json
 python scripts/predict_memory.py predict --plan plan.json --model-graph graph.json \
-  --evidence-root <root> --framework-spec framework.json --out prediction
+  --evidence-root <root> --facts facts.json --framework-spec framework.json --require-evidence --out prediction
 ```
 
 Use the same `--runtime-spec` overlay in all commands if using one. Paths passed to `--source` are relative to the evidence root. Inspect creates a **new** file, never overwrites work, indexes Python definitions without imports, and marks every question `unknown`. Complete it before running the other two commands. When inputs change, inspect again into a new file and re-evaluate affected choices; never just refresh hashes.
@@ -24,9 +27,9 @@ Fill `framework`, `version`, and every evidence entry, including why an empty ph
 {"status":"source_verified","file":"trainer.py","lines":[20,27],"note":"The active wrapper releases the packed output immediately after copying weights."}
 ```
 
-- `source_verified` or `config_verified`: reference an indexed file and inclusive 1-based line range. The CLI checks file hashes, line bounds and the resolved plan fingerprint. The agent is responsible for the interpretation, version match, active branch and completeness. Checks do not prove that the cited lines imply the events.
+- `source_verified` (Python) or `config_verified` (JSON): reference an indexed file and inclusive 1-based line range. Each review digest binds the note, evidence, version, resolved plan, files and ordered phase events. Review again after any change. The checker also tests explicit version constants, simple named release/publish sequences, and directly cited config fields. This is not a semantic proof. Never rebind just to make a failure disappear.
 - `unknown`: stop; ask for the missing code or setting. `--allow-assumptions` does not bypass this.
-- `assumed`: provide a nonempty `note`. Only with permission to estimate, run separate scenarios with `--allow-assumptions` on both check and predict. Label the assumption and compare triggers, not just totals.
+- `assumed`: provide a nonempty `note`. Only with permission to estimate, use `--allow-assumptions` on both check and predict. Prediction also needs [facts and a source lookup](fact_pipeline.md). Label the assumption and compare triggers, not just totals.
 
 ## 2. Translate events
 
@@ -64,7 +67,10 @@ Example: to release the previous communication buffer **after** starting a new o
 ```bash
 python scripts/predict_memory.py check-framework --plan examples/demo_plan.json \
   --framework-spec examples/demo_framework.json
+python scripts/predict_memory.py extract-facts --evidence-root examples --config demo_train_args.json \
+  --source demo_trainer.py --out demo-facts.json
 python scripts/predict_memory.py predict --model-graph examples/qwen25_0.5b_graph.json \
+  --evidence-root examples --facts demo-facts.json \
   --plan examples/demo_plan.json --framework-spec examples/demo_framework.json --out demo-output
 ```
 

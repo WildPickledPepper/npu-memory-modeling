@@ -1,5 +1,20 @@
 # 更新记录
 
+## 2026-12-17（源码查找与报告口径）
+
+- 兼容性变更：`predict` 与 `run_prediction` 不再接受仅图和预设的峰值预测。默认要求训练事实与复核过的框架程序；估算需要逐侧检索记录。新增独立 `fetch-source`，封存区分严格预测、估算和基准诊断。
+- Skill 区分离线计算与公开源码检索，要求分别核对训练、模型、框架和后端材料，记录检索状态后再考虑估算。批量任务按输入清单核对覆盖，不能只扫描顶层配置文件。
+
+## 2026-12-16（源码事实优先）
+
+- 新增 `extract-facts`、`extract-graph`、`bind-review`、`sensitivity` 和 `predict --require-evidence`。修正将缺省 `zero_grad()` 参数误记为 `False` 的行为。
+- 既有框架程序中标为已核验的条目必须重新复核并绑定，改动事件顺序、说明或源码后旧绑定失效。旧预设仍可用作基线。
+- [Skill 指南](skills/npu-memory-modeling/references/fact_pipeline.md)说明支持的语法范围、待查项、声明式场景与严格预测的区别。
+
+## 2026-12-16（补测整步峰值）
+
+- 使用六份原始封存预测，扩展双进程 CPU 实验，分别核对整步逻辑存储峰值及梯度后处理增量。[实验记录](experiments/2026-12-16-framework-blind/README.md)列出输入和标量的生命周期差异。
+
 ## 2026-12-16（Agent 自主声明框架生命周期）
 
 - 新增 `inspect-framework`、`check-framework` 和 `predict --framework-spec`。自定义执行器按声明处理存储和依赖，不执行目标源码。示例和核验步骤见 [Skill](skills/npu-memory-modeling/references/framework_program.md)。

@@ -15,12 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "benchmarks"))
 
+from mempred.engine import _simulate
 from mempred import (  # noqa: E402
     GIB,
     ModelGraphSpec,
     TrainingPlan,
     replay_snapshot,
-    run_prediction,
     write_prediction_bundle,
 )
 from model_recipes import build_hf_causal_lm_graph  # noqa: E402
@@ -42,7 +42,7 @@ def test_conservation_lower_bound_and_framework_profile():
         master_dtype="none",
         moment_dtype="bf16",
     )
-    res = run_prediction(graph, plan)
+    res = _simulate(graph, plan)
 
     eids = [r["event_id"] for r in res.event_table]
     assert eids == list(range(len(res.event_table)))
@@ -71,7 +71,7 @@ def test_hsdp_act_offload_ep_1f1b_and_fine_grained_moe():
         cpu_offload_optimizer=True,
         optimizer="adamw_fused",
     )
-    r_hsdp = run_prediction(g_hsdp, p_hsdp)
+    r_hsdp = _simulate(g_hsdp, p_hsdp)
     assert any("hsdp.root_post_backward_final_callback" in r["op"] for r in r_hsdp.event_table)
     assert r_hsdp.steady_peak["by_category_bytes"].get("grad_shard", 0) > 0.5 * GIB
 
@@ -85,7 +85,7 @@ def test_hsdp_act_offload_ep_1f1b_and_fine_grained_moe():
         activation_offload=True,
         activation_offload_prefetch_window=2,
     )
-    r_act = run_prediction(g_hsdp, p_act)
+    r_act = _simulate(g_hsdp, p_act)
     # 1 * 512 * 2048 * 2 = 2 MiB per boundary -> <= 2 boundaries (4 MiB)
     assert r_act.steady_peak["by_category_bytes"].get("checkpoint", 0) <= 4 * 1024 * 1024
 
@@ -100,7 +100,7 @@ def test_hsdp_act_offload_ep_1f1b_and_fine_grained_moe():
         bwd_prefetch=1,
         optimizer="adamw_fused",
     )
-    r_ep = run_prediction(g_ep, p_ep)
+    r_ep = _simulate(g_ep, p_ep)
     assert r_ep.event_table[-1]["after_bytes"] == r_ep.static_ledger.resident_steady_bytes
     assert any("ep.dispatch" in r["op"] or "ep.combine" in r["op"] for r in r_ep.event_table)
     assert any("layer.1.experts" in r["op"] for r in r_ep.event_table)
@@ -118,7 +118,7 @@ def test_hsdp_act_offload_ep_1f1b_and_fine_grained_moe():
         sharding_strategy="none",
         grad_accum_steps=4,
     )
-    r_pp = run_prediction(g_pp, p_pp)
+    r_pp = _simulate(g_pp, p_pp)
     assert any("pp.send_act" in r["op"] for r in r_pp.event_table)
     assert r_pp.event_table[-1]["after_bytes"] == r_pp.static_ledger.resident_steady_bytes
 
@@ -129,8 +129,8 @@ def test_eager_softmax_backward_and_release_logits_toggle():
     g_keep = build_hf_causal_lm_graph(smol_cfg, seq_len=2048, checkpoint=True, attention_impl="eager", loss_impl="raw_ce", release_logits_before_backward=False)
     p = TrainingPlan(framework_profile="pytorch_2.x_single", world_size=1, fsdp_size=1, sharding_strategy="none", optimizer="adamw_foreach")
 
-    r_rel = run_prediction(g_rel, p)
-    r_keep = run_prediction(g_keep, p)
+    r_rel = _simulate(g_rel, p)
+    r_keep = _simulate(g_keep, p)
     assert "softmax.backward" in r_rel.steady_peak["op"]
     assert r_keep.phase_peaks["step2:backward"]["peak_bytes"] > r_rel.phase_peaks["step2:backward"]["peak_bytes"]
 
@@ -141,8 +141,8 @@ def test_experts_eager_vs_grouped_matmul_scratch():
     g_gmm = build_hf_causal_lm_graph(ds_cfg, seq_len=256, checkpoint=True, experts_impl="grouped_matmul", loss_impl="chunked_cce")
     p = TrainingPlan(framework_profile="pytorch_2.x_single", world_size=1, fsdp_size=1, sharding_strategy="none")
 
-    r_eager = run_prediction(g_eager, p)
-    r_gmm = run_prediction(g_gmm, p)
+    r_eager = _simulate(g_eager, p)
+    r_gmm = _simulate(g_gmm, p)
     ev_eager = next(r for r in r_eager.event_table if r["step"] == 2 and r["op"] == "layer.3.moe.gate_up.backward")
     ev_gmm = next(r for r in r_gmm.event_table if r["step"] == 2 and r["op"] == "layer.3.moe.gate_up.backward")
     assert ev_eager["by_category_bytes"].get("workspace", 0) == 0
@@ -185,9 +185,9 @@ def test_snapshot_replay_safety_and_seal_bundle(tmp_path: Path):
 
     g = ModelGraphSpec.from_json(ROOT / "skills" / "npu-memory-modeling" / "examples" / "qwen25_0.5b_graph.json")
     p = TrainingPlan(framework_profile="pytorch_2.x_single", world_size=1, fsdp_size=1, sharding_strategy="none")
-    res = run_prediction(g, p)
+    res = _simulate(g, p)
     out_dir = tmp_path / "sealed-bundle"
-    paths = write_prediction_bundle(res, out_dir)
+    paths = write_prediction_bundle(res, out_dir, diagnostic=True)
     seal = json.loads(Path(paths["seal_json"]).read_text(encoding="utf-8"))
     assert seal["schema_version"] == "mempred-seal-v2"
     assert "frameworks/pytorch_fsdp2.py" in seal["engine_source_sha256"]

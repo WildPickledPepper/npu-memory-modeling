@@ -7,8 +7,10 @@ import json
 import sys
 from pathlib import Path
 
+from .ast_graph import graph_from_source
 from .config import TrainingPlan
 from .engine import run_prediction
+from .facts import apply_facts, extract_facts, pending_questions, verify_facts
 from .framework_spec import FrameworkSpec, inspect_framework
 from .ir import ModelGraphSpec
 from .report import write_prediction_bundle
@@ -17,16 +19,30 @@ from .safetensors_check import extract_manifest_from_safetensors, verify_manifes
 from .schema import GIB, ModelManifest
 from .snapshot_replay import replay_snapshot
 from .source_inspect import inspect_modeling_source, inspect_training_script
+from .source_lookup import SIDES, fetch_source
 from .static_model import compute_static_ledger
+from .uncertainty import analyze_uncertainty
 
 
-def _load_plan_with_runtime_spec(plan_path: Path, runtime_spec_path: Path | None) -> TrainingPlan:
-    plan = TrainingPlan.from_json(plan_path)
+def _read(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def _write_new(path, data):
+    with path.open("x", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+
+def _load_plan_with_runtime_spec(plan_path: Path, runtime_spec_path: Path | None, facts=None) -> TrainingPlan:
+    raw = _read(plan_path)
+    if facts is not None:
+        raw = apply_facts(raw, facts)
+    plan = TrainingPlan.from_dict(raw)
     if runtime_spec_path is None:
         return plan
     overlay = RuntimeSpec.from_dict(json.loads(Path(runtime_spec_path).read_text(encoding="utf-8")))
     merged = plan.runtime_spec.merge_overlay(overlay) if plan.runtime_spec is not None else overlay
-    raw = json.loads(Path(plan_path).read_text(encoding="utf-8"))
     raw["runtime_spec"] = merged.to_dict()
     return TrainingPlan.from_dict(raw)
 
@@ -38,6 +54,24 @@ def main(argv=None) -> int:
     p_ins = sub.add_parser("inspect-source", help="Extract AST facts from modeling_*.py and/or train script")
     p_ins.add_argument("--model-source", type=Path, default=None)
     p_ins.add_argument("--train-script", type=Path, default=None)
+
+    p_fetch = sub.add_parser("fetch-source", help="Retrieve one public, versioned Python source and record the attempt")
+    p_fetch.add_argument("--side", choices=SIDES, required=True)
+    p_fetch.add_argument("--url", required=True)
+    p_fetch.add_argument("--out", type=Path, required=True, help="New evidence subdirectory")
+
+    p_facts = sub.add_parser("extract-facts", help="Extract locked plan fields and unresolved source questions")
+    p_facts.add_argument("--config", help="Resolved trainer JSON relative to evidence root")
+    p_facts.add_argument("--trainer", help="Python trainer relative to evidence root")
+    p_facts.add_argument("--entry", help="Top-level trainer function to inspect")
+    p_facts.add_argument("--zero-grad-owner", help="Verified defining class of the trainer's zero_grad method")
+    p_facts.add_argument("--source", action="append", default=[], help="Framework source relative to evidence root")
+    p_facts.add_argument("--evidence-root", type=Path, default=Path.cwd())
+    p_facts.add_argument("--out", type=Path, required=True)
+    p_graph = sub.add_parser("extract-graph", help="Lower supported straight-line torch.nn models without import")
+    p_graph.add_argument("--model-source", type=Path, required=True)
+    p_graph.add_argument("--signature", type=Path, required=True)
+    p_graph.add_argument("--out", type=Path, required=True)
 
     p_ext = sub.add_parser("extract-safetensors", help="Build a ModelManifest JSON from safetensors headers")
     p_ext.add_argument("--weights-dir", type=Path, required=True)
@@ -64,17 +98,29 @@ def main(argv=None) -> int:
     p_pred.add_argument("--out", type=Path, required=True)
     p_pred.add_argument("--weights-dir", type=Path, default=None)
     p_pred.add_argument("--runtime-spec", type=Path, default=None)
+    p_pred.add_argument("--require-evidence", action="store_true", default=None,
+                        help="Require critical field facts and a reviewed program (default)")
+    p_pred.add_argument("--source-lookup", type=Path, help="Per-side lookup record for an explicit estimate")
     p_ins_fw = sub.add_parser("inspect-framework", help="Index trainer files and create an unresolved FrameworkSpec")
     p_ins_fw.add_argument("--source", action="append", default=[], help="Relative to --evidence-root; repeat as needed")
     p_ins_fw.add_argument("--out", type=Path, required=True)
     p_check = sub.add_parser("check-framework", help="Verify framework evidence and program syntax")
-    for command in (p_ins_fw, p_check):
+    p_bind = sub.add_parser("bind-review", help="Record review of a specific set of claims and ordered events")
+    p_bind.add_argument("--confirm-reviewed", action="store_true", required=True)
+    p_bind.add_argument("--out", type=Path, required=True)
+    p_sens = sub.add_parser("sensitivity", help="Compare hypothetical plan and event changes without sealing")
+    p_sens.add_argument("--model-graph", type=Path, required=True)
+    p_sens.add_argument("--alternatives", type=Path, help="JSON scenarios; otherwise scan unlocked precision and gather options")
+    p_sens.add_argument("--out", type=Path, required=True)
+    for command in (p_ins_fw, p_check, p_bind, p_sens):
         command.add_argument("--plan", type=Path, required=True)
         command.add_argument("--runtime-spec", type=Path)
-    for command in (p_pred, p_check, p_ins_fw):
+    for command in (p_pred, p_check, p_ins_fw, p_bind, p_static, p_sens):
         command.add_argument("--evidence-root", type=Path)
+        command.add_argument("--facts", type=Path)
+    for command in (p_pred, p_check, p_bind, p_sens):
+        command.add_argument("--framework-spec", type=Path, required=command in (p_check, p_bind))
     for command in (p_pred, p_check):
-        command.add_argument("--framework-spec", type=Path, required=command is p_check)
         command.add_argument("--allow-assumptions", action="store_true")
 
     p_replay = sub.add_parser("replay-snapshot", help="Safely replay an Ascend/PyTorch allocator snapshot pickle")
@@ -91,18 +137,56 @@ def main(argv=None) -> int:
 
     args = parser.parse_args(argv)
 
-    if args.cmd in ("inspect-framework", "check-framework", "predict"):
+    if args.cmd == "fetch-source":
         try:
-            plan = _load_plan_with_runtime_spec(args.plan, args.runtime_spec)
-            if args.cmd == "inspect-framework":
-                template = inspect_framework(plan, args.evidence_root or Path.cwd(), args.source)
-                with args.out.open("x", encoding="utf-8", newline="\n") as f:
-                    json.dump(template, f, ensure_ascii=False, indent=2)
-                    f.write("\n")
+            record = fetch_source(args.side, args.url, args.out)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        print(json.dumps(record, indent=2))
+        return 1 if "error" in record else 0
+
+    if args.cmd in ("extract-facts", "extract-graph", "inspect-framework", "check-framework",
+                    "bind-review", "predict", "static", "sensitivity"):
+        try:
+            if args.cmd == "extract-graph":
+                graph = graph_from_source(args.model_source, _read(args.signature))
+                _write_new(args.out, graph.to_dict())
                 return 0
-            spec = FrameworkSpec.from_json(args.framework_spec, args.evidence_root) if args.framework_spec else None
+            if args.cmd == "extract-facts":
+                if not (args.source or args.config or args.trainer) or (args.entry and not args.trainer):
+                    parser.error("Provide --config, --source or --trainer; --entry requires --trainer")
+                report = extract_facts(args.evidence_root, config=args.config, trainer=args.trainer,
+                                       entry=args.entry, sources=args.source, zero_grad_owner=args.zero_grad_owner)
+                _write_new(args.out, report)
+                print(json.dumps({"locked": report["locked"], "review": report["review"]}, indent=2))
+                return 0
+            root = args.evidence_root or (args.facts.parent if args.facts else Path.cwd())
+            facts = verify_facts(_read(args.facts), root) if args.facts else None
+            plan = _load_plan_with_runtime_spec(args.plan, args.runtime_spec, facts)
+            if args.cmd == "inspect-framework":
+                template = inspect_framework(plan, root, args.source)
+                _write_new(args.out, template)
+                return 0
+            spec = (FrameworkSpec.from_json(args.framework_spec, args.evidence_root)
+                    if getattr(args, "framework_spec", None) else None)
+            if args.cmd == "bind-review":
+                _write_new(args.out, spec.bind_review(plan).data)
+                return 0
+            if args.cmd == "sensitivity":
+                analysis = analyze_uncertainty(ModelGraphSpec.from_json(args.model_graph), plan,
+                                               _read(args.alternatives) if args.alternatives else None, framework_spec=spec,
+                                               facts=facts, evidence_root=root)
+                _write_new(args.out, analysis)
+                return 0
             if args.cmd == "check-framework":
-                print(json.dumps(spec.audit(plan, allow_assumptions=args.allow_assumptions), indent=2))
+                audit = spec.audit(plan, allow_assumptions=args.allow_assumptions)
+                pending = pending_questions(facts, audit) if facts else []
+                if pending and not args.allow_assumptions:
+                    parser.error("Unresolved facts: " + "; ".join(pending))
+                if pending:
+                    audit["mode"] = "scenario"
+                    audit["assumptions"].extend(pending)
+                print(json.dumps(audit, indent=2))
                 return 0
         except (OSError, SyntaxError, ValueError, KeyError, TypeError) as exc:
             parser.error(str(exc))
@@ -167,7 +251,6 @@ def main(argv=None) -> int:
 
     if args.cmd == "static":
         manifest = ModelManifest.from_json(args.model_graph)
-        plan = _load_plan_with_runtime_spec(args.plan, args.runtime_spec)
         ledger = compute_static_ledger(manifest, plan)
         msum = manifest.summary()
         raw_out = ledger.to_dict()
@@ -183,6 +266,8 @@ def main(argv=None) -> int:
             "cpu_resident_gib": round(ledger.cpu_resident_bytes / GIB, 4),
         }
         payload = {"summary": summary, **raw_out}
+        if facts is not None:
+            payload["facts"] = facts
         if args.compact:
             payload.pop("group_bytes", None)
             payload.pop("entries", None)
@@ -197,7 +282,9 @@ def main(argv=None) -> int:
                 print(json.dumps({"error": "safetensors_mismatch", "safetensors_check": chk}, indent=2, ensure_ascii=False), file=sys.stderr)
                 return 2
         try:
-            result = run_prediction(graph_spec, plan, framework_spec=spec, allow_assumptions=args.allow_assumptions)
+            result = run_prediction(graph_spec, plan, framework_spec=spec, allow_assumptions=args.allow_assumptions,
+                                    facts=facts, evidence_root=root, require_evidence=args.require_evidence,
+                                    source_lookup=_read(args.source_lookup) if args.source_lookup else None)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             parser.error(str(exc))
         print(f"Framework:    {result.framework_profile['audit']['mode']}")

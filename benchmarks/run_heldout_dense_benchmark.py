@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "benchmarks"))
 
-from mempred import GIB, TrainingPlan, run_prediction, write_prediction_bundle  # noqa: E402
+from mempred.engine import _simulate
+from mempred import GIB, TrainingPlan, write_prediction_bundle  # noqa: E402
 from model_recipes import build_hf_causal_lm_graph  # noqa: E402
 
 
@@ -129,8 +130,8 @@ def run_heldout_benchmark(out_dir: Path) -> Dict[str, Any]:
             all_gather_dual_buffer=bool(proto["all_gather_dual_buffer"]),
             base_runtime_bytes=0,
         )
-        res = run_prediction(graph_spec, plan)
-        write_prediction_bundle(res, out_dir / cid)
+        res = _simulate(graph_spec, plan)
+        write_prediction_bundle(res, out_dir / cid, diagnostic=True)
 
         pred_b = int(res.steady_peak["peak_bytes"])
         meas_b = int(item["measured_peak_bytes"])

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "benchmarks"))
 
+from mempred.engine import _simulate
 from mempred import (  # noqa: E402
     GIB,
     CustomRuntimeHook,
@@ -21,7 +22,6 @@ from mempred import (  # noqa: E402
     ShardingRule,
     TrainingPlan,
     compute_static_ledger,
-    run_prediction,
 )
 from model_recipes import build_hf_causal_lm_graph  # noqa: E402
 
@@ -98,7 +98,7 @@ def test_fill_drain_pipeline_across_all_four_stages_conserves_and_differs():
             master_dtype="none",
             optimizer="adamw_foreach",
         )
-        res = run_prediction(g, p)
+        res = _simulate(g, p)
         assert res.event_table[-1]["after_bytes"] == res.static_ledger.resident_steady_bytes
         peaks.append(res.steady_peak["peak_bytes"])
         if stg > 0:
@@ -116,7 +116,7 @@ def test_zero_grad_set_to_none_false_single_card_no_pinned_leak():
         zero_grad_set_to_none=False,
         optimizer="adamw_foreach",
     )
-    res = run_prediction(g, p)
+    res = _simulate(g, p)
     assert res.static_ledger.y4_grad_buffer > 0
     assert res.event_table[-1]["after_bytes"] == res.static_ledger.resident_steady_bytes
 
@@ -133,7 +133,7 @@ def test_noreshard_frees_ag_comm_buffer_and_pure_npu_hsdp_defers_rs_shard():
         reshard_after_forward=False,
         optimizer="adamw_foreach",
     )
-    r_nr = run_prediction(g, p_noreshard)
+    r_nr = _simulate(g, p_noreshard)
     assert any("fsdp.free_ag_comm" in r["op"] for r in r_nr.event_table)
     # Peak gathered weights must not exceed 1x full model compute bytes + tiny padding
     assert r_nr.steady_peak["by_category_bytes"].get("comm_buffer", 0) < 0.5 * GIB
@@ -148,7 +148,7 @@ def test_noreshard_frees_ag_comm_buffer_and_pure_npu_hsdp_defers_rs_shard():
         cpu_offload_optimizer=False,
         optimizer="adamw_foreach",
     )
-    r_hsdp = run_prediction(g, p_hsdp)
+    r_hsdp = _simulate(g, p_hsdp)
     assert r_hsdp.plan_summary["effective_hsdp_defer_sync"] is True
     assert any("hsdp.root_post_backward_final_callback" in r["op"] for r in r_hsdp.event_table)
     assert r_hsdp.steady_peak["by_category_bytes"].get("grad_shard", 0) > 0
@@ -166,7 +166,7 @@ def test_ddp_vs_accelerate_and_custom_fsdp1_and_zero3_via_runtime_spec():
         sharding_strategy="ddp",
         optimizer="adamw_foreach",
     )
-    r_ddp = run_prediction(g, p_ddp)
+    r_ddp = _simulate(g, p_ddp)
     assert r_ddp.static_ledger.y4_grad_buffer > 0
 
     # 2. Accelerate (DDP with gradient_as_bucket_view=False): Y4 persistent + extra param.grad until zero_grad
@@ -184,7 +184,7 @@ def test_ddp_vs_accelerate_and_custom_fsdp1_and_zero3_via_runtime_spec():
         sharding_strategy="ddp",
         optimizer="adamw_foreach",
     )
-    r_acc = run_prediction(g, p_acc, allow_assumptions=True)
+    r_acc = _simulate(g, p_acc, allow_assumptions=True)
     assert r_acc.static_ledger.y4_grad_buffer == r_ddp.static_ledger.y4_grad_buffer
     assert r_acc.steady_peak["peak_bytes"] > r_ddp.steady_peak["peak_bytes"]
     assert r_acc.event_table[-1]["after_bytes"] == r_acc.static_ledger.resident_steady_bytes
@@ -200,7 +200,7 @@ def test_ddp_vs_accelerate_and_custom_fsdp1_and_zero3_via_runtime_spec():
         moment_dtype="fp32",
         optimizer="adamw_foreach",
     )
-    r_z3 = run_prediction(g, p_z3)
+    r_z3 = _simulate(g, p_z3)
     assert r_z3.static_ledger.y6_other_buffer == 64_000_000
     assert r_z3.static_ledger.y4_grad_buffer > 0
     assert any("single_tensor_adam_flat" in r["op"] for r in r_z3.event_table)
@@ -216,7 +216,7 @@ def test_ddp_vs_accelerate_and_custom_fsdp1_and_zero3_via_runtime_spec():
             moment_dtype="fp32",
             optimizer="adamw_foreach",
         )
-        r_z = run_prediction(g, p_z)
+        r_z = _simulate(g, p_z)
         opt_sharded_elems = r_z.static_ledger.y3_optimizer // (4 * 2)
         total_trainable = sum(
             gdata.get("trainable_shard_elements", gdata["shard_elements"])
@@ -260,7 +260,7 @@ def test_custom_runtime_hook_and_embedding_backward_workspace():
         fsdp_size=1,
         sharding_strategy="none",
     )
-    res = run_prediction(g_ws, p, allow_assumptions=True)
+    res = _simulate(g_ws, p, allow_assumptions=True)
     bwd_ev = next(r for r in res.event_table if r["step"] == 2 and r["op"] == "emb.fwd.backward")
     # Default dw (bf16 = 1000*128*2 = 256000) + backward_accum_dtype="fp32" workspace (512000)
     assert bwd_ev["by_category_bytes"].get("workspace", 0) == 1000 * 128 * 4
@@ -291,7 +291,7 @@ def test_mixtral_moe_intermediate_fallback_without_checkpoint(tmp_path: Path):
         ep_size=4,
         sharding_strategy="fsdp2",
     )
-    res = run_prediction(g, p)
+    res = _simulate(g, p)
     assert res.static_ledger.y1_weight > 0
     assert res.steady_peak["peak_bytes"] > res.static_ledger.resident_steady_bytes
     assert res.event_table[-1]["after_bytes"] == res.static_ledger.resident_steady_bytes
@@ -316,7 +316,7 @@ def test_fsdp2_grad_accum_flushes_async_reduce_each_microbatch():
             moment_dtype="bf16",
             optimizer="adamw_foreach",
         )
-        res = run_prediction(g, p)
+        res = _simulate(g, p)
         assert res.event_table[-1]["after_bytes"] == res.static_ledger.resident_steady_bytes
         results[ga] = res
 

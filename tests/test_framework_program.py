@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from mempred.engine import _simulate
 from mempred import FrameworkSpec, ModelGraphBuilder, TrainingPlan, inspect_framework, run_prediction
 from mempred.cli import main
 from mempred.frameworks import FSDP2Runtime
@@ -29,7 +30,7 @@ def example():
 def test_switch_program_moves_peak_without_preset(example, monkeypatch):
     graph, plan, spec = example
     monkeypatch.setattr(FSDP2Runtime, "__init__", lambda *a, **k: pytest.fail("preset used"))
-    early = run_prediction(graph, plan, framework_spec=spec)
+    early = _simulate(graph, plan, framework_spec=spec)
     assert early.framework_profile["audit"]["mode"] == "evidence_checked"
     assert not any(row["op"].startswith("fsdp.") for row in early.event_table)
     rules = spec.data["rules"]
@@ -39,8 +40,8 @@ def test_switch_program_moves_peak_without_preset(example, monkeypatch):
     for phase in ("pre_backward", "post_backward"):
         spec.data["evidence"][phase] = {"status": "assumed", "note": "Retain both buffers until reduce"}
     with pytest.raises(ValueError, match="allow-assumptions"):
-        run_prediction(graph, plan, framework_spec=spec)
-    late = run_prediction(graph, plan, framework_spec=spec, allow_assumptions=True)
+        _simulate(graph, plan, framework_spec=spec)
+    late = _simulate(graph, plan, framework_spec=spec, allow_assumptions=True)
     assert early.framework_profile["audit"]["evidence"]["pre_backward"]["status"] == "source_verified"
     assert late.framework_profile["audit"]["mode"] == "scenario"
     assert any("Retain both buffers" in item for item in late.unknown_items)
@@ -56,7 +57,9 @@ def test_alias_lifetime_and_callback(example):
     rules = spec.data["rules"]
     rules["pre_backward"].insert(3, {"action": "alias", "name": "inflight", "source": "packed"})
     rules["final_callback"] = [{"action": "wait", "name": "inflight"}, {"action": "release", "name": "inflight"}]
-    result = run_prediction(graph, plan, framework_spec=spec)
+    for phase in ("pre_backward", "final_callback"):
+        spec.data["evidence"][phase] = {"status": "assumed", "note": "Exercise retained alias"}
+    result = _simulate(graph, plan, framework_spec=spec, allow_assumptions=True)
     rows = [r for r in result.event_table if r["step"] == 2 and r["phase"] == "backward"]
     assert next(r for r in rows if r["op"] == "release.packed.projection")["free_bytes"] == 0
     assert next(r for r in rows if r["op"] == "release.inflight.projection")["free_bytes"] == 128 * 128 * 2
@@ -67,12 +70,12 @@ def test_unverified_or_incompatible_program_never_guesses(example):
     with pytest.raises(ValueError, match="FrameworkSpec"):
         run_prediction(graph, TrainingPlan())
     with pytest.raises(ValueError, match="not a preset"):
-        run_prediction(graph, replace(plan, framework_profile="pytorch_2.10_fsdp2"), framework_spec=spec)
+        _simulate(graph, replace(plan, framework_profile="pytorch_2.10_fsdp2"), framework_spec=spec)
     with pytest.raises(ValueError, match="TrainingPlan changed"):
         spec.audit(replace(plan, cpu_offload_params=True))
     spec.data["evidence"]["post_backward"] = {"status": "unknown"}
     with pytest.raises(ValueError, match="post_backward"):
-        run_prediction(graph, plan, framework_spec=spec, allow_assumptions=True)
+        _simulate(graph, plan, framework_spec=spec, allow_assumptions=True)
 
 
 def test_evidence_index_does_not_execute_source(tmp_path, example):
@@ -98,18 +101,24 @@ def test_evidence_index_does_not_execute_source(tmp_path, example):
 def test_invalid_storage_programs_fail(example, bad, reason):
     graph, plan, spec = example
     spec.data["rules"]["pre_backward"].append(bad)
+    spec.data["evidence"]["pre_backward"] = {"status": "assumed", "note": "Fault injection"}
     with pytest.raises(ValueError, match=reason):
-        run_prediction(graph, plan, framework_spec=spec)
+        _simulate(graph, plan, framework_spec=spec, allow_assumptions=True)
 
 
 def test_cli_audit_and_sealed_program(tmp_path):
     args = ["--plan", str(EX / "demo_plan.json"), "--framework-spec", str(EX / "demo_framework.json")]
     assert main(["check-framework", *args]) == 0
+    facts = tmp_path / "facts.json"
+    assert main(["extract-facts", "--evidence-root", str(EX), "--config", "demo_train_args.json",
+                 "--source", "demo_trainer.py", "--out", str(facts)]) == 0
     assert main(["predict", *args, "--out", str(tmp_path),
+                 "--facts", str(facts), "--evidence-root", str(EX),
                  "--model-graph", str(EX / "qwen25_0.5b_graph.json")]) == 0
     summary = json.loads((tmp_path / "prediction_summary.json").read_text(encoding="utf-8"))
     profile = summary["framework_profile"]
     assert profile["framework"] == "DemoSync"
+    assert profile["audit"]["strict"] is True
     assert profile["framework_spec"]["rules"]["post_backward"]
     assert len(profile["audit"]["spec_sha256"]) == 64
     seal = json.loads((tmp_path / "seal.json").read_text(encoding="utf-8"))

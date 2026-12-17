@@ -43,7 +43,8 @@
         2,
         11
       ],
-      "note": "Weights, gradients and optimizer state use four shards."
+      "note": "Weights, gradients and optimizer state use four shards.",
+      "review_sha256": "b056711332a82f5e9e4e0b142639790d072425e6c23c40451ef2524bd4c372f9"
     },
     "schedule": {
       "status": "source_verified",
@@ -52,7 +53,8 @@
         29,
         36
       ],
-      "note": "One forward pass, reversed backward, then update."
+      "note": "One forward pass, reversed backward, then update.",
+      "review_sha256": "617216ddca2a297e98ceb29e1a889afef13aab722681846ef3e3122eff875f2d"
     },
     "offload": {
       "status": "config_verified",
@@ -61,7 +63,8 @@
         18,
         18
       ],
-      "note": "No host transfers."
+      "note": "No host transfers.",
+      "review_sha256": "c574373ff76dd5a3e89e2b1c3a3101e473e33036ad003ae35edf7db374941509"
     },
     "optimizer": {
       "status": "config_verified",
@@ -70,7 +73,8 @@
         19,
         20
       ],
-      "note": "Fused update, clear gradients after use."
+      "note": "Fused update, clear gradients after use.",
+      "review_sha256": "301172e54313cb9c6becba604ef85e8cf9e895c9451c02b5fe54ff3e317235b4"
     },
     "prefetch_forward": {
       "status": "source_verified",
@@ -79,7 +83,8 @@
         29,
         32
       ],
-      "note": "No forward lookahead."
+      "note": "No forward lookahead.",
+      "review_sha256": "d033d5d67b6ac2b6aa7f778660a0151b7d24af72ac46c9d8ee86ae8deb351d4a"
     },
     "pre_forward": {
       "status": "source_verified",
@@ -88,7 +93,8 @@
         6,
         10
       ],
-      "note": "Gather, copy out, release packed storage."
+      "note": "Gather, copy out, release packed storage.",
+      "review_sha256": "b87f2eaf50e4eb6212cc50b0b132890200a832fd9069e9b8ea42cead8117844c"
     },
     "post_forward": {
       "status": "source_verified",
@@ -97,7 +103,8 @@
         13,
         16
       ],
-      "note": "Drop unpacked weight after forward."
+      "note": "Drop unpacked weight after forward.",
+      "review_sha256": "69bf916e2c03edcd8cc285a2de7023434764780301e3a175c7a334227d0ef917"
     },
     "prefetch_backward": {
       "status": "source_verified",
@@ -106,16 +113,18 @@
         29,
         34
       ],
-      "note": "No backward lookahead."
+      "note": "No backward lookahead.",
+      "review_sha256": "a3a79afb37a467a99ff50ce29eaa3dd16726bb4230588d790514380e0b7a15e3"
     },
     "pre_backward": {
       "status": "source_verified",
       "file": "demo_trainer.py",
       "lines": [
-        19,
-        20
+        6,
+        10
       ],
-      "note": "Use the same enter function for backward."
+      "note": "Use the same enter function for backward.",
+      "review_sha256": "a06fe693786e4988980cae9f34ff72878bfef7eb04f942af2cdc264d89a67f2c"
     },
     "post_backward": {
       "status": "source_verified",
@@ -124,7 +133,8 @@
         21,
         26
       ],
-      "note": "Release weight; reduce only completed gradients."
+      "note": "Release weight; reduce only completed gradients.",
+      "review_sha256": "acaf01a54bf97b5b763e6e2dbe7d143897db9d1571645043b7b75f49a8c0c53b"
     },
     "final_callback": {
       "status": "source_verified",
@@ -133,7 +143,8 @@
         29,
         36
       ],
-      "note": "No pending callbacks."
+      "note": "No pending callbacks.",
+      "review_sha256": "df7b8cb85c361064aa45a94857c2fc8c893f67db52fbf7c8e81fb895da3cddec"
     },
     "before_optimizer": {
       "status": "source_verified",
@@ -142,7 +153,8 @@
         34,
         35
       ],
-      "note": "No additional optimizer inputs."
+      "note": "No additional optimizer inputs.",
+      "review_sha256": "acb323a8fc63d178f2568d1e9d5bc1b42eae3f615e3ddb6e107d80fc94f6cc08"
     },
     "after_optimizer": {
       "status": "source_verified",
@@ -151,7 +163,8 @@
         35,
         36
       ],
-      "note": "No additional scratch."
+      "note": "No additional scratch.",
+      "review_sha256": "18860cbccb9fa66b7f0714b1031174baf940ddedefb4e1af7e26247b7707c325"
     }
   },
   "rules": {

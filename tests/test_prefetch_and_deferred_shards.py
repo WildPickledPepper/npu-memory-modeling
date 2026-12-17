@@ -2,7 +2,8 @@
 
 import pytest
 
-from mempred import ModelGraphBuilder, ModelGraphSpec, RuntimeSpec, TrainingPlan, run_prediction
+from mempred.engine import _simulate
+from mempred import ModelGraphBuilder, ModelGraphSpec, RuntimeSpec, TrainingPlan
 
 
 def _stack():
@@ -42,7 +43,7 @@ def test_interleaved_group_matches_manual_graph():
 @pytest.mark.parametrize("forward,backward", [(0, 0), (1, 2), (2, 1), (9, 9)])
 def test_window_order_depth_and_reuse(forward, backward):
     plan = TrainingPlan(framework_profile="pytorch_2.10_fsdp2", world_size=4, fsdp_size=4, fwd_prefetch=forward, bwd_prefetch=backward)
-    result = run_prediction(_stack(), plan)
+    result = _simulate(_stack(), plan)
     events = [r for r in result.event_table if r["step"] == 2]
     names = ["attn.1", "mlp.1", "attn.2", "mlp.2"]
     for phase, order, depth, first_op in (
@@ -70,7 +71,7 @@ def test_window_order_depth_and_reuse(forward, backward):
 def test_fsdp2_backward_copy_out_precedes_dw_and_reshard_precedes_reduce(offload):
     plan = TrainingPlan(framework_profile="pytorch_2.10_fsdp2", world_size=4, fsdp_size=4, cpu_offload_params=offload)
     assert plan.effective_bwd_prefetch == 1
-    result = run_prediction(_stack(), plan)
+    result = _simulate(_stack(), plan)
     rows = [r for r in result.event_table if r["step"] == 2 and r["phase"] == "backward"]
     names = [r["op"] for r in rows]
     order = [
@@ -97,7 +98,7 @@ def test_fsdp2_backward_copy_out_precedes_dw_and_reshard_precedes_reduce(offload
 def test_offload_h2d_cast_uses_storage_dtype_and_same_dtype_reduce_skips_cast():
     plan = TrainingPlan(framework_profile="pytorch_2.10_fsdp2", world_size=4, fsdp_size=4, cpu_offload_params=True,
                         weight_dtype="fp32", compute_dtype="bf16", reduce_dtype="bf16")
-    result = run_prediction(_stack(), plan)
+    result = _simulate(_stack(), plan)
     rows = result.event_table
     cast = next(r for r in rows if r["op"] == "h2d.cast.attn.1")
     assert cast["by_category_bytes"]["staging"] == 256 + 128
@@ -111,7 +112,7 @@ def test_single_replica_retains_only_explicitly_and_never_allreduces(offload, pe
     opts = dict(framework_profile="pytorch_2.10_fsdp2", world_size=4, fsdp_size=4, cpu_offload_params=offload, zero_grad_set_to_none=not persistent)
     assert not TrainingPlan(**opts).effective_hsdp_defer_sync
     plan = TrainingPlan.from_dict({**opts, "runtime_spec": {"defer_dp_allreduce_to_root": True}})
-    result = run_prediction(_stack(), plan)
+    result = _simulate(_stack(), plan)
     rows = [r for r in result.event_table if r["step"] == 2]
     callback = next(r for r in rows if r["op"] == "fsdp.root_post_backward_final_callback")
     assert callback["by_category_bytes"]["grad_shard"] == 4 * 16 * 16 * 4 // 4
@@ -129,7 +130,7 @@ def test_deferred_same_dtype_reuses_shards_and_noreshard_reuses_weights():
         fwd_prefetch=2, bwd_prefetch=2, reshard_after_forward=False,
         runtime_spec=RuntimeSpec(defer_dp_allreduce_to_root=True),
     )
-    result = run_prediction(_stack(), plan)
+    result = _simulate(_stack(), plan)
     rows = [r for r in result.event_table if r["step"] == 2]
     assert not any("to_dtype" in r["op"] for r in rows)
     assert not any(r["op"].startswith(("fsdp.prefetch.", "fsdp.all_gather.")) for r in rows if r["phase"] == "backward")
@@ -144,7 +145,7 @@ def test_fill_drain_defers_to_last_executed_backward():
         grad_accum_steps=3, grad_sync_mode="last_microbatch",
         runtime_spec=RuntimeSpec(defer_dp_allreduce_to_root=True),
     )
-    result = run_prediction(_stack(), plan)
+    result = _simulate(_stack(), plan)
     callbacks = [r for r in result.event_table if r["op"] == "fsdp.root_post_backward_final_callback"]
     assert [(r["step"], r["microbatch"]) for r in callbacks] == [(1, 1), (2, 1)]
     assert result.event_table[-1]["after_bytes"] == result.static_ledger.resident_steady_bytes

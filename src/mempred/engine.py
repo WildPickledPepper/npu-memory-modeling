@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .config import TrainingPlan
+from .facts import apply_facts, pending_questions, verify_facts
 from .framework_spec import FrameworkSpec
-from .frameworks.program import ProgramRuntime
 from .frameworks import (
     ActivationOffloadRuntime,
     EPRuntime,
@@ -18,10 +19,12 @@ from .frameworks import (
     build_wrap_units,
     get_framework_profile,
 )
+from .frameworks.program import ProgramRuntime
 from .graph import MemoryGraph
 from .ir import ModelGraphSpec, ModuleBlock
 from .ops import GraphExecContext, OpSavedState, TensorState, emit_backward, emit_forward
 from .schema import ModelManifest, PredictionResult
+from .source_lookup import verify_lookup
 from .static_model import compute_static_ledger, group_pp_stage_map
 
 
@@ -408,16 +411,65 @@ def _run_micro_backward(
 def run_prediction(
     graph_spec: ModelGraphSpec, plan: TrainingPlan, *,
     framework_spec: FrameworkSpec | None = None, allow_assumptions: bool = False,
+    facts: dict | None = None, evidence_root: Path | None = None, require_evidence: bool | None = None,
+    source_lookup: dict | None = None,
 ) -> PredictionResult:
-    """Run full static + computation-graph + RuntimeSpec off-graph lifetime prediction."""
+    """Default to reviewed evidence; an estimate requires its own lookup record."""
+    if allow_assumptions:
+        if require_evidence or facts is None or source_lookup is None:
+            raise ValueError("Estimates need --facts and --source-lookup after checking each side; "
+                             "--allow-assumptions cannot override --require-evidence")
+    elif require_evidence is False or source_lookup is not None or facts is None or framework_spec is None:
+        raise ValueError("Prediction requires extract-facts and a reviewed FrameworkSpec. "
+                         "Look up missing model, framework and backend implementations separately "
+                         "(fetch-source); a preset is not evidence. See references/fact_pipeline.md")
+    return _simulate(graph_spec, plan, framework_spec=framework_spec, facts=facts,
+                     evidence_root=evidence_root, require_evidence=not allow_assumptions,
+                     allow_assumptions=allow_assumptions, source_lookup=source_lookup)
+
+
+def _simulate(
+    graph_spec: ModelGraphSpec, plan: TrainingPlan, *,
+    framework_spec: FrameworkSpec | None = None, allow_assumptions: bool = False,
+    facts: dict | None = None, evidence_root: Path | None = None, require_evidence: bool = False,
+    source_lookup: dict | None = None,
+) -> PredictionResult:
+    """Internal ledger sweep, also used for synthetic tests and benchmark comparisons."""
     profile = get_framework_profile(plan.framework_profile, plan.runtime_spec)
     rs = profile.default_runtime_spec
     report_profile = profile.to_dict()
     assumptions = []
+    if require_evidence and (facts is None or framework_spec is None or allow_assumptions):
+        raise ValueError("Strict evidence requires facts and a reviewed program, without assumptions")
+    if facts is not None:
+        verified = verify_facts(facts, evidence_root or Path.cwd())
+        apply_facts(plan.to_dict(), verified)
+        if source_lookup is not None:
+            lookup = verify_lookup(source_lookup, evidence_root or Path.cwd(), verified)
+            report_profile["source_lookup"] = lookup
+            assumptions.extend(f"{side} ({entry['status']}): {entry['impact']}"
+                               for side, entry in lookup.items() if side != "training")
+        if require_evidence:
+            required = {"weight_dtype", "compute_dtype", "world_size", "fsdp_size"}
+            if not plan.inference_only:
+                required.update(("grad_dtype", "reduce_dtype", "zero_grad_set_to_none", "optimizer"))
+                if plan.optimizer.startswith("adam"):
+                    required.update(("master_dtype", "moment_dtype"))
+            missing = required - verified["locked"].keys()
+            if missing:
+                raise ValueError(f"Missing critical facts: {sorted(missing)}")
+        report_profile["facts"] = verified
     if framework_spec is not None:
         # The caller may edit and rerun a program before sealing the first result.
         framework_spec = deepcopy(framework_spec)
         audit = framework_spec.audit(plan, allow_assumptions=allow_assumptions)
+        if require_evidence:
+            cited = {item["file"] for item in audit["evidence"].values()
+                     if item["status"] == "source_verified"}
+            if not cited or not cited.issubset(verified["request"]["sources"]) or any(
+                verified["files"].get(name) != audit["source_hashes"][name] for name in cited
+            ):
+                raise ValueError("Strict evidence requires the cited implementation sources in the fact index")
         report_profile.update(framework=audit["framework"], version=audit["version"],
                               audit=audit, framework_spec=framework_spec.data)
         assumptions.extend(audit["assumptions"])
@@ -429,6 +481,18 @@ def run_prediction(
         report_profile["audit"] = {"mode": "scenario", "assumptions": assumptions}
     else:
         report_profile["audit"] = {"mode": "preset", "target_source_verified": False}
+    if facts is not None:
+        pending = pending_questions(verified, report_profile["audit"])
+        if pending and not allow_assumptions:
+            raise ValueError("Unresolved facts: " + "; ".join(pending))
+        assumptions.extend(pending)
+        report_profile["audit"]["pending_questions"] = pending
+        report_profile["audit"]["strict"] = require_evidence
+    if assumptions:
+        report_profile["audit"].update(mode="scenario", assumptions=assumptions)
+    report_profile["audit"]["purpose"] = (
+        "strict" if require_evidence else "estimate" if source_lookup is not None else "diagnostic"
+    )
     if plan.activation_offload and not any(b.checkpoint for b in graph_spec.blocks):
         raise ValueError("activation_offload=True requires at least one checkpoint=True ModuleBlock in ModelGraphSpec")
 
