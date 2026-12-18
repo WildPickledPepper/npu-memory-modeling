@@ -15,4 +15,4 @@ from mempred.cli import main  # noqa: E402
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(include_benchmarks=False))

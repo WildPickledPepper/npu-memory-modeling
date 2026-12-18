@@ -5,7 +5,7 @@ from .engine import run_prediction
 from .framework_spec import FrameworkSpec, inspect_framework
 from .facts import apply_facts, extract_facts, verify_facts
 from .ast_graph import graph_from_source
-from .uncertainty import analyze_uncertainty
+from .uncertainty import analyze_uncertainty, check_release_sensitivity
 from .frameworks import FrameworkProfile, get_framework_profile
 from .ir import ModelGraphBuilder, ModelGraphSpec, ModuleBlock, OpNode, TensorSpec
 from .report import write_prediction_bundle
@@ -28,6 +28,7 @@ from .schema import (
     normalize_dtype,
 )
 from .snapshot_replay import replay_snapshot
+from .search import search_configurations
 from .source_inspect import (
     SourceFactReport,
     TrainingScriptFactReport,
@@ -48,6 +49,8 @@ __all__ = [
     "verify_facts",
     "graph_from_source",
     "analyze_uncertainty",
+    "check_release_sensitivity",
+    "search_configurations",
     "GIB",
     "MIB",
     "ModelGraphBuilder",

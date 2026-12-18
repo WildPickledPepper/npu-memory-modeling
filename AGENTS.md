@@ -1,5 +1,9 @@
 # 显存建模仓库维护约定
 
+## 子智能体委派
+
+在本仓库需要委派子任务时，默认通过 T3 的 `delegate_task` 使用 DeepSeek V4.1 Flash，设置 `target.providerInstanceId` 为 `deepseek`，`target.model` 为 `["codeasier-router","deepseek-v4.1-flash"]`。用户明确指定其他模型或服务提供方时，以用户要求为准。
+
 ## 项目范围
 
 这是本轮正式显存建模仓库。以 README 和 docs/显存建模.md 表述当前状态。

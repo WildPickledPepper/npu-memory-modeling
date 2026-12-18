@@ -12,6 +12,7 @@ from .schema import (
     BufferSpec,
     ModelManifest,
     ParameterSpec,
+    eval_dim_expr,
     format_index_template,
     normalize_dtype,
     resolve_shape,
@@ -127,6 +128,8 @@ def _resolve_attrs_dims(attrs: Dict[str, Any], dims: Dict[str, int]) -> Dict[str
                 else:
                     resolved_temps.append(item)
             out[k] = resolved_temps
+        elif k in ("out_dim", "start", "end", "num_heads", "num_kv_heads") and isinstance(v, str):
+            out[k] = eval_dim_expr(v, dims)
         else:
             out[k] = v
     return out

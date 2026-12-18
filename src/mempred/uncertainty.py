@@ -3,13 +3,16 @@
 from copy import deepcopy
 from dataclasses import replace
 
-from .engine import _simulate
+from .engine import _graph_with_contract, _simulate, _simulate_events
 from .framework_spec import FrameworkSpec, _digest
 
 
 def _candidates(plan, facts, program):
     locked = (facts or {}).get("locked", {})
     axes = {}
+    micro = (facts or {}).get("derived", {}).get("cli:num_microbatches")
+    if micro and not plan.inference_only:
+        axes["grad_accum_steps"] = (micro["value"],)
     if plan.optimizer.startswith("adam"):
         if plan.weight_dtype != "fp32":
             axes["master_dtype"] = ("none", "fp32")
@@ -27,7 +30,8 @@ def _candidates(plan, facts, program):
     ]
 
 
-def analyze_uncertainty(graph, plan, alternatives=None, *, framework_spec=None, facts=None, evidence_root=None):
+def analyze_uncertainty(graph, plan, alternatives=None, *, framework_spec=None, facts=None, evidence_root=None,
+                        baseline_result=None):
     """One-at-a-time screening, or named combined alternatives supplied by a reviewer."""
     if alternatives is None:
         alternatives = _candidates(plan, facts, framework_spec)
@@ -37,8 +41,8 @@ def analyze_uncertainty(graph, plan, alternatives=None, *, framework_spec=None, 
         raise ValueError("Provide a non-empty JSON array of alternatives")
 
     def measure(candidate, program):
-        result = _simulate(graph, candidate, framework_spec=program, allow_assumptions=True,
-                           facts=facts, evidence_root=evidence_root)
+        result = baseline_result if candidate is plan and baseline_result is not None else _simulate(
+            graph, candidate, framework_spec=program, facts=facts, evidence_root=evidence_root)
         peak = result.steady_peak
         return {"peak_bytes": peak["peak_bytes"], "phase": peak["phase"], "op": peak["op"]}
 
@@ -76,3 +80,152 @@ def analyze_uncertainty(graph, plan, alternatives=None, *, framework_spec=None, 
     rows.sort(key=lambda r: (r["trigger_changed"], abs(r["delta_bytes"])), reverse=True)
     return {"mode": "sensitivity_only", "metric": "logical_device_allocated_bytes",
             "rank": plan.rank, "device_id": plan.device_id, "baseline": baseline, "alternatives": rows}
+
+
+def prioritize_reviews(result, graph, plan, program, facts, root):
+    """Screen single changes without modifying the baseline or silently dropping failed trials."""
+    audit = result.framework_profile["audit"]
+    options = dict(facts=facts, evidence_root=root, baseline_result=result)
+    releases = []
+    if program and not plan.inference_only:
+        releases = check_release_sensitivity(graph, plan, program, **options)["checks"]
+    audit["release_impact"] = releases
+    trials = []
+    if not plan.inference_only:
+        for variant in _candidates(plan, facts, program):
+            try:
+                scan = analyze_uncertainty(graph, plan, [variant], framework_spec=program, **options)
+                trials.extend(scan["alternatives"])
+            except ValueError as exc:
+                trials.append({**variant, "skipped": str(exc)})
+    audit["plan_impact"] = trials
+    queue = []
+    for kind, items in (("allocation", audit["peak_impact"]), ("release", releases), ("plan", trials)):
+        for i, row in enumerate(items):
+            delta = None if row.get("skipped") else row.get("peak_delta_bytes", row.get("delta_bytes"))
+            if delta == 0 and not row.get("trigger_changed"):
+                continue
+            queue.append(dict(kind=kind, index=i, name=row["name"], delta_bytes=delta,
+                              window=row.get("window", "steady"), headroom_bytes=row.get("headroom_bytes")))
+    for i, note in enumerate(audit["source_analysis"]["pending"]):
+        queue.append(dict(kind="source", index=i, name=note, delta_bytes=None))
+    queue.sort(key=lambda row: (row["delta_bytes"] is None, -abs(row["delta_bytes"] or 0),
+                                row.get("headroom_bytes") or 0))
+    audit["review_queue"] = queue
+
+
+def check_release_sensitivity(
+    graph,
+    plan,
+    framework_spec,
+    *,
+    facts=None,
+    evidence_root=None,
+    warn_threshold_pct: float = 5.0,
+    baseline_result=None,
+):
+    """Test deferring each FrameworkSpec release and flag high-risk early releases."""
+    if framework_spec is None:
+        raise ValueError("check_release_sensitivity requires a FrameworkSpec")
+
+    result = baseline_result or _simulate(graph, plan, framework_spec=framework_spec, facts=facts,
+                                          evidence_root=evidence_root)
+    backend = result.framework_profile["audit"]["backend"]
+    graph = _graph_with_contract(graph, plan, facts)
+
+    def summary(pk):
+        return {"peak_bytes": pk["peak_bytes"], "phase": pk["phase"], "op": pk["op"]}
+
+    baseline = summary(result.steady_peak)
+    base_peak = baseline["peak_bytes"]
+    rules = framework_spec.data["rules"]
+    checks = []
+
+    def run_variant(name: str, phase: str, idx: int, ev: dict, mutation: str, new_rules: dict):
+        # Only the release timing changes. Reuse the checked graph and exact backend
+        # instead of re-reading a potentially different source tree for every event.
+        program = FrameworkSpec({**framework_spec.data, "rules": new_rules}, framework_spec.evidence_root)
+        storage = ev["name"]
+        unit = ev.get("unit", "*")
+        try:
+            _, _, sweep = _simulate_events(graph, plan, program, backend)
+            pk = summary(sweep.steady_peak)
+        except ValueError as exc:
+            checks.append({
+                "name": name,
+                "rule_phase": phase,
+                "index": idx,
+                "storage": storage,
+                "unit": unit,
+                "mutation": mutation,
+                "skipped": str(exc),
+                "high_risk": False,
+                "delta_bytes": 0,
+                "delta_pct": 0.0,
+            })
+            return
+        delta = pk["peak_bytes"] - base_peak
+        delta_pct = round(delta / base_peak * 100.0, 2) if base_peak else 0.0
+        changed = (pk["phase"], pk["op"]) != (baseline["phase"], baseline["op"])
+        high_risk = delta > 0 and delta_pct >= warn_threshold_pct
+        entry = {
+            "name": name,
+            "rule_phase": phase,
+            "index": idx,
+            "storage": storage,
+            "unit": unit,
+            "mutation": mutation,
+            **pk,
+            "delta_bytes": delta,
+            "delta_pct": delta_pct,
+            "trigger_changed": changed,
+            "high_risk": high_risk,
+        }
+        if high_risk:
+            entry["audit_prompt"] = (
+                f"Verify in source that '{storage}' (unit={unit}) is explicitly freed "
+                f"(del / None / resize_(0) / reshard / release) BEFORE subsequent allocations "
+                f"in {phase}, and check for conditional skip branches (e.g. is_root, "
+                f"world_size==1, reshard_after_forward==False)."
+            )
+        checks.append(entry)
+
+    for phase in ("pre_forward", "post_forward", "pre_backward", "post_backward", "final_callback"):
+        events = rules.get(phase, [])
+        for idx, ev in enumerate(events):
+            if ev.get("action") != "release" or ev.get("until"):
+                continue
+            storage = ev["name"]
+            if any(e["action"] in ("allocate", "copy_temp") for e in events[idx+1:]):
+                new_rules = deepcopy(rules)
+                new_rules[phase][idx]["until"] = "phase_end"
+                run_variant(
+                    f"{phase}[{idx}].release({storage}) -> phase_end",
+                    phase,
+                    idx,
+                    ev,
+                    "defer_to_phase_end",
+                    new_rules,
+                )
+            if phase in ("pre_backward", "post_backward"):
+                # Keep the physical storage, not its Python name. The next microbatch or
+                # wrap unit may bind that name again while a callback holds the old block.
+                new_rules = deepcopy(rules)
+                new_rules[phase][idx]["until"] = "final_callback"
+                run_variant(f"{phase}[{idx}].release({storage}) -> final_callback",
+                            phase, idx, ev, "defer_to_final_callback", new_rules)
+
+    checks.sort(
+        key=lambda r: (not bool(r.get("skipped")), r.get("high_risk", False), r.get("delta_bytes", 0)),
+        reverse=True,
+    )
+    return {
+        "mode": "release_sensitivity",
+        "metric": "logical_device_allocated_bytes",
+        "rank": plan.rank,
+        "device_id": plan.device_id,
+        "warn_threshold_pct": warn_threshold_pct,
+        "baseline": baseline,
+        "high_risk_count": sum(1 for r in checks if r.get("high_risk")),
+        "checks": checks,
+    }

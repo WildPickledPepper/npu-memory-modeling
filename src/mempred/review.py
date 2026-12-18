@@ -1,0 +1,103 @@
+"""One evidence pass for preset, custom and program-based training plans."""
+import hashlib
+from pathlib import Path
+
+from .facts import apply_facts, audit_graph, pending_questions, verify_facts
+from .framework_spec import PHASES, _file, _find_implicit_temp_ops
+from .source_audit import CallIndex
+from .source_lookup import verify_lookup
+
+
+def indexed_inputs(facts, root):
+    files = {}
+    for name, digest in facts.get("files", {}).items():
+        data = _file(root, name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f"Indexed source changed: {name}")
+        files[name] = data
+    return files
+
+
+def review_framework(plan, spec, facts, root):
+    request = facts.get("request", {})
+    files = indexed_inputs(facts, root)
+    if spec is not None:
+        audit = spec.audit(plan, indexed=files, request=request)
+        for phase, item in audit["evidence"].items():
+            if phase in PHASES and item["status"] == "config_verified":
+                audit["assumptions"].append(f"{phase}: using declared events; configuration alone "
+                                            f"cannot establish execution order ({item['note']})")
+    else:
+        if plan.framework_profile.startswith("custom") and plan.runtime_spec is None:
+            raise ValueError("Custom framework requires a FrameworkSpec or RuntimeSpec")
+        rules = {phase: [] for phase in PHASES}
+        info = CallIndex(files).trace({}, rules, _find_implicit_temp_ops, request=request)
+        schedule = ("Using FSDP2Runtime collective scheduling with custom RuntimeSpec placement and hooks."
+                    if plan.framework_profile.startswith("custom") else
+                    f"Using {plan.framework_profile} schedule without a reviewed event program.")
+        audit = {"source_analysis": info, "source_hashes": facts.get("files", {}),
+                 "semantic_proof": False, "warnings": [], "evidence": {},
+                 "assumptions": [schedule]}
+    info = audit["source_analysis"]
+    if info["unresolved_calls"]:
+        audit["warnings"].append(f"{len(info['unresolved_calls'])} calls not followed; see source_analysis.unresolved_calls")
+    missing = [p for p, v in info["coverage"].items() if not v["roots"]]
+    if missing:
+        audit["warnings"].append("No source entry for: " + ", ".join(missing))
+    speculative = [p for p, v in info["coverage"].items() if v["status"] == "candidate_only"]
+    if speculative:
+        audit["warnings"].append("Only name-based candidates, no verified framework entry for: " + ", ".join(speculative))
+    if not info["indexed_python"]:
+        audit["warnings"].append("No Python implementation was indexed; call analysis has no coverage.")
+    audit["pending_questions"] = pending_questions(facts, audit) if facts else []
+    audit["assumptions"].extend(f"Using declared plan and events pending review: {q}"
+                                for q in audit["pending_questions"])
+    audit["assumptions"].extend(f"No automatic extra allocation for unbound candidate: {q}" for q in info["pending"])
+    return audit
+
+
+def review_inputs(graph, plan, spec, facts, root, lookup, profile):
+    root = root or Path.cwd()
+    verified = verify_facts(facts, root) if facts is not None else {}
+    if verified:
+        apply_facts(plan.to_dict(), verified)
+        profile["facts"] = verified
+    audit = review_framework(plan, spec, verified, root)
+    notes = audit["assumptions"]
+    if lookup is not None:
+        if not verified:
+            raise ValueError("Source lookup records must be linked to indexed training facts")
+        checked = verify_lookup(lookup, root, verified)
+        profile["source_lookup"] = checked
+        notes.extend(f"{side} ({item['status']}): {item['impact']}" for side, item in checked.items()
+                     if side != "training")
+    if not verified:
+        notes.append("No independent training facts supplied; using the provided graph and plan.")
+    # Record all effective values that have no verified origin, including dataclass defaults.
+    fields = {k: v for k, v in plan.to_dict().items()
+              if k in plan.__dataclass_fields__ and k not in verified.get("locked", {})}
+    audit["unverified_plan_values"] = fields
+    for key, value in (plan.backend or {}).items():
+        if key != "workspaces" and f"backend:{key}" not in verified.get("derived", {}):
+            notes.append(f"backend.{key}={value!r} supplied by plan, not independently verified")
+    required = {"world_size", "weight_dtype", "compute_dtype", "fsdp_size", "grad_accum_steps"}
+    micro = verified.get("derived", {}).get("cli:num_microbatches")
+    if micro and "grad_accum_steps" in fields and not plan.inference_only:
+        required.discard("grad_accum_steps")
+        notes.append(f"Using grad_accum_steps={plan.grad_accum_steps}. CLI implies {micro['value']} "
+                     f"from {micro['source']}. Trainer semantics unverified.")
+    if not plan.inference_only:
+        required.update(("optimizer", "grad_dtype", "reduce_dtype", "zero_grad_set_to_none"))
+        if plan.optimizer.startswith("adam"):
+            required.update(("master_dtype", "moment_dtype"))
+    notes.extend(f"{k}={fields[k]!r} from plan/default; unresolved in facts" for k in sorted(required & fields.keys()))
+    audit["graph"] = audit_graph(graph, plan, verified or {"derived": {}, "request": {"sources": []}}, root)
+    if audit["graph"]["unmatched"]:
+        audit["warnings"].append(f"Graph dimensions not compared: {audit['graph']['unmatched']}")
+    for name, item in audit["graph"]["backend"].items():
+        if item.get("assumed"):
+            notes.append(f"{name}: using backward_accum_dtype={item['value']} without a kernel citation")
+    if spec:
+        profile.update(framework=audit["framework"], version=audit["version"], framework_spec=spec.data)
+    profile["audit"] = audit
+    return audit

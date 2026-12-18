@@ -102,6 +102,15 @@ def model(tmp_path):
     return src, sig
 
 
+def test_graph_from_constant_dictionary_keys(model):
+    source, sig = model
+    source.write_text(source.read_text().replace("cfg.width", "cfg['width']").replace("cfg.depth", "cfg['depth']"))
+    assert graph_from_source(source, sig).manifest.summary()["device_parameter_elements"] == 1024
+    source.write_text(source.read_text().replace("cfg['width']", "cfg[dynamic_key]"))
+    with pytest.raises(ValueError, match="needs review"):
+        graph_from_source(source, sig)
+
+
 def test_graph_from_model_source(model):
     source, sig = model
     graph = graph_from_source(source, sig)
@@ -130,7 +139,7 @@ def test_review_rejects_silent_edits(fault):
     else:
         spec.data["version"] = "9.9.9"
     with pytest.raises(ValueError):
-        spec.audit(plan, allow_assumptions=True)
+        spec.audit(plan)
     if fault != "note":
         with pytest.raises(ValueError):
             spec.bind_review(plan)
@@ -176,8 +185,8 @@ def test_review_questions_require_a_bound_resolution(tmp_path, model):
     (tmp_path / "demo_plan.json").write_bytes((EX / "demo_plan.json").read_bytes())
     facts = extract_facts(tmp_path, trainer="train.py", config="demo_plan.json")
     opts = dict(facts=facts, evidence_root=tmp_path)
-    with pytest.raises(ValueError, match="Unresolved facts"):
-        _simulate(graph, plan, framework_spec=spec, **opts)
+    pending = _simulate(graph, plan, framework_spec=spec, **opts)
+    assert pending.framework_profile["audit"]["pending_questions"]
     spec.data["evidence"]["optimizer"]["resolves"] = list(facts["questions"])
     with pytest.raises(ValueError, match="stale"):
         _simulate(graph, plan, framework_spec=spec, **opts)
@@ -186,7 +195,7 @@ def test_review_questions_require_a_bound_resolution(tmp_path, model):
     assert not result.framework_profile["audit"]["pending_questions"]
 
 
-def test_end_to_end_strict_cli(tmp_path, model):
+def test_end_to_end_unified_cli(tmp_path, model):
     src, sig = model
     signature = tmp_path / "sig.json"
     signature.write_text(json.dumps(sig), encoding="utf-8")
@@ -196,36 +205,33 @@ def test_end_to_end_strict_cli(tmp_path, model):
     facts = tmp_path / "facts.json"
     assert main(["extract-facts", "--config", "demo_train_args.json", "--evidence-root", str(EX),
                  "--source", "demo_trainer.py", "--out", str(facts)]) == 0
-    cmd = ["predict", "--require-evidence", "--plan", str(plan), "--framework-spec", str(EX / "demo_framework.json"),
+    cmd = ["predict", "--plan", str(plan), "--framework-spec", str(EX / "demo_framework.json"),
            "--model-graph", str(graph), "--out", str(tmp_path / "bundle")]
-    with pytest.raises(SystemExit):
-        main(cmd)
-    unrelated = tmp_path / "missing-source.json"
-    assert main(["extract-facts", "--config", "demo_train_args.json", "--evidence-root", str(EX),
-                 "--out", str(unrelated)]) == 0
-    with pytest.raises(SystemExit):
-        main([*cmd, "--facts", str(unrelated), "--evidence-root", str(EX)])
-    assert not (tmp_path / "bundle/seal.json").exists()
+    assert main(cmd) == 0
+    first = json.loads((tmp_path / "bundle/prediction_summary.json").read_bytes())
+    assert first["framework_profile"]["audit"]["unverified_plan_values"]
     assert main([*cmd, "--facts", str(facts), "--evidence-root", str(EX)]) == 0
     report = json.loads((tmp_path / "bundle/prediction_summary.json").read_text(encoding="utf-8"))
     assert report["framework_profile"]["facts"]["locked"]["master_dtype"]["value"] == "none"
 
 
-def test_bare_preset_cannot_return_or_seal_a_prediction(tmp_path, model):
+def test_bare_preset_reports_assumptions_and_rejects_removed_flags(tmp_path, model):
     graph = graph_from_source(*model)
     plan = TrainingPlan(framework_profile="pytorch_2.x_single", sharding_strategy="none")
-    for options in ({}, {"require_evidence": False}, {"allow_assumptions": True}):
-        with pytest.raises(ValueError, match="FrameworkSpec|source-lookup"):
+    audit = run_prediction(graph, plan).framework_profile["audit"]
+    assert audit["assumptions"] and not audit["source_analysis"]["indexed_python"]
+    for options in ({"require_evidence": False}, {"allow_assumptions": True}):
+        with pytest.raises(TypeError):
             run_prediction(graph, plan, **options)
     with pytest.raises(ValueError, match="Diagnostic"):
         write_prediction_bundle(_simulate(graph, plan), tmp_path / "out")
     with pytest.raises(SystemExit):
-        main(["predict", "--plan", str(EX / "sample_plan.json"), "--model-graph",
+        main(["predict", "--allow-assumptions", "--plan", str(EX / "sample_plan.json"), "--model-graph",
               str(EX / "qwen25_0.5b_graph.json"), "--out", str(tmp_path / "out")])
     assert not (tmp_path / "out").exists()
 
 
-def test_estimate_needs_distinct_lookup_and_unchanged_sources(tmp_path, model, monkeypatch):
+def test_prediction_validates_distinct_lookup_and_unchanged_sources(tmp_path, model, monkeypatch):
     from io import BytesIO
     from urllib.error import URLError
     from mempred import source_lookup
@@ -247,7 +253,7 @@ def test_estimate_needs_distinct_lookup_and_unchanged_sources(tmp_path, model, m
     plan = TrainingPlan(framework_profile="pytorch_2.x_single", sharding_strategy="none")
     (tmp_path / "train.json").write_text('{"world_size":1}', encoding="utf-8")
     facts = extract_facts(tmp_path, config="train.json", sources=["model.py", "framework/source.py"])
-    opts = dict(facts=facts, evidence_root=tmp_path, allow_assumptions=True)
+    opts = dict(facts=facts, evidence_root=tmp_path)
     lookup = {
         "model": dict(target="Net", version="local", impact="manual graph", file="model.py"),
         "framework": dict(target="wrapper", version="v1", impact="schedule", receipt="framework/lookup.json"),
@@ -261,17 +267,15 @@ def test_estimate_needs_distinct_lookup_and_unchanged_sources(tmp_path, model, m
         bad["framework"].update(patch)
         with pytest.raises(ValueError, match="wrong lookup side|not a restriction"):
             run_prediction(graph, plan, source_lookup=bad, **opts)
-    with pytest.raises(ValueError, match="cannot override"):
-        run_prediction(graph, plan, source_lookup=lookup, require_evidence=True, **opts)
     result = run_prediction(graph, plan, source_lookup=lookup, **opts)
-    assert result.framework_profile["audit"]["mode"] == "scenario"
-    assert not result.framework_profile["audit"]["strict"]
+    assert result.framework_profile["audit"]["assumptions"]
+    assert "mode" not in result.framework_profile["audit"]
     report = result.framework_profile["source_lookup"]
     assert report["backend"]["status"] == "fetch_failed"
     assert report["framework"]["status"] == "indexed_unverified"
     assert report["training"] == {"train.json": facts["files"]["train.json"]}
     paths = write_prediction_bundle(result, tmp_path / "bundle")
-    assert json.loads(Path(paths["seal_json"]).read_bytes())["purpose"] == "estimate"
+    assert json.loads(Path(paths["seal_json"]).read_bytes())["purpose"] == "prediction"
     (tmp_path / "framework/source.py").write_text("pass\n", encoding="utf-8")
     with pytest.raises(ValueError, match="changed"):
         run_prediction(graph, plan, source_lookup=lookup, **opts)
@@ -289,3 +293,121 @@ def test_fetch_rejects_unsafe_or_unversioned_urls(tmp_path, url):
     with pytest.raises(ValueError):
         fetch_source("framework", url, tmp_path / "fetch")
     assert not (tmp_path / "fetch").exists()
+
+
+def test_trainer_citation_prefetch_observed_class_entry_and_cli_out(tmp_path, model):
+    src, sig = model
+    graph = graph_from_source(src, sig)
+    (tmp_path / "cfg.json").write_text(
+        json.dumps({
+            "world_size": 1, "fsdp_size": 1, "weight_dtype": "bf16", "compute_dtype": "bf16",
+            "embedding_backward_accum_dtype": "none",
+            "grad_dtype": "bf16", "reduce_dtype": "bf16", "master_dtype": "none", "moment_dtype": "bf16",
+            "optimizer": "adamw_foreach", "fwd_prefetch": 0, "bwd_prefetch": 0, "micro_batches_fill_drain": 4,
+        }),
+        encoding="utf-8",
+    )
+    trainer_py = tmp_path / "trainer.py"
+    trainer_py.write_text(
+        "class TrainEngine:\n"
+        "    def train(self):\n"
+        "        self.opt.zero_grad(set_to_none=True)\n",
+        encoding="utf-8",
+    )
+    facts = extract_facts(tmp_path, config="cfg.json", trainer="trainer.py", entry="TrainEngine.train")
+    assert facts["locked"]["zero_grad_set_to_none"]["value"] is True
+    assert "bwd_prefetch" not in facts["locked"]
+    assert "fwd_prefetch" not in facts["locked"]
+    assert facts["derived"]["config:bwd_prefetch"]["value"] == 0
+    assert facts["derived"]["config:fwd_prefetch"]["value"] == 0
+    assert facts["derived"]["config:micro_batches_fill_drain"]["value"] == 4
+
+    plan = TrainingPlan(
+        framework_profile="custom:single",
+        sharding_strategy="none",
+        world_size=1,
+        fsdp_size=1,
+        bwd_prefetch=0,
+        fwd_prefetch=0,
+        optimizer="adamw_foreach",
+        master_dtype="none",
+        moment_dtype="bf16",
+        reduce_dtype="bf16",
+    )
+    # Build FrameworkSpec citing ONLY trainer.py (passed via --trainer, not --source)
+    rules = {
+        "prefetch_forward": [],
+        "pre_forward": [{"action": "bind", "name": "resident"}],
+        "post_forward": [],
+        "prefetch_backward": [],
+        "pre_backward": [{"action": "bind", "name": "resident"}],
+        "post_backward": [{"action": "publish", "name": "full_grad", "when": "has_grad"}],
+        "final_callback": [],
+        "before_optimizer": [],
+        "after_optimizer": [],
+    }
+    draft = {
+        "schema_version": "mempred-framework-v1",
+        "framework": "TrainerCiteTest",
+        "version": "1.0",
+        "plan_sha256": __import__("mempred.framework_spec", fromlist=["_digest"])._digest(plan.to_dict()),
+        "files": {"trainer.py": {"sha256": facts["files"]["trainer.py"], "lines": 3, "definitions": []}},
+        "evidence": {
+            k: {"status": "source_verified", "file": "trainer.py", "lines": [1, 3], "note": "cited via --trainer"}
+            for k in ("placement", "schedule", "offload", "optimizer", *rules.keys())
+        },
+        "rules": rules,
+    }
+    spec = FrameworkSpec(draft, tmp_path).bind_review(plan)
+    res = run_prediction(graph, plan, framework_spec=spec, facts=facts, evidence_root=tmp_path)
+    assert res.framework_profile["audit"]["purpose"] == "prediction"
+
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(
+        json.dumps({
+            "framework_profile": "custom:single",
+            "sharding_strategy": "none",
+            "world_size": 1,
+            "fsdp_size": 1,
+            "bwd_prefetch": 0,
+            "fwd_prefetch": 0,
+            "optimizer": "adamw_foreach",
+            "master_dtype": "none",
+            "moment_dtype": "bf16",
+            "reduce_dtype": "bf16",
+        }),
+        encoding="utf-8",
+    )
+    graph_path = tmp_path / "graph.json"
+    graph_path.write_text(json.dumps(graph.to_dict()), encoding="utf-8")
+    ins_out = tmp_path / "inspect.json"
+    static_out = tmp_path / "static.json"
+    assert main(["inspect-source", "--train-script", str(trainer_py), "--out", str(ins_out)]) == 0
+    assert main(["static", "--model-graph", str(graph_path), "--plan", str(plan_path), "--compact", "--out", str(static_out)]) == 0
+    assert "training_script" in json.loads(ins_out.read_text(encoding="utf-8"))
+    assert json.loads(static_out.read_text(encoding="utf-8"))["summary"]["device_parameter_elements"] == 1024
+
+
+def test_cli_global_batch_size_unlocks_conflicting_grad_accum(tmp_path):
+    cfg_conflict = {
+        "world_size": 4,
+        "tp_size": 2,
+        "pp_size": 2,
+        "cp_size": 1,
+        "micro_batch_size": 1,
+        "grad_accum_steps": 1,
+        "args": ["--global-batch-size", "4", "--micro-batch-size=1", "--tensor-model-parallel-size", "2", "--pipeline-model-parallel-size", "2"],
+    }
+    (tmp_path / "conflict.json").write_text(json.dumps(cfg_conflict), encoding="utf-8")
+    facts = extract_facts(tmp_path, config="conflict.json")
+    assert facts["derived"]["cli:num_microbatches"]["value"] == 4
+    assert facts["derived"]["config:grad_accum_steps"]["value"] == 1
+    assert "grad_accum_steps" not in facts["locked"]
+    assert any("num_microbatches=4" in q for q in facts["review"])
+    assert apply_facts({"grad_accum_steps": 4}, facts)["grad_accum_steps"] == 4
+
+    cfg_match = dict(cfg_conflict, grad_accum_steps=4)
+    (tmp_path / "match.json").write_text(json.dumps(cfg_match), encoding="utf-8")
+    facts_match = extract_facts(tmp_path, config="match.json")
+    assert facts_match["locked"]["grad_accum_steps"]["value"] == 4
+    assert facts_match["derived"]["cli:num_microbatches"]["value"] == 4

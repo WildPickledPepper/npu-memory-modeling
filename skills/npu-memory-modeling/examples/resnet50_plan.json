@@ -1,5 +1,5 @@
 {
-  "_note": "Single-device PyTorch 2.x FP32 training plan matching torchvision ResNet50 snapshot protocol.",
+  "_note": "Single-device PyTorch 2.x FP32 training plan for torchvision ResNet50.",
   "framework_profile": "pytorch_2.x_single",
   "world_size": 1,
   "fsdp_size": 1,

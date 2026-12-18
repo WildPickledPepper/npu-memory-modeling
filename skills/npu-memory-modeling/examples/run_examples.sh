@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.."
 
 # 1. Inspect open-source modeling_*.py or training scripts via AST without execution
 # python skills/npu-memory-modeling/scripts/predict_memory.py inspect-source --model-source <modeling_xyz.py>

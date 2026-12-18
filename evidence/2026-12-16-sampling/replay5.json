@@ -1,0 +1,4344 @@
+{
+  "unit": "bytes",
+  "note": "Same-rank step allocated from training counters; init measured separately, not in five-step maximum. Trace indices are zero-based, end exclusive. Control is a separate process, not simultaneous. Last three steps not assumed steady.",
+  "coverage": {
+    "B4-d-ddp": 4,
+    "B4-d-full2": 4,
+    "B4-d-hybrid2": 4,
+    "B4-l-full2": 4,
+    "B4-l-hybrid2": 4,
+    "B4-d-offload2": 4,
+    "B2-q-tp2_dp2": 4,
+    "B2-t-ddp": 4,
+    "B2-q-ddp": 4,
+    "B2-t-tp2_dp2": 4,
+    "B2-t-accelerate": 4,
+    "B2-t-full2": 4,
+    "B2-q-hybrid2": 4
+  },
+  "ranks": [
+    {
+      "batch": "replay5/B4",
+      "case": "d-ddp",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "ddp",
+      "hardware": "910B4",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "ed241b7821bb6ebfa5a1f16db80839963def6afb42e343dad115308dadcc0bb4",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-ddp-trace-0.pickle",
+      "events": 23519,
+      "step_boundaries": [
+        0,
+        430,
+        5174,
+        9781,
+        14360,
+        18939,
+        23518
+      ],
+      "trace_init_peak": 9020968448,
+      "control_init_peak": 9020968448,
+      "trace_peaks": [
+        22574787072,
+        22572206080,
+        22572206080,
+        22572206080,
+        22572206080
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.011433073507038927,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        22674407424,
+        23098032128,
+        23098032128,
+        23098032128,
+        23098032128
+      ],
+      "control_peaks": [
+        22574787072,
+        22572206080,
+        22572206080,
+        22572206080,
+        22572206080
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        1
+      ],
+      "control_step3_miss_pct": 0.011433073507038927,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        22674407424,
+        23098032128,
+        23098032128,
+        23098032128,
+        23098032128
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-ddp",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "ddp",
+      "hardware": "910B4",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "6fa6a4e80b80ae6ade3685d87795eabef57ee8cf6f7a9f8fa8efebf9396e7712",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-ddp-trace-1.pickle",
+      "events": 23519,
+      "step_boundaries": [
+        0,
+        430,
+        5174,
+        9781,
+        14360,
+        18939,
+        23518
+      ],
+      "trace_init_peak": 9020968448,
+      "control_init_peak": 9020968448,
+      "trace_peaks": [
+        22574787072,
+        22572206080,
+        22572206080,
+        22572206080,
+        22572206080
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.011433073507038927,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        22674407424,
+        23098032128,
+        23098032128,
+        23098032128,
+        23098032128
+      ],
+      "control_peaks": [
+        22574787072,
+        22572206080,
+        22572206080,
+        22572206080,
+        22572206080
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        1
+      ],
+      "control_step3_miss_pct": 0.011433073507038927,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        22674407424,
+        23098032128,
+        23098032128,
+        23098032128,
+        23098032128
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-ddp",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "ddp",
+      "hardware": "910B4",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "e9bd13665083ec26bfaa3f45347e19722bb69963b62a7b5c55c33734bab76344",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-ddp-trace-2.pickle",
+      "events": 23519,
+      "step_boundaries": [
+        0,
+        430,
+        5174,
+        9781,
+        14360,
+        18939,
+        23518
+      ],
+      "trace_init_peak": 9020968448,
+      "control_init_peak": 9020968448,
+      "trace_peaks": [
+        22574787072,
+        22572206080,
+        22572206080,
+        22572206080,
+        22572206080
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.011433073507038927,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        22674407424,
+        23098032128,
+        23098032128,
+        23098032128,
+        23098032128
+      ],
+      "control_peaks": [
+        22574787072,
+        22572206080,
+        22572206080,
+        22572206080,
+        22572206080
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        1
+      ],
+      "control_step3_miss_pct": 0.011433073507038927,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        22674407424,
+        23098032128,
+        23098032128,
+        23098032128,
+        23098032128
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-ddp",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "ddp",
+      "hardware": "910B4",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "5abee07c029bb9ee03cf0706c5c85c5062ab7ecc3a74877ceea4efec87ce56a5",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-ddp-trace-3.pickle",
+      "events": 23519,
+      "step_boundaries": [
+        0,
+        430,
+        5174,
+        9781,
+        14360,
+        18939,
+        23518
+      ],
+      "trace_init_peak": 9020968448,
+      "control_init_peak": 9020968448,
+      "trace_peaks": [
+        22574787072,
+        22572206080,
+        22572206080,
+        22572206080,
+        22572206080
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.011433073507038927,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        22674407424,
+        23098032128,
+        23098032128,
+        23098032128,
+        23098032128
+      ],
+      "control_peaks": [
+        22574787072,
+        23418527232,
+        22572465664,
+        22572465664,
+        22572465664
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        2
+      ],
+      "control_step3_miss_pct": 3.6127872586449783,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        22674407424,
+        24895291392,
+        24895291392,
+        24895291392,
+        24895291392
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-full2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "full2",
+      "hardware": "910B4",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "c038b52d610f08b6bee7d7252d02e0daf1e8541b8b0b86d4b194230450b239de",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-full2-trace-0.pickle",
+      "events": 25937,
+      "step_boundaries": [
+        0,
+        534,
+        5711,
+        10768,
+        15824,
+        20880,
+        25936
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        7420123648,
+        9680251392,
+        9680251392,
+        9680251392,
+        9680251392
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13612613632,
+        13614710784,
+        13614710784,
+        13614710784,
+        13614710784
+      ],
+      "control_peaks": [
+        7420123648,
+        9680251392,
+        9680251392,
+        9680251392,
+        9680251392
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13612613632,
+        13614710784,
+        13614710784,
+        13614710784,
+        13614710784
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-full2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "full2",
+      "hardware": "910B4",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "644baf92686a25048b6eb4d95ce4f873b7af6a9d98b6ae383999e11981eac4aa",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-full2-trace-1.pickle",
+      "events": 25937,
+      "step_boundaries": [
+        0,
+        534,
+        5711,
+        10768,
+        15824,
+        20880,
+        25936
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        7420123648,
+        9680251392,
+        9680251392,
+        9680251392,
+        9680251392
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13612613632,
+        13614710784,
+        13614710784,
+        13614710784,
+        13614710784
+      ],
+      "control_peaks": [
+        7420123648,
+        9680251392,
+        9680251392,
+        9680251392,
+        9680251392
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13612613632,
+        13614710784,
+        13614710784,
+        13614710784,
+        13614710784
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-full2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "full2",
+      "hardware": "910B4",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "397812b1a49fa5a08caae24bda8767836c3749a10da3968f8b90e38c6eeb839b",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-full2-trace-2.pickle",
+      "events": 25937,
+      "step_boundaries": [
+        0,
+        534,
+        5711,
+        10768,
+        15824,
+        20880,
+        25936
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        7420123648,
+        9680251392,
+        9680251392,
+        9680251392,
+        9680251392
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13612613632,
+        13614710784,
+        13614710784,
+        13614710784,
+        13614710784
+      ],
+      "control_peaks": [
+        7420123648,
+        9680251392,
+        9680251392,
+        9680251392,
+        9680251392
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13612613632,
+        13614710784,
+        13614710784,
+        13614710784,
+        13614710784
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-full2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "full2",
+      "hardware": "910B4",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "f7f17cda62d395c2103d283f542d528ff5cfb4144a70bcd8704aa69af033bfb3",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-full2-trace-3.pickle",
+      "events": 25937,
+      "step_boundaries": [
+        0,
+        534,
+        5711,
+        10768,
+        15824,
+        20880,
+        25936
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        7420123648,
+        9680251392,
+        9680251392,
+        9680251392,
+        9680251392
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13612613632,
+        13614710784,
+        13614710784,
+        13614710784,
+        13614710784
+      ],
+      "control_peaks": [
+        7420123648,
+        9680251392,
+        9680251392,
+        9680251392,
+        9680251392
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13612613632,
+        13614710784,
+        13614710784,
+        13614710784,
+        13614710784
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-hybrid2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "hybrid2",
+      "hardware": "910B4",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "a1401a2d261d27001fdd17556fdca17d6a4bdfcc5cc5f5b7aae919402c13c092",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-hybrid2-trace-0.pickle",
+      "events": 25945,
+      "step_boundaries": [
+        0,
+        533,
+        5717,
+        10776,
+        15832,
+        20888,
+        25944
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        11286119936,
+        15798572544,
+        15798572544,
+        15798572544,
+        15798572544
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        19000197120,
+        22083010560,
+        22083010560,
+        22083010560,
+        22083010560
+      ],
+      "control_peaks": [
+        11286119936,
+        15798572544,
+        15798572544,
+        15798572544,
+        15798572544
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        19000197120,
+        22083010560,
+        22083010560,
+        22083010560,
+        22083010560
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-hybrid2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "hybrid2",
+      "hardware": "910B4",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "50ffacd6a8a3028ecd8341b842ba96c103f9583d7a42953258c705cc4fb9f607",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-hybrid2-trace-1.pickle",
+      "events": 25945,
+      "step_boundaries": [
+        0,
+        533,
+        5717,
+        10776,
+        15832,
+        20888,
+        25944
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        11286119936,
+        15798572544,
+        15798572544,
+        15798572544,
+        15798572544
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        19000197120,
+        22083010560,
+        22083010560,
+        22083010560,
+        22083010560
+      ],
+      "control_peaks": [
+        11286119936,
+        15798572544,
+        15798572544,
+        15798572544,
+        15798572544
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        19000197120,
+        22083010560,
+        22083010560,
+        22083010560,
+        22083010560
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-hybrid2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "hybrid2",
+      "hardware": "910B4",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "4acea2ea81529a4f8c2caf7c36e779d3342a28fd9ca41851bf1897e3f4ffaa03",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-hybrid2-trace-2.pickle",
+      "events": 25945,
+      "step_boundaries": [
+        0,
+        533,
+        5717,
+        10776,
+        15832,
+        20888,
+        25944
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        11286119936,
+        15798572544,
+        15798572544,
+        15798572544,
+        15798572544
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        19000197120,
+        22083010560,
+        22083010560,
+        22083010560,
+        22083010560
+      ],
+      "control_peaks": [
+        11286119936,
+        15798572544,
+        15798572544,
+        15798572544,
+        15798572544
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        19000197120,
+        22083010560,
+        22083010560,
+        22083010560,
+        22083010560
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-hybrid2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "hybrid2",
+      "hardware": "910B4",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "fcb8075f324c7b0e73062c27fc71aa348c22d8a88fe696f89bff8d9f4e2f85a3",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-hybrid2-trace-3.pickle",
+      "events": 25945,
+      "step_boundaries": [
+        0,
+        533,
+        5717,
+        10776,
+        15832,
+        20888,
+        25944
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        11286119936,
+        15798572544,
+        15798572544,
+        15798572544,
+        15798572544
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        19000197120,
+        22083010560,
+        22083010560,
+        22083010560,
+        22083010560
+      ],
+      "control_peaks": [
+        11286119936,
+        15798572544,
+        15798572544,
+        15798572544,
+        15798572544
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        19000197120,
+        22083010560,
+        22083010560,
+        22083010560,
+        22083010560
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "l-full2",
+      "model": "Llama-3.1-8B-8L",
+      "mode": "full2",
+      "hardware": "910B4",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "b67f33cefa479baeeea5588191686f24b615641f278aba7d2364a2a521d01ad7",
+      "snapshot": "2026-12-16/replay5/B4/actual/l-full2-trace-0.pickle",
+      "events": 34179,
+      "step_boundaries": [
+        0,
+        827,
+        7630,
+        14267,
+        20904,
+        27541,
+        34178
+      ],
+      "trace_init_peak": 7692534784,
+      "control_init_peak": 7692534784,
+      "trace_peaks": [
+        7631174656,
+        10427854848,
+        10427854848,
+        10427854848,
+        10427854848
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392
+      ],
+      "control_peaks": [
+        7631174656,
+        10427854848,
+        10427854848,
+        10427854848,
+        10427854848
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "l-full2",
+      "model": "Llama-3.1-8B-8L",
+      "mode": "full2",
+      "hardware": "910B4",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "6fc32ad9f4dbdb9763e98e26b1019b2afe5ec2e19617d0eccff09d444d0ac586",
+      "snapshot": "2026-12-16/replay5/B4/actual/l-full2-trace-1.pickle",
+      "events": 34179,
+      "step_boundaries": [
+        0,
+        827,
+        7630,
+        14267,
+        20904,
+        27541,
+        34178
+      ],
+      "trace_init_peak": 7692534784,
+      "control_init_peak": 7692534784,
+      "trace_peaks": [
+        7631174656,
+        10427854848,
+        10427854848,
+        10427854848,
+        10427854848
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392
+      ],
+      "control_peaks": [
+        7631174656,
+        10427854848,
+        10427854848,
+        10427854848,
+        10427854848
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "l-full2",
+      "model": "Llama-3.1-8B-8L",
+      "mode": "full2",
+      "hardware": "910B4",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "d9701cff04741d46ee1551fa277fb93b368765fc97488655dca06dcf61558342",
+      "snapshot": "2026-12-16/replay5/B4/actual/l-full2-trace-2.pickle",
+      "events": 34179,
+      "step_boundaries": [
+        0,
+        827,
+        7630,
+        14267,
+        20904,
+        27541,
+        34178
+      ],
+      "trace_init_peak": 7692534784,
+      "control_init_peak": 7692534784,
+      "trace_peaks": [
+        7631174656,
+        10427854848,
+        10427854848,
+        10427854848,
+        10427854848
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392
+      ],
+      "control_peaks": [
+        7631174656,
+        10427854848,
+        10427854848,
+        10427854848,
+        10427854848
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "l-full2",
+      "model": "Llama-3.1-8B-8L",
+      "mode": "full2",
+      "hardware": "910B4",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "7dfbfd8cc5eaf8e6ae0cdc55da9023c31f97115d03fe46d6ee49d928ed2f5877",
+      "snapshot": "2026-12-16/replay5/B4/actual/l-full2-trace-3.pickle",
+      "events": 34179,
+      "step_boundaries": [
+        0,
+        827,
+        7630,
+        14267,
+        20904,
+        27541,
+        34178
+      ],
+      "trace_init_peak": 7692534784,
+      "control_init_peak": 7692534784,
+      "trace_peaks": [
+        7631174656,
+        10427854848,
+        10427854848,
+        10427854848,
+        10427854848
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392
+      ],
+      "control_peaks": [
+        7631174656,
+        10427854848,
+        10427854848,
+        10427854848,
+        10427854848
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392,
+        14671675392
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "l-hybrid2",
+      "model": "Llama-3.1-8B-8L",
+      "mode": "hybrid2",
+      "hardware": "910B4",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "6c2f97e8f7e78826b50abafd11d0deb03c0a9fddba6195175d57fb5b970d4e42",
+      "snapshot": "2026-12-16/replay5/B4/actual/l-hybrid2-trace-0.pickle",
+      "events": 34192,
+      "step_boundaries": [
+        0,
+        827,
+        7642,
+        14280,
+        20917,
+        27554,
+        34191
+      ],
+      "trace_init_peak": 7692534784,
+      "control_init_peak": 7692534784,
+      "trace_peaks": [
+        14705606144,
+        20297869824,
+        20297869824,
+        20297869824,
+        20297869824
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        22955425792,
+        25079840768,
+        25079840768,
+        25079840768,
+        25079840768
+      ],
+      "control_peaks": [
+        14705606144,
+        20297869824,
+        20297869824,
+        20297869824,
+        20297869824
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        22955425792,
+        25079840768,
+        25079840768,
+        25079840768,
+        25079840768
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "l-hybrid2",
+      "model": "Llama-3.1-8B-8L",
+      "mode": "hybrid2",
+      "hardware": "910B4",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "cc5c883780da141716f5fbc3df3d31fe52dbf0dd1a650f13ee689061da200ee0",
+      "snapshot": "2026-12-16/replay5/B4/actual/l-hybrid2-trace-1.pickle",
+      "events": 34192,
+      "step_boundaries": [
+        0,
+        827,
+        7642,
+        14280,
+        20917,
+        27554,
+        34191
+      ],
+      "trace_init_peak": 7692534784,
+      "control_init_peak": 7692534784,
+      "trace_peaks": [
+        14705606144,
+        20297869824,
+        20297869824,
+        20297869824,
+        20297869824
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        22955425792,
+        25079840768,
+        25079840768,
+        25079840768,
+        25079840768
+      ],
+      "control_peaks": [
+        14705606144,
+        20297869824,
+        20297869824,
+        20297869824,
+        20297869824
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        22955425792,
+        25079840768,
+        25079840768,
+        25079840768,
+        25079840768
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "l-hybrid2",
+      "model": "Llama-3.1-8B-8L",
+      "mode": "hybrid2",
+      "hardware": "910B4",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "0b910777bb6df72cdfd4084264658d4764ea0f980140910a3fab2a7b4bf1dcb2",
+      "snapshot": "2026-12-16/replay5/B4/actual/l-hybrid2-trace-2.pickle",
+      "events": 34192,
+      "step_boundaries": [
+        0,
+        827,
+        7642,
+        14280,
+        20917,
+        27554,
+        34191
+      ],
+      "trace_init_peak": 7692534784,
+      "control_init_peak": 7692534784,
+      "trace_peaks": [
+        14705606144,
+        20297869824,
+        20297869824,
+        20297869824,
+        20297869824
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        22955425792,
+        25079840768,
+        25079840768,
+        25079840768,
+        25079840768
+      ],
+      "control_peaks": [
+        14705606144,
+        20297869824,
+        20297869824,
+        20297869824,
+        20297869824
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        22955425792,
+        25079840768,
+        25079840768,
+        25079840768,
+        25079840768
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "l-hybrid2",
+      "model": "Llama-3.1-8B-8L",
+      "mode": "hybrid2",
+      "hardware": "910B4",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "fcf6d8a530bf042074d051cd723d9319ef1433346762b5a6ddd00328019ff971",
+      "snapshot": "2026-12-16/replay5/B4/actual/l-hybrid2-trace-3.pickle",
+      "events": 34192,
+      "step_boundaries": [
+        0,
+        827,
+        7642,
+        14280,
+        20917,
+        27554,
+        34191
+      ],
+      "trace_init_peak": 7692534784,
+      "control_init_peak": 7692534784,
+      "trace_peaks": [
+        14705606144,
+        20297869824,
+        20297869824,
+        20297869824,
+        20297869824
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        22955425792,
+        25079840768,
+        25079840768,
+        25079840768,
+        25079840768
+      ],
+      "control_peaks": [
+        14705606144,
+        20297869824,
+        20297869824,
+        20297869824,
+        20297869824
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        22955425792,
+        25079840768,
+        25079840768,
+        25079840768,
+        25079840768
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-offload2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "offload2",
+      "hardware": "910B4",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "eff6536faa8a170a760f55a1e9aac08a2f00e7092f3eb22f0f129934cdcdcc44",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-offload2-trace-0.pickle",
+      "events": 26442,
+      "step_boundaries": [
+        0,
+        637,
+        5809,
+        10967,
+        16125,
+        21283,
+        26441
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368
+      ],
+      "control_peaks": [
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-offload2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "offload2",
+      "hardware": "910B4",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "8858691348377d0c9937ee33810b83cd7ed2e9c560da4d3ae17ca8a3627fdc4a",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-offload2-trace-1.pickle",
+      "events": 26442,
+      "step_boundaries": [
+        0,
+        637,
+        5809,
+        10967,
+        16125,
+        21283,
+        26441
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368
+      ],
+      "control_peaks": [
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-offload2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "offload2",
+      "hardware": "910B4",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "45fbcbcfbc673f97524e6209ac754748a40449e974060b1b793c30599ea3f0a2",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-offload2-trace-2.pickle",
+      "events": 26442,
+      "step_boundaries": [
+        0,
+        637,
+        5809,
+        10967,
+        16125,
+        21283,
+        26441
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368
+      ],
+      "control_peaks": [
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368
+      ]
+    },
+    {
+      "batch": "replay5/B4",
+      "case": "d-offload2",
+      "model": "DeepSeek-V2-Lite-4L",
+      "mode": "offload2",
+      "hardware": "910B4",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "8ebe5fc495e984112bf8ac47bf46e86a9320d420668bdb274e1b5fde719b1e3b",
+      "snapshot": "2026-12-16/replay5/B4/actual/d-offload2-trace-3.pickle",
+      "events": 26442,
+      "step_boundaries": [
+        0,
+        637,
+        5809,
+        10967,
+        16125,
+        21283,
+        26441
+      ],
+      "trace_init_peak": 5566960640,
+      "control_init_peak": 5566960640,
+      "trace_peaks": [
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368
+      ],
+      "control_peaks": [
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800,
+        5895564800
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368,
+        13126074368
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-tp2_dp2",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "tp2_dp2",
+      "hardware": "910B2",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "ec269ccc2d08f2e58b8e2144ed583141c51a1e82041071df54e3e2903414b032",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-tp2_dp2-trace-0.pickle",
+      "events": 135396,
+      "step_boundaries": [
+        0,
+        1926,
+        29207,
+        55805,
+        82335,
+        108865,
+        135395
+      ],
+      "trace_init_peak": 5309858304,
+      "control_init_peak": 5309858304,
+      "trace_peaks": [
+        11922836480,
+        12049595904,
+        12049595904,
+        12049595904,
+        12049595904
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        12536774656,
+        15126757376,
+        15126757376,
+        15126757376,
+        15126757376
+      ],
+      "control_peaks": [
+        11922836480,
+        14434575872,
+        12050114048,
+        12050114048,
+        12050114048
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2
+      ],
+      "control_step3_miss_pct": 16.519098622255658,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        12536774656,
+        17553162240,
+        17553162240,
+        17553162240,
+        17553162240
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-tp2_dp2",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "tp2_dp2",
+      "hardware": "910B2",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "992a217f1c8087b00895f9f894e2c226277dd8362dc8345816ee9f4cc3737d2d",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-tp2_dp2-trace-1.pickle",
+      "events": 135396,
+      "step_boundaries": [
+        0,
+        1926,
+        29207,
+        55805,
+        82335,
+        108865,
+        135395
+      ],
+      "trace_init_peak": 5309858304,
+      "control_init_peak": 5309858304,
+      "trace_peaks": [
+        11922836480,
+        12049595904,
+        12049595904,
+        12049595904,
+        12049595904
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        12536774656,
+        15126757376,
+        15126757376,
+        15126757376,
+        15126757376
+      ],
+      "control_peaks": [
+        11922836480,
+        13390087168,
+        12049072640,
+        12049072640,
+        12049072640
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2
+      ],
+      "control_step3_miss_pct": 10.014979821825165,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        12536774656,
+        16288579584,
+        16288579584,
+        16288579584,
+        16288579584
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-tp2_dp2",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "tp2_dp2",
+      "hardware": "910B2",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "22653e7b4d98ed4e4e41b0140d6aae00e131ca5168083a04a38a7e993c27e19a",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-tp2_dp2-trace-2.pickle",
+      "events": 135396,
+      "step_boundaries": [
+        0,
+        1926,
+        29207,
+        55805,
+        82335,
+        108865,
+        135395
+      ],
+      "trace_init_peak": 5309858304,
+      "control_init_peak": 5309858304,
+      "trace_peaks": [
+        11922836480,
+        12049595904,
+        12049595904,
+        12049595904,
+        12049595904
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        12536774656,
+        15126757376,
+        15126757376,
+        15126757376,
+        15126757376
+      ],
+      "control_peaks": [
+        11922836480,
+        12049595904,
+        12049595904,
+        12049595904,
+        12049595904
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        12536774656,
+        15126757376,
+        15126757376,
+        15126757376,
+        15126757376
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-tp2_dp2",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "tp2_dp2",
+      "hardware": "910B2",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "8fb600fb830367c94095b90eaae520d31fc0af6799f3f3d57d066cbe1693d31c",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-tp2_dp2-trace-3.pickle",
+      "events": 135437,
+      "step_boundaries": [
+        0,
+        1926,
+        29207,
+        55846,
+        82376,
+        108906,
+        135436
+      ],
+      "trace_init_peak": 5309858304,
+      "control_init_peak": 5309858304,
+      "trace_peaks": [
+        11922836480,
+        13390087168,
+        12049072640,
+        12049072640,
+        12049072640
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2
+      ],
+      "trace_step3_miss_pct": 10.014979821825165,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        12536774656,
+        16288579584,
+        16288579584,
+        16288579584,
+        16288579584
+      ],
+      "control_peaks": [
+        11922836480,
+        12049595904,
+        12049595904,
+        12049595904,
+        12049595904
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        12536774656,
+        15126757376,
+        15126757376,
+        15126757376,
+        15126757376
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-ddp",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "ddp",
+      "hardware": "910B2",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "7ce2ac53ffa602f062888188f2edb66bd483735d901306b68d3bb54937bee387",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-ddp-trace-0.pickle",
+      "events": 80003,
+      "step_boundaries": [
+        0,
+        1316,
+        17542,
+        33199,
+        48800,
+        64401,
+        80002
+      ],
+      "trace_init_peak": 4440105984,
+      "control_init_peak": 4440105984,
+      "trace_peaks": [
+        11180889600,
+        11179864576,
+        11179864576,
+        11179864576,
+        11179864576
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.009167642617635696,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        11639193600,
+        12096372736,
+        12096372736,
+        12096372736,
+        12096372736
+      ],
+      "control_peaks": [
+        11180889600,
+        11180740608,
+        11180740608,
+        11180740608,
+        11180740608
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        1
+      ],
+      "control_step3_miss_pct": 0.001332559441424852,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        11639193600,
+        13683916800,
+        13683916800,
+        13683916800,
+        13683916800
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-ddp",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "ddp",
+      "hardware": "910B2",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "a29453b638dee5dc8a67916dfc7e46a452d8a01faadcf8880564694dfd446c93",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-ddp-trace-1.pickle",
+      "events": 80003,
+      "step_boundaries": [
+        0,
+        1316,
+        17542,
+        33199,
+        48800,
+        64401,
+        80002
+      ],
+      "trace_init_peak": 4440105984,
+      "control_init_peak": 4440105984,
+      "trace_peaks": [
+        11180889600,
+        11179864576,
+        11179864576,
+        11179864576,
+        11179864576
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.009167642617635696,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        11639193600,
+        12096372736,
+        12096372736,
+        12096372736,
+        12096372736
+      ],
+      "control_peaks": [
+        11180889600,
+        11509723136,
+        11181788672,
+        11181788672,
+        11181788672
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        2
+      ],
+      "control_step3_miss_pct": 2.8491950685962997,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        11639193600,
+        14090764288,
+        14090764288,
+        14090764288,
+        14090764288
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-ddp",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "ddp",
+      "hardware": "910B2",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "cc574dfa5a0c308e3c0ade464adc1245312755283736a49d791837014fcbf361",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-ddp-trace-2.pickle",
+      "events": 80003,
+      "step_boundaries": [
+        0,
+        1316,
+        17542,
+        33199,
+        48800,
+        64401,
+        80002
+      ],
+      "trace_init_peak": 4440105984,
+      "control_init_peak": 4440105984,
+      "trace_peaks": [
+        11180889600,
+        11179864576,
+        11179864576,
+        11179864576,
+        11179864576
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.009167642617635696,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        11639193600,
+        12096372736,
+        12096372736,
+        12096372736,
+        12096372736
+      ],
+      "control_peaks": [
+        11180889600,
+        11179864576,
+        11179864576,
+        11179864576,
+        11179864576
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        1
+      ],
+      "control_step3_miss_pct": 0.009167642617635696,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        11639193600,
+        12096372736,
+        12096372736,
+        12096372736,
+        12096372736
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-ddp",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "ddp",
+      "hardware": "910B2",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "70bcf2765121d3e454ff8cbbbe8d066c601def3d2c4f41f3e874b442d35b6cb6",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-ddp-trace-3.pickle",
+      "events": 80043,
+      "step_boundaries": [
+        0,
+        1316,
+        17542,
+        33239,
+        48840,
+        64441,
+        80042
+      ],
+      "trace_init_peak": 4440105984,
+      "control_init_peak": 4440105984,
+      "trace_peaks": [
+        11180889600,
+        11180740608,
+        11180740608,
+        11180740608,
+        11180740608
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.001332559441424852,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        11639193600,
+        13683916800,
+        13683916800,
+        13683916800,
+        13683916800
+      ],
+      "control_peaks": [
+        11180889600,
+        11179864576,
+        11179864576,
+        11179864576,
+        11179864576
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        1
+      ],
+      "control_step3_miss_pct": 0.009167642617635696,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        11639193600,
+        12096372736,
+        12096372736,
+        12096372736,
+        12096372736
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-ddp",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "ddp",
+      "hardware": "910B2",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "371a154858fd4f152c0dacb5dd6494310fabe52ee1d3d85640930f8f2dcf9a3c",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-ddp-trace-0.pickle",
+      "events": 135289,
+      "step_boundaries": [
+        0,
+        1680,
+        29100,
+        55698,
+        82228,
+        108758,
+        135288
+      ],
+      "trace_init_peak": 6883246080,
+      "control_init_peak": 6883246080,
+      "trace_peaks": [
+        17208707072,
+        17208459776,
+        17208459776,
+        17208459776,
+        17208459776
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.0014370399761265418,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        18169724928,
+        20759707648,
+        20759707648,
+        20759707648,
+        20759707648
+      ],
+      "control_peaks": [
+        17208707072,
+        18675350016,
+        17208974848,
+        17208974848,
+        17208974848
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        2
+      ],
+      "control_step3_miss_pct": 7.851928701436339,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        18169724928,
+        22949134336,
+        22949134336,
+        22949134336,
+        22949134336
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-ddp",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "ddp",
+      "hardware": "910B2",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "8fc4aa7958b797bdbf989cc6a088e243b2cc6f58cf2843dc92a30b33b120624b",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-ddp-trace-1.pickle",
+      "events": 135289,
+      "step_boundaries": [
+        0,
+        1680,
+        29100,
+        55698,
+        82228,
+        108758,
+        135288
+      ],
+      "trace_init_peak": 6883246080,
+      "control_init_peak": 6883246080,
+      "trace_peaks": [
+        17208707072,
+        17208459776,
+        17208459776,
+        17208459776,
+        17208459776
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.0014370399761265418,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        18169724928,
+        20759707648,
+        20759707648,
+        20759707648,
+        20759707648
+      ],
+      "control_peaks": [
+        17208707072,
+        18675350016,
+        17208974848,
+        17208974848,
+        17208974848
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        2
+      ],
+      "control_step3_miss_pct": 7.851928701436339,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        18169724928,
+        22949134336,
+        22949134336,
+        22949134336,
+        22949134336
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-ddp",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "ddp",
+      "hardware": "910B2",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "16eaf24b14ee572934d03ca5aa8b00aa39205efd12d0f1dc71b40224f5ff16b9",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-ddp-trace-2.pickle",
+      "events": 135330,
+      "step_boundaries": [
+        0,
+        1680,
+        29100,
+        55739,
+        82269,
+        108799,
+        135329
+      ],
+      "trace_init_peak": 6883246080,
+      "control_init_peak": 6883246080,
+      "trace_peaks": [
+        17208707072,
+        17208582656,
+        17208451072,
+        17208451072,
+        17208451072
+      ],
+      "trace_phases": [
+        "optimizer",
+        "forward",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.0014876190229107245,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        18169724928,
+        21072183296,
+        21072183296,
+        21072183296,
+        21072183296
+      ],
+      "control_peaks": [
+        17208707072,
+        17208459776,
+        17208459776,
+        17208459776,
+        17208459776
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        1
+      ],
+      "control_step3_miss_pct": 0.0014370399761265418,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        18169724928,
+        20759707648,
+        20759707648,
+        20759707648,
+        20759707648
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-ddp",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "ddp",
+      "hardware": "910B2",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "a85423340718ecb34e49db7b9d500b14054040435e050b58338702a1f1480e2c",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-ddp-trace-3.pickle",
+      "events": 135289,
+      "step_boundaries": [
+        0,
+        1680,
+        29100,
+        55698,
+        82228,
+        108758,
+        135288
+      ],
+      "trace_init_peak": 6883246080,
+      "control_init_peak": 6883246080,
+      "trace_peaks": [
+        17208707072,
+        17208459776,
+        17208459776,
+        17208459776,
+        17208459776
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.0014370399761265418,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        18169724928,
+        20759707648,
+        20759707648,
+        20759707648,
+        20759707648
+      ],
+      "control_peaks": [
+        17208707072,
+        17208459776,
+        17208459776,
+        17208459776,
+        17208459776
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        1
+      ],
+      "control_step3_miss_pct": 0.0014370399761265418,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        18169724928,
+        20759707648,
+        20759707648,
+        20759707648,
+        20759707648
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-tp2_dp2",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "tp2_dp2",
+      "hardware": "910B2",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "f51e51d914612bec62662e5cb2469da212a378c43f9968276a4e96db13cc54eb",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-tp2_dp2-trace-0.pickle",
+      "events": 80137,
+      "step_boundaries": [
+        0,
+        1505,
+        17648,
+        33333,
+        48934,
+        64535,
+        80136
+      ],
+      "trace_init_peak": 2917573632,
+      "control_init_peak": 2917573632,
+      "trace_peaks": [
+        7421702144,
+        7725361152,
+        7441443328,
+        7441443328,
+        7441443328
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        2
+      ],
+      "trace_step3_miss_pct": 3.675139820828921,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        7627341824,
+        9258926080,
+        9258926080,
+        9258926080,
+        9258926080
+      ],
+      "control_peaks": [
+        7421702144,
+        7769304064,
+        7441443328,
+        7441443328,
+        7441443328
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        2
+      ],
+      "control_step3_miss_pct": 4.219949860363714,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        7627341824,
+        9542041600,
+        9542041600,
+        9542041600,
+        9542041600
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-tp2_dp2",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "tp2_dp2",
+      "hardware": "910B2",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "fbafd2b5f16bf9044550a63bbf0ded7accedd52a33249b8b8fb788fa5bf450cf",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-tp2_dp2-trace-1.pickle",
+      "events": 80137,
+      "step_boundaries": [
+        0,
+        1505,
+        17648,
+        33333,
+        48934,
+        64535,
+        80136
+      ],
+      "trace_init_peak": 2917573632,
+      "control_init_peak": 2917573632,
+      "trace_peaks": [
+        7421702144,
+        7725361152,
+        7441443328,
+        7441443328,
+        7441443328
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        2
+      ],
+      "trace_step3_miss_pct": 3.675139820828921,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        7627341824,
+        9258926080,
+        9258926080,
+        9258926080,
+        9258926080
+      ],
+      "control_peaks": [
+        7421702144,
+        7725361152,
+        7441443328,
+        7441443328,
+        7441443328
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        2
+      ],
+      "control_step3_miss_pct": 3.675139820828921,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        7627341824,
+        9258926080,
+        9258926080,
+        9258926080,
+        9258926080
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-tp2_dp2",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "tp2_dp2",
+      "hardware": "910B2",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "32b03f000a63a450366295c6da7f4ea5297eb4b6fbd6830553908993bc5bc900",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-tp2_dp2-trace-2.pickle",
+      "events": 80101,
+      "step_boundaries": [
+        0,
+        1505,
+        17648,
+        33297,
+        48898,
+        64499,
+        80100
+      ],
+      "trace_init_peak": 2917573632,
+      "control_init_peak": 2917573632,
+      "trace_peaks": [
+        7421702144,
+        7410163200,
+        7410163200,
+        7410163200,
+        7410163200
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        1
+      ],
+      "trace_step3_miss_pct": 0.1554757086193348,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        7627341824,
+        8084520960,
+        8084520960,
+        8084520960,
+        8084520960
+      ],
+      "control_peaks": [
+        7421702144,
+        7410163200,
+        7410163200,
+        7410163200,
+        7410163200
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        1
+      ],
+      "control_step3_miss_pct": 0.1554757086193348,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        7627341824,
+        8084520960,
+        8084520960,
+        8084520960,
+        8084520960
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-tp2_dp2",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "tp2_dp2",
+      "hardware": "910B2",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "034a9138fed1a411e654aca407cf2504eec481d106a52bb15b0f6ed9233986b8",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-tp2_dp2-trace-3.pickle",
+      "events": 80137,
+      "step_boundaries": [
+        0,
+        1505,
+        17648,
+        33333,
+        48934,
+        64535,
+        80136
+      ],
+      "trace_init_peak": 2917573632,
+      "control_init_peak": 2917573632,
+      "trace_peaks": [
+        7421702144,
+        7725361152,
+        7441443328,
+        7441443328,
+        7441443328
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        2
+      ],
+      "trace_step3_miss_pct": 3.675139820828921,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        7627341824,
+        9258926080,
+        9258926080,
+        9258926080,
+        9258926080
+      ],
+      "control_peaks": [
+        7421702144,
+        7410163200,
+        7410163200,
+        7410163200,
+        7410163200
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        1
+      ],
+      "control_step3_miss_pct": 0.1554757086193348,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        7627341824,
+        8084520960,
+        8084520960,
+        8084520960,
+        8084520960
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-accelerate",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "accelerate",
+      "hardware": "910B2",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "4db698a91dab533d59c31d291df23e548d8a662452cc91c14934c8c841a74999",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-accelerate-trace-0.pickle",
+      "events": 80117,
+      "step_boundaries": [
+        0,
+        1316,
+        17634,
+        33295,
+        48902,
+        64509,
+        80116
+      ],
+      "trace_init_peak": 4440105984,
+      "control_init_peak": 4440105984,
+      "trace_peaks": [
+        13418797056,
+        13426089472,
+        13426089472,
+        13426089472,
+        13426089472
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        14126415872,
+        14126415872,
+        14126415872,
+        14126415872,
+        14126415872
+      ],
+      "control_peaks": [
+        13418797056,
+        13426089472,
+        13426089472,
+        13426089472,
+        13426089472
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        14126415872,
+        14126415872,
+        14126415872,
+        14126415872,
+        14126415872
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-accelerate",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "accelerate",
+      "hardware": "910B2",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "f9e2a39eacde8606297affcb191bbbd5cf9ffe31e2f7381a02643f2e23bbc735",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-accelerate-trace-1.pickle",
+      "events": 80133,
+      "step_boundaries": [
+        0,
+        1316,
+        17634,
+        33311,
+        48918,
+        64525,
+        80132
+      ],
+      "trace_init_peak": 4440105984,
+      "control_init_peak": 4440105984,
+      "trace_peaks": [
+        13418797056,
+        13428128256,
+        13428128256,
+        13428128256,
+        13428128256
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        14126415872,
+        15185477632,
+        15185477632,
+        15185477632,
+        15185477632
+      ],
+      "control_peaks": [
+        13418797056,
+        13427080192,
+        13427080192,
+        13427080192,
+        13427080192
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        14126415872,
+        14879293440,
+        14879293440,
+        14879293440,
+        14879293440
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-accelerate",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "accelerate",
+      "hardware": "910B2",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "f0f5aa5043888a331d2c5582fcf6ed81c458dbe35a45571da138976b70bf7401",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-accelerate-trace-2.pickle",
+      "events": 80133,
+      "step_boundaries": [
+        0,
+        1316,
+        17634,
+        33311,
+        48918,
+        64525,
+        80132
+      ],
+      "trace_init_peak": 4440105984,
+      "control_init_peak": 4440105984,
+      "trace_peaks": [
+        13418797056,
+        13428128256,
+        13428128256,
+        13428128256,
+        13428128256
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        14126415872,
+        15185477632,
+        15185477632,
+        15185477632,
+        15185477632
+      ],
+      "control_peaks": [
+        13418797056,
+        13428128256,
+        13428128256,
+        13428128256,
+        13428128256
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        14126415872,
+        15185477632,
+        15185477632,
+        15185477632,
+        15185477632
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-accelerate",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "accelerate",
+      "hardware": "910B2",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "c483c943353b19fce7ddf803b826bb2607a79178a0d2970d4b4426d9b0de77ba",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-accelerate-trace-3.pickle",
+      "events": 80117,
+      "step_boundaries": [
+        0,
+        1316,
+        17634,
+        33295,
+        48902,
+        64509,
+        80116
+      ],
+      "trace_init_peak": 4440105984,
+      "control_init_peak": 4440105984,
+      "trace_peaks": [
+        13418797056,
+        13426089472,
+        13426089472,
+        13426089472,
+        13426089472
+      ],
+      "trace_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        14126415872,
+        14126415872,
+        14126415872,
+        14126415872,
+        14126415872
+      ],
+      "control_peaks": [
+        13418797056,
+        13426089472,
+        13426089472,
+        13426089472,
+        13426089472
+      ],
+      "control_phases": [
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer",
+        "optimizer"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        14126415872,
+        14126415872,
+        14126415872,
+        14126415872,
+        14126415872
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-full2",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "full2",
+      "hardware": "910B2",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "10cda98886370559711be04184bd52ae8de0f873fb2344d73790389eda71adc0",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-full2-trace-0.pickle",
+      "events": 89328,
+      "step_boundaries": [
+        0,
+        1857,
+        19711,
+        37115,
+        54519,
+        71923,
+        89327
+      ],
+      "trace_init_peak": 2502154752,
+      "control_init_peak": 2502154752,
+      "trace_peaks": [
+        2796593664,
+        2935663616,
+        2935663616,
+        2935663616,
+        2935663616
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344
+      ],
+      "control_peaks": [
+        2796593664,
+        2935663616,
+        2935663616,
+        2935663616,
+        2935663616
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-full2",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "full2",
+      "hardware": "910B2",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "ccc5e4ace14a41c9475bdfde85d6d5f6e6b17539ab112b0cd776087bd8787361",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-full2-trace-1.pickle",
+      "events": 89328,
+      "step_boundaries": [
+        0,
+        1857,
+        19711,
+        37115,
+        54519,
+        71923,
+        89327
+      ],
+      "trace_init_peak": 2502154752,
+      "control_init_peak": 2502154752,
+      "trace_peaks": [
+        2796593664,
+        2935663616,
+        2935663616,
+        2935663616,
+        2935663616
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344
+      ],
+      "control_peaks": [
+        2796593664,
+        2935663616,
+        2935663616,
+        2935663616,
+        2935663616
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-full2",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "full2",
+      "hardware": "910B2",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "453bf1b49dd71eb8e7d6ef2f10d52287636c41da0242642a4b4620e9731bb695",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-full2-trace-2.pickle",
+      "events": 89328,
+      "step_boundaries": [
+        0,
+        1857,
+        19711,
+        37115,
+        54519,
+        71923,
+        89327
+      ],
+      "trace_init_peak": 2502154752,
+      "control_init_peak": 2502154752,
+      "trace_peaks": [
+        2796593664,
+        2935663616,
+        2935663616,
+        2935663616,
+        2935663616
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344
+      ],
+      "control_peaks": [
+        2796593664,
+        2935663616,
+        2935663616,
+        2935663616,
+        2935663616
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "t-full2",
+      "model": "TinyLlama-1.1B-Chat-v1.0",
+      "mode": "full2",
+      "hardware": "910B2",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "fa47db731c6e8772ee0c10b49f4c937cf041700e6901e10a0158fc0a65b0ca2e",
+      "snapshot": "2026-12-16/replay5/B2/actual/t-full2-trace-3.pickle",
+      "events": 89328,
+      "step_boundaries": [
+        0,
+        1857,
+        19711,
+        37115,
+        54519,
+        71923,
+        89327
+      ],
+      "trace_init_peak": 2502154752,
+      "control_init_peak": 2502154752,
+      "trace_peaks": [
+        2796593664,
+        2935663616,
+        2935663616,
+        2935663616,
+        2935663616
+      ],
+      "trace_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344
+      ],
+      "control_peaks": [
+        2796593664,
+        2935663616,
+        2935663616,
+        2935663616,
+        2935663616
+      ],
+      "control_phases": [
+        "optimizer",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344,
+        3978297344
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-hybrid2",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "hybrid2",
+      "hardware": "910B2",
+      "rank": 0,
+      "physical_device": 4,
+      "trace_device": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "6e5692b4af3fb47c6ce0ec064a9464f605c086efcd7e69febee20b7b34212d8e",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-hybrid2-trace-0.pickle",
+      "events": 148760,
+      "step_boundaries": [
+        0,
+        2536,
+        32329,
+        61438,
+        90545,
+        119652,
+        148759
+      ],
+      "trace_init_peak": 5309858304,
+      "control_init_peak": 5309858304,
+      "trace_peaks": [
+        9284530176,
+        12725905408,
+        12725905408,
+        12725905408,
+        12725905408
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13413384192,
+        15380512768,
+        15380512768,
+        15380512768,
+        15380512768
+      ],
+      "control_peaks": [
+        9284530176,
+        12725905408,
+        12725905408,
+        12725905408,
+        12725905408
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13413384192,
+        15380512768,
+        15380512768,
+        15380512768,
+        15380512768
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-hybrid2",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "hybrid2",
+      "hardware": "910B2",
+      "rank": 1,
+      "physical_device": 5,
+      "trace_device": 1,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "16f3102b721e77511ecd99573a89ac87f79f63b78fcfac84d4d8c85844385853",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-hybrid2-trace-1.pickle",
+      "events": 148760,
+      "step_boundaries": [
+        0,
+        2536,
+        32329,
+        61438,
+        90545,
+        119652,
+        148759
+      ],
+      "trace_init_peak": 5309858304,
+      "control_init_peak": 5309858304,
+      "trace_peaks": [
+        9284530176,
+        12725905408,
+        12725905408,
+        12725905408,
+        12725905408
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13413384192,
+        15380512768,
+        15380512768,
+        15380512768,
+        15380512768
+      ],
+      "control_peaks": [
+        9284530176,
+        12725905408,
+        12725905408,
+        12725905408,
+        12725905408
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13413384192,
+        15380512768,
+        15380512768,
+        15380512768,
+        15380512768
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-hybrid2",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "hybrid2",
+      "hardware": "910B2",
+      "rank": 2,
+      "physical_device": 6,
+      "trace_device": 2,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "003634709f156f2545586abab226ad2c97878306d707bcfb0afcc907c66fcd76",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-hybrid2-trace-2.pickle",
+      "events": 148760,
+      "step_boundaries": [
+        0,
+        2536,
+        32329,
+        61438,
+        90545,
+        119652,
+        148759
+      ],
+      "trace_init_peak": 5309858304,
+      "control_init_peak": 5309858304,
+      "trace_peaks": [
+        9284530176,
+        12725905408,
+        12725905408,
+        12725905408,
+        12725905408
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13413384192,
+        15380512768,
+        15380512768,
+        15380512768,
+        15380512768
+      ],
+      "control_peaks": [
+        9284530176,
+        12725905408,
+        12725905408,
+        12725905408,
+        12725905408
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13413384192,
+        15380512768,
+        15380512768,
+        15380512768,
+        15380512768
+      ]
+    },
+    {
+      "batch": "replay5/B2",
+      "case": "q-hybrid2",
+      "model": "Qwen3-1.7B-28L",
+      "mode": "hybrid2",
+      "hardware": "910B2",
+      "rank": 3,
+      "physical_device": 7,
+      "trace_device": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "versions": "2.10.0+cpu / 2.10.0.post7 / 5.19.0",
+      "sha256": "1fa2c6317d659fb612c999e2be5cd6b03b2dfab3013dfdb46ed3a793aaf0f116",
+      "snapshot": "2026-12-16/replay5/B2/actual/q-hybrid2-trace-3.pickle",
+      "events": 148760,
+      "step_boundaries": [
+        0,
+        2536,
+        32329,
+        61438,
+        90545,
+        119652,
+        148759
+      ],
+      "trace_init_peak": 5309858304,
+      "control_init_peak": 5309858304,
+      "trace_peaks": [
+        9284530176,
+        12725905408,
+        12725905408,
+        12725905408,
+        12725905408
+      ],
+      "trace_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "trace_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "trace_step3_miss_pct": 0.0,
+      "trace_late_range_pct": 0.0,
+      "trace_reserved": [
+        13413384192,
+        15380512768,
+        15380512768,
+        15380512768,
+        15380512768
+      ],
+      "control_peaks": [
+        9284530176,
+        12725905408,
+        12725905408,
+        12725905408,
+        12725905408
+      ],
+      "control_phases": [
+        "backward",
+        "backward",
+        "backward",
+        "backward",
+        "backward"
+      ],
+      "control_max_steps": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "control_step3_miss_pct": 0.0,
+      "control_late_range_pct": 0.0,
+      "control_reserved": [
+        13413384192,
+        15380512768,
+        15380512768,
+        15380512768,
+        15380512768
+      ]
+    }
+  ]
+}

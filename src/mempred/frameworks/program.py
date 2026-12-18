@@ -13,12 +13,16 @@ class ProgramRuntime(LedgerRuntime):
     def __init__(self, *args, spec: FrameworkSpec, **kwargs):
         super().__init__(*args, **kwargs)
         self.rules = spec.data["rules"]
+        self.unused_temporaries = {(phase, i) for phase, events in self.rules.items()
+                                   for i, event in enumerate(events) if event["action"] == "copy_temp"}
         self.live: dict[tuple[str, str], list[int]] = {}
+        self.deferred: set[int] = set()
         self.touched: dict[str, None] = {}
 
     def _run(self, phase: str, unit: str, *, final_use: bool = True) -> list[int]:
         self.touched[unit] = None
         u = self.units[unit]
+        retained = set()
 
         def key(name):
             return ("" if name.startswith("@") else unit, name)
@@ -37,7 +41,7 @@ class ProgramRuntime(LedgerRuntime):
             if name == "resident":
                 raise ValueError("Cannot release resident weights")
             del self.live[key(name)]
-            return [bid for bid in ids if not self.g.blocks[bid].resident
+            return [bid for bid in ids if not self.g.blocks[bid].resident and bid not in self.deferred and bid not in retained
                     and not any(bid in other for other in self.live.values())]
 
         grads = self.live.get(key("full_grad"), [])
@@ -58,7 +62,7 @@ class ProgramRuntime(LedgerRuntime):
             "last_micro": self.last_micro,
         }
         binding = None
-        for event in self.rules[phase]:
+        for index, event in enumerate(self.rules[phase]):
             if not fnmatchcase(unit, event.get("unit", "*")):
                 continue
             if "when" in event and not conditions[event["when"]]:
@@ -68,6 +72,10 @@ class ProgramRuntime(LedgerRuntime):
             if "if_absent" in event and key(event["if_absent"]) in self.live:
                 continue
             action = event["action"]
+            if action in ("allocate", "copy_temp"):
+                dtype = event["dtype"]
+                if dtype in ("compute", "weight", "grad", "reduce"):
+                    dtype = getattr(self.p, dtype + "_dtype")
             name = event.get("name", event.get("target"))
             op = f"{event.get('label', action + '.' + name)}.{unit}"
             if action in ("allocate", "alias"):
@@ -79,17 +87,45 @@ class ProgramRuntime(LedgerRuntime):
                     size = eval_dim_expr(event["bytes"], env)
                     if size <= 0:
                         raise ValueError(f"{phase}.{unit}: {name} must have positive size")
-                    dtype = event["dtype"]
-                    if dtype in ("compute", "weight", "grad", "reduce"):
-                        dtype = getattr(self.p, dtype + "_dtype")
                     bid = self.g.temp(op, size, module=unit, category=event["category"], dtype=dtype,
                                       external=True, pinned=True)
                     self.live[key(name)] = [bid]
+            elif action == "copy_temp":
+                # Evaluate the expression while both operands live. The temporary
+                # dies after the consuming copy, before the next framework event.
+                def elements(ids):
+                    count = 0
+                    for bid in ids:
+                        block = self.g.blocks[bid]
+                        width = dtype_width(block.dtype)
+                        if not width or block.nbytes % width:
+                            raise ValueError(f"{op}: non-integral element count for {block.name}")
+                        count += block.nbytes // width
+                    return count
+
+                src, dst = read(event["source"]), read(event["target"])
+                numel = elements(src)
+                if not numel or numel != elements(dst):
+                    raise ValueError(f"{op}: copy_temp needs equal element counts, no broadcasting")
+                temp = self.g.temp(op, numel * dtype_width(dtype), module=unit, inputs=src,
+                                   shape=(numel,), category="workspace", dtype=dtype,
+                                   external=True, pinned=True, note=event["site"])
+                self.g.emit(op + ".copy", module=unit, inputs=[temp, *dst], free_ids=[temp],
+                            external=True, note=event["site"])
+                block = self.g.blocks[temp]
+                for eid in (block.born_event, block.last_event):
+                    self.g.backend.record(f"{op} ({event['site']})", eid, block.nbytes, 0,
+                                          "copy_temp held through the consuming copy", site=event["site"])
+                self.unused_temporaries.discard((phase, index))
             elif action == "bind":
                 if binding is not None:
                     raise ValueError(f"{phase}.{unit}: multiple weight bindings")
                 binding = name
             elif action == "release":
+                if event.get("until") == "final_callback":
+                    self.deferred.update(b for b in read(name) if not self.g.blocks[b].resident)
+                elif event.get("until") == "phase_end":
+                    retained.update(b for b in read(name) if not self.g.blocks[b].resident)
                 self.g.emit(op, module=unit, free_ids=drop(name), external=True)
             elif action == "publish":
                 # Hand ownership to the optimizer, or accumulate into a pre-existing gradient.
@@ -99,7 +135,9 @@ class ProgramRuntime(LedgerRuntime):
                 owned = drop(name)
                 if len(owned) != len(ids):
                     raise ValueError(f"{phase}.{unit}: publish requires exclusive ownership of {name}")
-                previous = self.accum_grads.get(unit) or self.resident_grad_by_unit.get(unit)
+                previous = self.accum_grads.get(unit)
+                if previous is None and not self.rs.separate_param_grad_copy:
+                    previous = self.resident_grad_by_unit.get(unit)
                 if previous:
                     self.g.emit(op, module=unit, inputs=previous + ids, free_ids=ids, external=True)
                 else:
@@ -111,6 +149,10 @@ class ProgramRuntime(LedgerRuntime):
                     inputs = read(event["source"]) + inputs
                 self.g.emit(op, module=unit, inputs=inputs, external=True)
 
+        if retained:
+            live = {bid for ids in self.live.values() for bid in ids}
+            self.g.emit("phase.drop_references", module=unit, inputs=sorted(retained),
+                        free_ids=sorted(retained - live - self.deferred), external=True)
         if phase in ("pre_forward", "pre_backward"):
             if binding is None:
                 raise ValueError(f"{phase}.{unit}: explicitly bind weights or 'none'")
@@ -140,8 +182,15 @@ class ProgramRuntime(LedgerRuntime):
     def boundary(self, phase: str):
         for unit in self.touched:
             self._run(phase, unit)
+        if phase == "final_callback" and self.deferred:
+            live = {bid for ids in self.live.values() for bid in ids}
+            self.g.emit("callback.drop_references", inputs=sorted(self.deferred),
+                        free_ids=sorted(self.deferred - live), external=True)
+            self.deferred.clear()
 
     def finish_step(self):
+        if self.deferred:
+            raise ValueError("Missing final callback for retained storage")
         if self.live:
             raise ValueError(f"Unreleased framework storage at end of step: {list(self.live)}")
         self.touched.clear()

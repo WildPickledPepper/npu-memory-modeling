@@ -7,16 +7,30 @@
    - 遇到新架构、新算子、自定义 Kernel 或不同版本 `transformers` 源码，直接在计算图 IR 中使用 PyTorch ATen 原语或 `custom_op` 表达，无需改动预测工具代码。
 2. **框架侧（Agent 核验源码，程序执行存储事件）**：
    - 新框架用 `framework_profile: "custom"`。Agent 核对版本、封装代码、实际配置及生效分支，用 `RuntimeSpec` 声明放置规则，再用 `FrameworkSpec` 描述聚合、拷贝、复用、释放和梯度交接。详见 [Skill 操作指南](skills/npu-memory-modeling/references/framework_program.md)。
-   - 未指定框架不再默认使用 FSDP2。复现旧基线时显式选择预设。仅有旧 `RuntimeSpec` 的自定义方案必须显式允许假设，报告标为情景估算。
+   - 未指定框架不再默认使用 FSDP2。复现旧基线时显式选择预设。仅提供旧 `RuntimeSpec` 时，报告会标明采用的预设调度假设。
    - **彻底移除**经验 `reserved` 倍率、实测残余常数（`base_runtime_bytes` 默认 `0`）与个案特判。
 
-核心分解：**`每卡峰值 = 常驻静态底座 (Y1..Y7) + 计算图内/图外运行时事件瞬时动态`**，以每卡逻辑 `allocated` 字节为精确预测口径，对 `reserved` 仅给出物理下界（`>= allocated`）并在 `unknown_items` 明示碎片与厂商库工作区等未建模项。
+每卡逻辑显存（`allocated`）峰值取同一时刻所有存活存储的总和的最大值。对分配器保留量（`reserved`）仅给出下界，在 `unknown_items` 中说明碎片和厂商库工作区等未建模项。
+
+每次预测都会检查输入依据和部分存储行为。用 [check-framework 的跨函数检查](skills/npu-memory-modeling/references/framework_program.md) 查看未跟踪的调用和复制时可能产生的临时张量。旧配置请按[事实核验说明](skills/npu-memory-modeling/references/fact_pipeline.md)重新提取，逐项复核问题及后端算子的精度。
 
 前、反向可分别预取后续 `k` 个包装单元。单副本下如需保留归约分片到反向结束，须显式声明运行时规则。具体语义和验证边界见[显存建模](docs/显存建模.md)。
 
 ## 快速上手（Skill 入口脚本 & CLI）
 
-正式预测先走[事实提取与证据核验](skills/npu-memory-modeling/references/fact_pipeline.md)。`predict` 和 Python `run_prediction` 默认要求已提取的训练事实和复核过的框架程序。只传图和预设不再返回峰值。缺少公开实现时先查对应版本，`fetch-source` 可单独下载并记录结果；预测本身不联网。核验后仍需估算时，显式传入 `--allow-assumptions --source-lookup lookup.json --facts facts.json`。`sensitivity` 只做风险排序，不封存为正式预测。
+给定训练计算图和卡数，用 `search` 搜索单卡峰值最低的配置。以下命令在仓库根目录执行。
+
+```bash
+python skills/npu-memory-modeling/scripts/predict_memory.py search --model-graph skills/npu-memory-modeling/examples/qwen25_0.5b_graph.json --cards 4 --out outputs/search.json
+```
+
+默认保持全局批量、模型、序列长度和精度不变。需要指定训练方案时传 `--plan`。可用 `--global-batch 8 --space configs/search/four-card.json` 试算包含 CPU 卸载的组合。用 `--budget 12` 限制成功试算次数，`--capacity-gib` 设置每卡 allocated 预算。默认跑完定义的搜索空间。结果文件须为新路径，`best.plan` 和 `best.graph` 可分别保存为训练计划和计算图。搜索报告包含假设、未覆盖项、逐卡峰值和候选排序，按[搜索范围与验收说明](docs/显存建模.md#按峰值归因搜索训练配置)解读。
+
+预测使用[统一流程](docs/显存建模.md#统一预测流程)。`predict` 可直接接收原始配置和源码，也可用 `--facts` 复用校验过的索引。预设和自定义框架都会检查调用链、报告假设并试算可能改变峰值的因素。材料不全时仍可按已提供的计划计算，已知事实冲突会报错。缺少公开实现时先查对应版本，预测本身不联网。可按下例运行，再查看 `prediction_summary.json` 中的 `framework_profile.audit.review_queue`。
+
+```bash
+python skills/npu-memory-modeling/scripts/predict_memory.py predict --evidence-root skills/npu-memory-modeling/examples --config demo_train_args.json --source demo_trainer.py --model-graph skills/npu-memory-modeling/examples/qwen25_0.5b_graph.json --plan skills/npu-memory-modeling/examples/demo_plan.json --framework-spec skills/npu-memory-modeling/examples/demo_framework.json --out outputs/demo-prediction
+```
 
 ```bash
 # 1. 纯 AST 离线提取开源 modeling_*.py 与训练脚本的客观结构事实（不执行代码）
@@ -54,8 +68,8 @@ python skills/npu-memory-modeling/scripts/predict_memory.py static --compact \
   --plan skills/npu-memory-modeling/examples/resnet50_plan.json
 
 pytest -v tests/
-python skills/npu-memory-modeling/scripts/predict_memory.py benchmark-heldout --out outputs/heldout-dense-benchmark
-python skills/npu-memory-modeling/scripts/predict_memory.py benchmark-public --out outputs/public-benchmarks
+python benchmarks/run_heldout_dense_benchmark.py --out outputs/heldout-dense-benchmark
+python benchmarks/run_public_snapshots.py --out outputs/public-benchmarks
 ```
 
 ## 开源与公开实测验证摘要（零经验常数）

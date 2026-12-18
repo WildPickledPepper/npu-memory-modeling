@@ -4,13 +4,13 @@
 
 **FrameworkSpec verification:** `tests/test_framework_program.py` uses a synthetic trainer, not device measurements. On one unchanged projection graph, releasing packed weights at copy-out versus retaining both buffers through reduction moves the predicted peak from projection backward to reduction. Tests also check alias storage, missing or stale evidence and invalid releases. This verifies program execution, not independent accuracy on a new trainer.
 
-**Blind component check:** [Horovod, MMCV and FairScale](../../../experiments/2026-12-16-framework-blind/README.md) — six sealed programs, two CPU/Gloo ranks, two steps. Post-backward increments matched exactly. A follow-up using the original sealed predictions measured whole-step tensor storage (0.07818% MAPE, 24/24 stage matches, 0/24 byte-exact). These are CPU observations of a small harness, not accelerator allocator peaks.
+**Blind component check:** [Horovod, MMCV and FairScale](../../experiments/2026-12-16-framework-blind/README.md) — six sealed programs, two CPU/Gloo ranks, two steps. Post-backward increments matched exactly. A follow-up using the original sealed predictions measured whole-step tensor storage (0.07818% MAPE, 24/24 stage matches, 0/24 byte-exact). These are CPU observations of a small harness, not accelerator allocator peaks.
 
 All predictions below run **completely offline** using the model-agnostic `ModelGraphSpec` IR + ATen operator primitives (`src/mempred/ops.py`) and version-pinned framework runtimes (`src/mempred/frameworks/`), with **zero empirical multipliers, zero measured residual constants (`base_runtime_bytes = 0`), and zero snapshot-fitted workarounds**.
 
 ## 1. Held-Out Open-Source Dense Causal LM Suite (Ascend 910B2, 6 Models / 12 Cases)
 
-Protocol: `pytorch_2.10_fsdp2` / `pytorch_2.x_single` (`transformers 5.19` BF16, eager attention, raw FP32 cross-entropy with `del logits`, `AdamW(foreach=True)`, single-card & 4-card FSDP2 with/without `CPUOffloadPolicy`). Benchmark command: `python ./scripts/predict_memory.py benchmark-heldout --out outputs/heldout-dense-benchmark`.
+Protocol: `pytorch_2.10_fsdp2` / `pytorch_2.x_single` (`transformers 5.19` BF16, eager attention, raw FP32 cross-entropy with `del logits`, `AdamW(foreach=True)`, single-card & 4-card FSDP2 with/without `CPUOffloadPolicy`). Benchmark command: `python benchmarks/run_heldout_dense_benchmark.py --out outputs/heldout-dense-benchmark`.
 
 - **Parameter Count Match**: **6 / 6** exact to the element
 - **Post-inspection regression, not a fresh blind test**: per-device `allocated` MAPE **0.81%** (max absolute error **2.09%**). Compare the predicted steady peak with the step-3 counter, not the snapshot maximum.

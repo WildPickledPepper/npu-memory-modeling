@@ -1,0 +1,5874 @@
+{
+  "units": "bytes",
+  "notes": "GA cases use consecutive 3-step windows in one run; gradient sync every microbatch, microbatch size 1. The fine wrap uses prefetch depth 1. Independent nodes, no cross-node training.",
+  "ranks": [
+    {
+      "case": "ga1",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 0,
+      "device": 4,
+      "logical": 0,
+      "steps": [
+        {
+          "step": 1,
+          "base": 1397826560,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 3590285824,
+                "reserved": 10297016320,
+                "end": 1554606592
+              },
+              "backward": {
+                "allocated": 7631174656,
+                "reserved": 14671675392,
+                "end": 2795624448
+              },
+              "loss": 12.487716674804688
+            }
+          ],
+          "forward": {
+            "allocated": 3590285824,
+            "reserved": 10297016320,
+            "end": 1554606592
+          },
+          "backward": {
+            "allocated": 7631174656,
+            "reserved": 14671675392,
+            "end": 2795624448
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 12.524864196777344
+            }
+          ],
+          "forward": {
+            "allocated": 6387993088,
+            "reserved": 14671675392,
+            "end": 4352313856
+          },
+          "backward": {
+            "allocated": 10427854848,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 12.466011047363281
+            }
+          ],
+          "forward": {
+            "allocated": 6387993088,
+            "reserved": 14671675392,
+            "end": 4352313856
+          },
+          "backward": {
+            "allocated": 10427854848,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 1,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga1",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 1,
+      "device": 5,
+      "logical": 1,
+      "steps": [
+        {
+          "step": 1,
+          "base": 1397826560,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 3590285824,
+                "reserved": 10297016320,
+                "end": 1554606592
+              },
+              "backward": {
+                "allocated": 7631174656,
+                "reserved": 14671675392,
+                "end": 2795624448
+              },
+              "loss": 12.606383323669434
+            }
+          ],
+          "forward": {
+            "allocated": 3590285824,
+            "reserved": 10297016320,
+            "end": 1554606592
+          },
+          "backward": {
+            "allocated": 7631174656,
+            "reserved": 14671675392,
+            "end": 2795624448
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 12.583160400390625
+            }
+          ],
+          "forward": {
+            "allocated": 6387993088,
+            "reserved": 14671675392,
+            "end": 4352313856
+          },
+          "backward": {
+            "allocated": 10427854848,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 12.567719459533691
+            }
+          ],
+          "forward": {
+            "allocated": 6387993088,
+            "reserved": 14671675392,
+            "end": 4352313856
+          },
+          "backward": {
+            "allocated": 10427854848,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 1,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga1",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 2,
+      "device": 6,
+      "logical": 2,
+      "steps": [
+        {
+          "step": 1,
+          "base": 1397826560,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 3590285824,
+                "reserved": 10297016320,
+                "end": 1554606592
+              },
+              "backward": {
+                "allocated": 7631174656,
+                "reserved": 14671675392,
+                "end": 2795624448
+              },
+              "loss": 12.675809860229492
+            }
+          ],
+          "forward": {
+            "allocated": 3590285824,
+            "reserved": 10297016320,
+            "end": 1554606592
+          },
+          "backward": {
+            "allocated": 7631174656,
+            "reserved": 14671675392,
+            "end": 2795624448
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 12.58342170715332
+            }
+          ],
+          "forward": {
+            "allocated": 6387993088,
+            "reserved": 14671675392,
+            "end": 4352313856
+          },
+          "backward": {
+            "allocated": 10427854848,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 12.475058555603027
+            }
+          ],
+          "forward": {
+            "allocated": 6387993088,
+            "reserved": 14671675392,
+            "end": 4352313856
+          },
+          "backward": {
+            "allocated": 10427854848,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 1,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga1",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 3,
+      "device": 7,
+      "logical": 3,
+      "steps": [
+        {
+          "step": 1,
+          "base": 1397826560,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 3590285824,
+                "reserved": 10297016320,
+                "end": 1554606592
+              },
+              "backward": {
+                "allocated": 7631174656,
+                "reserved": 14671675392,
+                "end": 2795624448
+              },
+              "loss": 12.455488204956055
+            }
+          ],
+          "forward": {
+            "allocated": 3590285824,
+            "reserved": 10297016320,
+            "end": 1554606592
+          },
+          "backward": {
+            "allocated": 7631174656,
+            "reserved": 14671675392,
+            "end": 2795624448
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 12.692805290222168
+            }
+          ],
+          "forward": {
+            "allocated": 6387993088,
+            "reserved": 14671675392,
+            "end": 4352313856
+          },
+          "backward": {
+            "allocated": 10427854848,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 12.585038185119629
+            }
+          ],
+          "forward": {
+            "allocated": 6387993088,
+            "reserved": 14671675392,
+            "end": 4352313856
+          },
+          "backward": {
+            "allocated": 10427854848,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 1,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 0,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga2",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 0,
+      "device": 4,
+      "logical": 0,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.285761833190918
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.296441078186035
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.335226535797119
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.260538578033447
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.262836933135986
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.334095001220703
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 2,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga2",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 1,
+      "device": 5,
+      "logical": 1,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.288022041320801
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.293220043182373
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.233933925628662
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.3311028480529785
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.240674018859863
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.28778600692749
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 2,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga2",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 2,
+      "device": 6,
+      "logical": 2,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.220037937164307
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.305800914764404
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.330231666564941
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.213902473449707
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.270665645599365
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.349673271179199
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 2,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga2",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 3,
+      "device": 7,
+      "logical": 3,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.2808732986450195
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.2757086753845215
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.234728813171387
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.3108062744140625
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.303863048553467
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 6.375293731689453
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 2,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 3,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga4",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 0,
+      "device": 4,
+      "logical": 0,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.165003776550293
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1494321823120117
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.147941827774048
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1478941440582275
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.146401882171631
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1249938011169434
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1476259231567383
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.105045795440674
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.127321481704712
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.139629602432251
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.135798215866089
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.13818097114563
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 4,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 6,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga4",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 1,
+      "device": 5,
+      "logical": 1,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1703503131866455
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1099395751953125
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.139852523803711
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.139493227005005
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1540167331695557
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.136930227279663
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1743879318237305
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.165224313735962
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1727561950683594
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1899211406707764
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1645326614379883
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1692616939544678
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 4,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 6,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga4",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 2,
+      "device": 6,
+      "logical": 2,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1601274013519287
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.190279483795166
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.159322738647461
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1797118186950684
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1691300868988037
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.149167776107788
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.177529811859131
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.126077175140381
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.177027940750122
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1184794902801514
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.156290054321289
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1496822834014893
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 4,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 6,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga4",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 3,
+      "device": 7,
+      "logical": 3,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1336209774017334
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1677792072296143
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1527068614959717
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.09692120552063
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1179089546203613
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.091189384460449
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.146240711212158
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1329963207244873
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1535279750823975
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.1186769008636475
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.117553234100342
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 3.131809711456299
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 4,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 6,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga8",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 0,
+      "device": 4,
+      "logical": 0,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5818979740142822
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5768367052078247
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5541685819625854
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.558925986289978
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5700602531433105
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5466498136520386
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5672028064727783
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5632128715515137
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.564742922782898
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5752583742141724
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5645034313201904
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.6015976667404175
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5665266513824463
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5764023065567017
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.581395149230957
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5902982950210571
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5771485567092896
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.565084457397461
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5596920251846313
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5736678838729858
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5502501726150513
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.577499270439148
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5710757970809937
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5599236488342285
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 8,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 9,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga8",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 1,
+      "device": 5,
+      "logical": 1,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5752195119857788
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5815274715423584
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5687401294708252
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5614055395126343
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5568981170654297
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5657010078430176
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5685396194458008
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5636340379714966
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5588288307189941
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.57219398021698
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.559726595878601
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5617914199829102
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.568861484527588
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.571943998336792
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5714975595474243
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5732489824295044
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5856877565383911
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5747822523117065
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.570234775543213
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5963324308395386
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5713270902633667
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5683553218841553
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5955756902694702
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.56529700756073
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 8,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 9,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga8",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 2,
+      "device": 6,
+      "logical": 2,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5765423774719238
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5804764032363892
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5698226690292358
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5641804933547974
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5612231492996216
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5719647407531738
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5529285669326782
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.56369948387146
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5656681060791016
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5744988918304443
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5776267051696777
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5810503959655762
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5666097402572632
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5644636154174805
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5633388757705688
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5850939750671387
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5682449340820312
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.570004940032959
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.580597996711731
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5795910358428955
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5709185600280762
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5759687423706055
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5808534622192383
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.574480652809143
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 8,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 9,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "ga8",
+      "name": "Llama-3.1-8B-8L",
+      "rank": 3,
+      "device": 7,
+      "logical": 3,
+      "steps": [
+        {
+          "step": 1,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5888941287994385
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5791712999343872
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5661890506744385
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5646281242370605
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5721737146377563
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5786994695663452
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5564789772033691
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.570422887802124
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 2,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.567009687423706
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5754107236862183
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5786722898483276
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5760902166366577
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5576025247573853
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5845375061035156
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5667539834976196
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5747125148773193
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        },
+        {
+          "step": 3,
+          "base": 4194506752,
+          "microbatches": [
+            {
+              "index": 0,
+              "forward": {
+                "allocated": 6387993088,
+                "reserved": 14671675392,
+                "end": 4352313856
+              },
+              "backward": {
+                "allocated": 10427854848,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5780096054077148
+            },
+            {
+              "index": 1,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5654027462005615
+            },
+            {
+              "index": 2,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5583289861679077
+            },
+            {
+              "index": 3,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.564967155456543
+            },
+            {
+              "index": 4,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5671675205230713
+            },
+            {
+              "index": 5,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5763951539993286
+            },
+            {
+              "index": 6,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.5734002590179443
+            },
+            {
+              "index": 7,
+              "forward": {
+                "allocated": 7785785344,
+                "reserved": 14671675392,
+                "end": 5750106112
+              },
+              "backward": {
+                "allocated": 10690523648,
+                "reserved": 14671675392,
+                "end": 5592304640
+              },
+              "loss": 1.57675039768219
+            }
+          ],
+          "forward": {
+            "allocated": 7785785344,
+            "reserved": 14671675392,
+            "end": 5750106112
+          },
+          "backward": {
+            "allocated": 10690523648,
+            "reserved": 14671675392,
+            "end": 5592304640
+          },
+          "optimizer": {
+            "allocated": 6991669760,
+            "reserved": 14671675392,
+            "end": 5592299008
+          },
+          "zero_grad": {
+            "allocated": 5592299008,
+            "reserved": 14671675392,
+            "end": 4194506752
+          }
+        }
+      ],
+      "config_sha256": "86a2d52452b67a56049732447a03ab6a7ade63a5fc42e21dcece5126592476c6",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.19.0"
+      ],
+      "gradient_accumulation": 8,
+      "gradient_sync": "every_microbatch",
+      "step_offset": 9,
+      "sequence": 256,
+      "checkpoint": true,
+      "hardware": "910B4",
+      "framework": "PyTorch",
+      "shards": 4,
+      "wrapped_count": null
+    },
+    {
+      "case": "fine",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 0,
+      "device": 4,
+      "logical": 0,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1127332864,
+            "reserved": 2933915648,
+            "end": 812764160
+          },
+          "backward": {
+            "allocated": 2871349248,
+            "reserved": 4968153088,
+            "end": 1115384832
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5005901824,
+            "end": 2227400704
+          },
+          "loss": 10.808270454406738,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5005901824,
+            "end": 1675762176
+          },
+          "seconds": 3.783450120128691
+        },
+        {
+          "step": 2,
+          "base": 1675762176,
+          "forward": {
+            "allocated": 2233059328,
+            "reserved": 5005901824,
+            "end": 1919541248
+          },
+          "backward": {
+            "allocated": 3979170304,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "loss": 10.744124412536621,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5039456256,
+            "end": 1675762176
+          },
+          "seconds": 0.6786914900876582
+        },
+        {
+          "step": 3,
+          "base": 1675762176,
+          "forward": {
+            "allocated": 2233059328,
+            "reserved": 5039456256,
+            "end": 1919541248
+          },
+          "backward": {
+            "allocated": 3979170304,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "loss": 10.762833595275879,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5039456256,
+            "end": 1675762176
+          },
+          "seconds": 1.1713433498516679
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 1,
+      "backward_prefetch": 1,
+      "wrapping": [
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm",
+        "model.layers.{*}.self_attn",
+        "model.layers.{*}.mlp"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 48
+    },
+    {
+      "case": "fine",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 1,
+      "device": 5,
+      "logical": 1,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1127332864,
+            "reserved": 2933915648,
+            "end": 812764160
+          },
+          "backward": {
+            "allocated": 2871349248,
+            "reserved": 4968153088,
+            "end": 1115384832
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5005901824,
+            "end": 2227400704
+          },
+          "loss": 10.778923988342285,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5005901824,
+            "end": 1675762176
+          },
+          "seconds": 3.622751569841057
+        },
+        {
+          "step": 2,
+          "base": 1675762176,
+          "forward": {
+            "allocated": 2233059328,
+            "reserved": 5005901824,
+            "end": 1919541248
+          },
+          "backward": {
+            "allocated": 3979170304,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "loss": 10.770684242248535,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5039456256,
+            "end": 1675762176
+          },
+          "seconds": 0.6641314700245857
+        },
+        {
+          "step": 3,
+          "base": 1675762176,
+          "forward": {
+            "allocated": 2233059328,
+            "reserved": 5039456256,
+            "end": 1919541248
+          },
+          "backward": {
+            "allocated": 3979170304,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "loss": 10.77223014831543,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5039456256,
+            "end": 1675762176
+          },
+          "seconds": 1.173414499964565
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 1,
+      "backward_prefetch": 1,
+      "wrapping": [
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm",
+        "model.layers.{*}.self_attn",
+        "model.layers.{*}.mlp"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 48
+    },
+    {
+      "case": "fine",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 2,
+      "device": 6,
+      "logical": 2,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1127332864,
+            "reserved": 2933915648,
+            "end": 812764160
+          },
+          "backward": {
+            "allocated": 2871349248,
+            "reserved": 4968153088,
+            "end": 1115384832
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5005901824,
+            "end": 2227400704
+          },
+          "loss": 10.818923950195312,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5005901824,
+            "end": 1675762176
+          },
+          "seconds": 3.7861886601895094
+        },
+        {
+          "step": 2,
+          "base": 1675762176,
+          "forward": {
+            "allocated": 2233059328,
+            "reserved": 5005901824,
+            "end": 1919541248
+          },
+          "backward": {
+            "allocated": 3979170304,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "loss": 10.781582832336426,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5039456256,
+            "end": 1675762176
+          },
+          "seconds": 0.6783250602893531
+        },
+        {
+          "step": 3,
+          "base": 1675762176,
+          "forward": {
+            "allocated": 2233059328,
+            "reserved": 5039456256,
+            "end": 1919541248
+          },
+          "backward": {
+            "allocated": 3979170304,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "loss": 10.813874244689941,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5039456256,
+            "end": 1675762176
+          },
+          "seconds": 1.171095959842205
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 1,
+      "backward_prefetch": 1,
+      "wrapping": [
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm",
+        "model.layers.{*}.self_attn",
+        "model.layers.{*}.mlp"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 48
+    },
+    {
+      "case": "fine",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 3,
+      "device": 7,
+      "logical": 3,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1127332864,
+            "reserved": 2933915648,
+            "end": 812764160
+          },
+          "backward": {
+            "allocated": 2871349248,
+            "reserved": 4968153088,
+            "end": 1115384832
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5005901824,
+            "end": 2227400704
+          },
+          "loss": 10.791213989257812,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5005901824,
+            "end": 1675762176
+          },
+          "seconds": 3.833689489867538
+        },
+        {
+          "step": 2,
+          "base": 1675762176,
+          "forward": {
+            "allocated": 2233059328,
+            "reserved": 5005901824,
+            "end": 1919541248
+          },
+          "backward": {
+            "allocated": 3979170304,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "loss": 10.765984535217285,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5039456256,
+            "end": 1675762176
+          },
+          "seconds": 0.6609699502587318
+        },
+        {
+          "step": 3,
+          "base": 1675762176,
+          "forward": {
+            "allocated": 2233059328,
+            "reserved": 5039456256,
+            "end": 1919541248
+          },
+          "backward": {
+            "allocated": 3979170304,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "optimizer": {
+            "allocated": 2777528832,
+            "reserved": 5039456256,
+            "end": 2227400704
+          },
+          "loss": 10.780902862548828,
+          "zero_grad": {
+            "allocated": 2227400704,
+            "reserved": 5039456256,
+            "end": 1675762176
+          },
+          "seconds": 1.1746077998541296
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 1,
+      "backward_prefetch": 1,
+      "wrapping": [
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm",
+        "model.layers.{*}.self_attn",
+        "model.layers.{*}.mlp"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 48
+    },
+    {
+      "case": "pf0",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 0,
+      "device": 4,
+      "logical": 0,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1193211904,
+            "reserved": 3003121664,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 2993205248,
+            "reserved": 5003804672,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5041553408,
+            "end": 2250144256
+          },
+          "loss": 10.808270454406738,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5041553408,
+            "end": 1675505152
+          },
+          "seconds": 3.527063670102507
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2303918080,
+            "reserved": 5041553408,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.744123458862305,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.5416573300026357
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2303918080,
+            "reserved": 5177868288,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.762832641601562,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.9735738099552691
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 0,
+      "backward_prefetch": 0,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    },
+    {
+      "case": "pf0",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 1,
+      "device": 5,
+      "logical": 1,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1193211904,
+            "reserved": 3003121664,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 2993205248,
+            "reserved": 5003804672,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5041553408,
+            "end": 2250144256
+          },
+          "loss": 10.778923988342285,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5041553408,
+            "end": 1675505152
+          },
+          "seconds": 3.418844500090927
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2303918080,
+            "reserved": 5041553408,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.770683288574219,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.5637352098710835
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2303918080,
+            "reserved": 5177868288,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.77223014831543,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.9745834399946034
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 0,
+      "backward_prefetch": 0,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    },
+    {
+      "case": "pf0",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 2,
+      "device": 6,
+      "logical": 2,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1193211904,
+            "reserved": 3003121664,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 2993205248,
+            "reserved": 5003804672,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5041553408,
+            "end": 2250144256
+          },
+          "loss": 10.81892204284668,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5041553408,
+            "end": 1675505152
+          },
+          "seconds": 3.34896531002596
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2303918080,
+            "reserved": 5041553408,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.781583786010742,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.5871497998014092
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2303918080,
+            "reserved": 5177868288,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.813872337341309,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.9751295996829867
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 0,
+      "backward_prefetch": 0,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    },
+    {
+      "case": "pf0",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 3,
+      "device": 7,
+      "logical": 3,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1193211904,
+            "reserved": 3003121664,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 2993205248,
+            "reserved": 5003804672,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5041553408,
+            "end": 2250144256
+          },
+          "loss": 10.791213035583496,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5041553408,
+            "end": 1675505152
+          },
+          "seconds": 3.486211030278355
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2303918080,
+            "reserved": 5041553408,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.765984535217285,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.5590733801946044
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2303918080,
+            "reserved": 5177868288,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.780902862548828,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.9760860502719879
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 0,
+      "backward_prefetch": 0,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    },
+    {
+      "case": "pf1",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 0,
+      "device": 4,
+      "logical": 0,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1277106176,
+            "reserved": 3003121664,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 2993205248,
+            "reserved": 5003804672,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5041553408,
+            "end": 2250144256
+          },
+          "loss": 10.808273315429688,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5041553408,
+            "end": 1675505152
+          },
+          "seconds": 3.662823819555342
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2387812352,
+            "reserved": 5041553408,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.744123458862305,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.5657906103879213
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2387812352,
+            "reserved": 5177868288,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.762835502624512,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.9823472900316119
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 1,
+      "backward_prefetch": 1,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    },
+    {
+      "case": "pf1",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 1,
+      "device": 5,
+      "logical": 1,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1277106176,
+            "reserved": 3003121664,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 2993205248,
+            "reserved": 5003804672,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5041553408,
+            "end": 2250144256
+          },
+          "loss": 10.778923988342285,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5041553408,
+            "end": 1675505152
+          },
+          "seconds": 3.4545433102175593
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2387812352,
+            "reserved": 5041553408,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.770682334899902,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.5893959803506732
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2387812352,
+            "reserved": 5177868288,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.772228240966797,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.982204960193485
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 1,
+      "backward_prefetch": 1,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    },
+    {
+      "case": "pf1",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 2,
+      "device": 6,
+      "logical": 2,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1277106176,
+            "reserved": 3003121664,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 2993205248,
+            "reserved": 5003804672,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5041553408,
+            "end": 2250144256
+          },
+          "loss": 10.818923950195312,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5041553408,
+            "end": 1675505152
+          },
+          "seconds": 3.588191280141473
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2387812352,
+            "reserved": 5041553408,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.781582832336426,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.6552012199535966
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2387812352,
+            "reserved": 5177868288,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.813874244689941,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.9785775300115347
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 1,
+      "backward_prefetch": 1,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    },
+    {
+      "case": "pf1",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 3,
+      "device": 7,
+      "logical": 3,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1277106176,
+            "reserved": 3003121664,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 2993205248,
+            "reserved": 5003804672,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5041553408,
+            "end": 2250144256
+          },
+          "loss": 10.791213989257812,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5041553408,
+            "end": 1675505152
+          },
+          "seconds": 3.6027355403639376
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2387812352,
+            "reserved": 5041553408,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.765984535217285,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.5611269399523735
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2387812352,
+            "reserved": 5177868288,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4102864896,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5177868288,
+            "end": 2250144256
+          },
+          "loss": 10.780901908874512,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5177868288,
+            "end": 1675505152
+          },
+          "seconds": 0.9767813701182604
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 1,
+      "backward_prefetch": 1,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    },
+    {
+      "case": "pf2",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 0,
+      "device": 4,
+      "logical": 0,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1361000448,
+            "reserved": 3093299200,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 3018375680,
+            "reserved": 5093982208,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5131730944,
+            "end": 2250144256
+          },
+          "loss": 10.808270454406738,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5131730944,
+            "end": 1675505152
+          },
+          "seconds": 4.366572960279882
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2471706624,
+            "reserved": 5131730944,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4129081856,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "loss": 10.744124412536621,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5268045824,
+            "end": 1675505152
+          },
+          "seconds": 0.5515395901165903
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2471706624,
+            "reserved": 5268045824,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4129081856,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "loss": 10.762832641601562,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5268045824,
+            "end": 1675505152
+          },
+          "seconds": 0.9867111900821328
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 2,
+      "backward_prefetch": 2,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    },
+    {
+      "case": "pf2",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 1,
+      "device": 5,
+      "logical": 1,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1361000448,
+            "reserved": 3093299200,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 3018375680,
+            "reserved": 5093982208,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5131730944,
+            "end": 2250144256
+          },
+          "loss": 10.778924942016602,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5131730944,
+            "end": 1675505152
+          },
+          "seconds": 3.453482649754733
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2471706624,
+            "reserved": 5131730944,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4129081856,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "loss": 10.770683288574219,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5268045824,
+            "end": 1675505152
+          },
+          "seconds": 0.6109007899649441
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2471706624,
+            "reserved": 5268045824,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4129081856,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "loss": 10.772232055664062,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5268045824,
+            "end": 1675505152
+          },
+          "seconds": 0.98646833980456
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 2,
+      "backward_prefetch": 2,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    },
+    {
+      "case": "pf2",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 2,
+      "device": 6,
+      "logical": 2,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1361000448,
+            "reserved": 3093299200,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 3018375680,
+            "reserved": 5093982208,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5131730944,
+            "end": 2250144256
+          },
+          "loss": 10.818924903869629,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5131730944,
+            "end": 1675505152
+          },
+          "seconds": 3.89148510992527
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2471706624,
+            "reserved": 5131730944,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4129081856,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "loss": 10.781583786010742,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5268045824,
+            "end": 1675505152
+          },
+          "seconds": 0.5727471397258341
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2471706624,
+            "reserved": 5268045824,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4129081856,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "loss": 10.813874244689941,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5268045824,
+            "end": 1675505152
+          },
+          "seconds": 0.9844793500378728
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 2,
+      "backward_prefetch": 2,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    },
+    {
+      "case": "pf2",
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "rank": 3,
+      "device": 7,
+      "logical": 3,
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 1361000448,
+            "reserved": 3093299200,
+            "end": 809418752
+          },
+          "backward": {
+            "allocated": 3018375680,
+            "reserved": 5093982208,
+            "end": 1138385408
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5131730944,
+            "end": 2250144256
+          },
+          "loss": 10.791213035583496,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5131730944,
+            "end": 1675505152
+          },
+          "seconds": 3.778300500009209
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2471706624,
+            "reserved": 5131730944,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4129081856,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "loss": 10.765984535217285,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5268045824,
+            "end": 1675505152
+          },
+          "seconds": 0.5427994597703218
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2471706624,
+            "reserved": 5268045824,
+            "end": 1921175552
+          },
+          "backward": {
+            "allocated": 4129081856,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "optimizer": {
+            "allocated": 2800272384,
+            "reserved": 5268045824,
+            "end": 2250144256
+          },
+          "loss": 10.780903816223145,
+          "zero_grad": {
+            "allocated": 2250144256,
+            "reserved": 5268045824,
+            "end": 1675505152
+          },
+          "seconds": 0.9866848597303033
+        }
+      ],
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "forward_prefetch": 2,
+      "backward_prefetch": 2,
+      "wrapping": [
+        "model.layers.{*}",
+        "model.embed_tokens",
+        "lm_head",
+        "model.norm"
+      ],
+      "sequence": 1024,
+      "checkpoint": true,
+      "hardware": "910B2",
+      "framework": "FSDPTurbo",
+      "shards": 4,
+      "wrapped_count": 26
+    }
+  ]
+}

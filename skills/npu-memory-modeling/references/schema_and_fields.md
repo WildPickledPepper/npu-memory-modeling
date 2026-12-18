@@ -79,6 +79,21 @@ Joint interaction helper: `compute_interaction(manifest, p00, p10, p01, p11) = F
 | **Optimizer** | `optimizer = "adamw_fused"` (`adamw_foreach \| adamw_fused \| adamw_single \| sgd \| adafactor`), `amsgrad = false`, `sgd_momentum = 0.9`, `zero_grad_set_to_none = true`, `resident_grad_budget_bytes = 0` |
 | **FSDP2 / Overlap / Offload** | `cpu_offload_params = false`, `cpu_offload_optimizer = false`, `reshard_after_forward = true`, `all_gather_dual_buffer = true`, `fwd_prefetch = 0`, `bwd_prefetch = null`, `async_reduce_scatter_overlap = true`, `hsdp_defer_replica_sync = null` (`bool \| null`), `activation_offload = false`, `activation_offload_prefetch_window = 2` |
 | **Explicit Runtime** | `base_runtime_bytes = 0`, `init_workspace_bytes = 0`, `op_workspace_bytes = 0` (must remain `0` unless verified from driver/kernel source) |
+| **Backend** | Optional `backend` object for device, dispatch, tied gradients and event workspaces. See below. |
+
+### Backend allocations
+
+Example plan fragment, conditional on confirmed deployment details:
+
+```json
+{"backend":{"hardware":"910B2","cann":"9.3.0","torch_npu":"2.10.0.post7","dispatch":"aclnn","tied_grad_add":"out_of_place"}}
+```
+
+Alternatively use `--config train.json --env-profiles env.json --evidence-root inputs`. The resolved training JSON can contain `{"env_profile":"lab","dispatch":"aclnn"}` and the environment file `{"lab":{"hardware":"910B2","cann":"9.3.0","torch_npu":"2.10.0.post7"}}`. Conflicting known values fail. The current embedding rules recognize 910B, 910B2 and 910B4 as DAV_2201 and 950PR and 950DT as regbase. Require matching CANN 9.2.0 or 9.3.0 and a confirmed ACLNN path. An unknown dispatch does not establish the absence of an accumulator.
+
+1. Set the graph operator's `attrs.layout` to the verified layout before prediction. Leave it unknown if the evidence is missing.
+2. In `framework_profile.audit.peak_impact` select the target operator and phase. Only reuse a `signature` when `missing_signature_fields` is empty. Fill missing fields in the original graph or backend and regenerate the signature. Editing just the signature breaks the match.
+3. In the plan's `backend.workspaces` list, add an object with the exact `signature`, integer `bytes` and `source` describing the independent data. Use the event's total allocator-visible workspace. Include internal intermediates already counted by the fallback. Recheck changed plans and rerun. The reported alternative restores the fallback. Unmatched records produce warnings.
 
 ### Graph-Side vs. Plan-Side Responsibility Split
 - **Belongs in `ModelGraphSpec` JSON** (architecture & op behavior): `attention_impl` (choosing `softmax` + `matmul` vs `flash_attention`), `loss_impl` (`cross_entropy` vs `chunked_cross_entropy`), `attrs.release_logits_before_backward` + `release_inputs_after_forward`, `attrs.backward_accum_dtype` on `embedding`, and block-level `checkpoint: true|false`.
@@ -111,4 +126,4 @@ Supplied inline under `TrainingPlan.runtime_spec` or standalone via `--runtime-s
 1. `prediction_summary.json` (`mempred-v2`): `framework_profile` (with resolved `runtime_spec`), `model_summary`, `plan_summary`, `static_ledger`, `cold_peak`, `steady_peak`, `phase_peaks`, `reserved_lower_bound` (`lower_bound_bytes = steady_peak.peak_bytes`, `allocator_fragmentation = "unknown"`), and `unknown_items`.
 2. `event_table.csv` & `event_table.md`: Monotonically sorted by `event_id` with `before_bytes`, `alloc_bytes`, `peak_bytes`, `free_bytes`, `after_bytes`, `resident_bytes`, `dynamic_bytes`.
 3. `curve_report.html`: Standalone HTML/SVG timeline report.
-4. `seal.json` (`mempred-seal-v2`): Cryptographic manifest hashing all artifacts and all `src/mempred/**/*.py` source files into `bundle_sha256`.
+4. `seal.json` (`mempred-seal-v3`): Cryptographic manifest hashing all artifacts and all `src/mempred/**/*.py` source files into `bundle_sha256`.

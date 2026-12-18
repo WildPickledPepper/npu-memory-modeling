@@ -1,0 +1,5274 @@
+{
+  "units": "bytes",
+  "note": "Random initialization; Kimi-K2 uses DeepseekV3ForCausalLM with Kimi dimensions. Failed and OOM runs excluded.",
+  "ranks": [
+    {
+      "case": "kimioff",
+      "rank": 0,
+      "device": 4,
+      "name": "Kimi-K2-Instruct-2L",
+      "config_sha256": "5d34fa523207a96c750fe2941592ff4d8756a4d3358e2f9cf5690d52f3011290",
+      "actual_model_class": "FSDPDeepseekV3ForCausalLM",
+      "parameters": 19905682432,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 96,
+          "total": 384,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 4096,
+          "forward": {
+            "allocated": 14796789248,
+            "reserved": 53286535168,
+            "end": 246837248
+          },
+          "backward": {
+            "allocated": 52810497024,
+            "reserved": 60322480128,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 55138320384,
+            "end": 8704
+          },
+          "loss": 13.356818199157715,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 55138320384,
+            "end": 4096
+          },
+          "seconds": 101.79390189005062
+        },
+        {
+          "step": 2,
+          "base": 4096,
+          "forward": {
+            "allocated": 14796789248,
+            "reserved": 56134467584,
+            "end": 246867968
+          },
+          "backward": {
+            "allocated": 52810524160,
+            "reserved": 61773709312,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 55140417536,
+            "end": 8704
+          },
+          "loss": 13.712101936340332,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 55140417536,
+            "end": 4096
+          },
+          "seconds": 83.25530475983396
+        },
+        {
+          "step": 3,
+          "base": 4096,
+          "forward": {
+            "allocated": 14796789248,
+            "reserved": 56136564736,
+            "end": 246407168
+          },
+          "backward": {
+            "allocated": 52811011072,
+            "reserved": 61775806464,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 55140417536,
+            "end": 8704
+          },
+          "loss": 13.568116188049316,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 55140417536,
+            "end": 4096
+          },
+          "seconds": 70.73102348018438
+        }
+      ],
+      "reduce_dtype": "bf16",
+      "cpu_offload": true
+    },
+    {
+      "case": "kimioff",
+      "rank": 1,
+      "device": 5,
+      "name": "Kimi-K2-Instruct-2L",
+      "config_sha256": "5d34fa523207a96c750fe2941592ff4d8756a4d3358e2f9cf5690d52f3011290",
+      "actual_model_class": "FSDPDeepseekV3ForCausalLM",
+      "parameters": 19905682432,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 96,
+          "total": 384,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 4096,
+          "forward": {
+            "allocated": 14796789248,
+            "reserved": 53286535168,
+            "end": 246222848
+          },
+          "backward": {
+            "allocated": 52810840576,
+            "reserved": 60322480128,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 55138320384,
+            "end": 8704
+          },
+          "loss": 13.367929458618164,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 55138320384,
+            "end": 4096
+          },
+          "seconds": 95.77851074980572
+        },
+        {
+          "step": 2,
+          "base": 4096,
+          "forward": {
+            "allocated": 14796789248,
+            "reserved": 56134467584,
+            "end": 245177856
+          },
+          "backward": {
+            "allocated": 52811238400,
+            "reserved": 63147343872,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 51076136960,
+            "end": 8704
+          },
+          "loss": 13.52682876586914,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 51076136960,
+            "end": 4096
+          },
+          "seconds": 86.27297734003514
+        },
+        {
+          "step": 3,
+          "base": 4096,
+          "forward": {
+            "allocated": 14797692416,
+            "reserved": 63352864768,
+            "end": 246113792
+          },
+          "backward": {
+            "allocated": 52812260352,
+            "reserved": 63352864768,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 50786729984,
+            "end": 8704
+          },
+          "loss": 13.58003044128418,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 50786729984,
+            "end": 4096
+          },
+          "seconds": 74.04302270989865
+        }
+      ],
+      "reduce_dtype": "bf16",
+      "cpu_offload": true
+    },
+    {
+      "case": "kimioff",
+      "rank": 2,
+      "device": 6,
+      "name": "Kimi-K2-Instruct-2L",
+      "config_sha256": "5d34fa523207a96c750fe2941592ff4d8756a4d3358e2f9cf5690d52f3011290",
+      "actual_model_class": "FSDPDeepseekV3ForCausalLM",
+      "parameters": 19905682432,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 96,
+          "total": 384,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 4096,
+          "forward": {
+            "allocated": 14796789248,
+            "reserved": 53286535168,
+            "end": 246192128
+          },
+          "backward": {
+            "allocated": 52810811904,
+            "reserved": 60322480128,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 55138320384,
+            "end": 8704
+          },
+          "loss": 13.381780624389648,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 55138320384,
+            "end": 4096
+          },
+          "seconds": 114.47079798998311
+        },
+        {
+          "step": 2,
+          "base": 4096,
+          "forward": {
+            "allocated": 14796789248,
+            "reserved": 56134467584,
+            "end": 244899328
+          },
+          "backward": {
+            "allocated": 52810716160,
+            "reserved": 63147343872,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 51076136960,
+            "end": 8704
+          },
+          "loss": 13.588188171386719,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 51076136960,
+            "end": 4096
+          },
+          "seconds": 69.2031998001039
+        },
+        {
+          "step": 3,
+          "base": 4096,
+          "forward": {
+            "allocated": 14797692416,
+            "reserved": 63352864768,
+            "end": 247003136
+          },
+          "backward": {
+            "allocated": 52811228160,
+            "reserved": 63352864768,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 50786729984,
+            "end": 8704
+          },
+          "loss": 13.622580528259277,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 50786729984,
+            "end": 4096
+          },
+          "seconds": 71.02419312018901
+        }
+      ],
+      "reduce_dtype": "bf16",
+      "cpu_offload": true
+    },
+    {
+      "case": "kimioff",
+      "rank": 3,
+      "device": 7,
+      "name": "Kimi-K2-Instruct-2L",
+      "config_sha256": "5d34fa523207a96c750fe2941592ff4d8756a4d3358e2f9cf5690d52f3011290",
+      "actual_model_class": "FSDPDeepseekV3ForCausalLM",
+      "parameters": 19905682432,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 96,
+          "total": 384,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            7168
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 4096,
+          "forward": {
+            "allocated": 14796789248,
+            "reserved": 53286535168,
+            "end": 245259264
+          },
+          "backward": {
+            "allocated": 52810175488,
+            "reserved": 60322480128,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 55138320384,
+            "end": 8704
+          },
+          "loss": 13.257630348205566,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 55138320384,
+            "end": 4096
+          },
+          "seconds": 91.25232534017414
+        },
+        {
+          "step": 2,
+          "base": 4096,
+          "forward": {
+            "allocated": 14796789248,
+            "reserved": 56134467584,
+            "end": 246837248
+          },
+          "backward": {
+            "allocated": 52810495488,
+            "reserved": 61773709312,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 55140417536,
+            "end": 8704
+          },
+          "loss": 13.344504356384277,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 55140417536,
+            "end": 4096
+          },
+          "seconds": 93.87431083992124
+        },
+        {
+          "step": 3,
+          "base": 4096,
+          "forward": {
+            "allocated": 14796789248,
+            "reserved": 56136564736,
+            "end": 245505536
+          },
+          "backward": {
+            "allocated": 52810304512,
+            "reserved": 63147343872,
+            "end": 8704
+          },
+          "optimizer": {
+            "allocated": 8704,
+            "reserved": 51076136960,
+            "end": 8704
+          },
+          "loss": 13.40079116821289,
+          "zero_grad": {
+            "allocated": 8704,
+            "reserved": 51076136960,
+            "end": 4096
+          },
+          "seconds": 69.8902774201706
+        }
+      ],
+      "reduce_dtype": "bf16",
+      "cpu_offload": true
+    },
+    {
+      "case": "m25ep1nc",
+      "rank": 0,
+      "device": 4,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": null,
+          "total": null,
+          "placement": "(Replicate(), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2450013184,
+          "forward": {
+            "allocated": 18355475968,
+            "reserved": 21976055808,
+            "end": 2615362048
+          },
+          "backward": {
+            "allocated": 28488414720,
+            "reserved": 58514735104,
+            "end": 4901589504
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58514735104,
+            "end": 9800564736
+          },
+          "loss": 12.862378120422363,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58514735104,
+            "end": 7348988416
+          },
+          "seconds": 8.404655009973794
+        },
+        {
+          "step": 2,
+          "base": 7348988416,
+          "forward": {
+            "allocated": 23254451200,
+            "reserved": 58516832256,
+            "end": 7513395200
+          },
+          "backward": {
+            "allocated": 33387389952,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "loss": 12.869123458862305,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58516832256,
+            "end": 7348988416
+          },
+          "seconds": 5.925466519780457
+        },
+        {
+          "step": 3,
+          "base": 7348988416,
+          "forward": {
+            "allocated": 23254451200,
+            "reserved": 58516832256,
+            "end": 7513477120
+          },
+          "backward": {
+            "allocated": 33387389952,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "loss": 12.780720710754395,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58516832256,
+            "end": 7348988416
+          },
+          "seconds": 6.2904335097409785
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m25ep1nc",
+      "rank": 1,
+      "device": 5,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": null,
+          "total": null,
+          "placement": "(Replicate(), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2450013184,
+          "forward": {
+            "allocated": 18355475968,
+            "reserved": 21976055808,
+            "end": 2615198208
+          },
+          "backward": {
+            "allocated": 28488414720,
+            "reserved": 58514735104,
+            "end": 4901589504
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58514735104,
+            "end": 9800564736
+          },
+          "loss": 12.734880447387695,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58514735104,
+            "end": 7348988416
+          },
+          "seconds": 8.310269340407103
+        },
+        {
+          "step": 2,
+          "base": 7348988416,
+          "forward": {
+            "allocated": 23254451200,
+            "reserved": 58514735104,
+            "end": 7512924160
+          },
+          "backward": {
+            "allocated": 33387389952,
+            "reserved": 58514735104,
+            "end": 9800564736
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58514735104,
+            "end": 9800564736
+          },
+          "loss": 12.894128799438477,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58514735104,
+            "end": 7348988416
+          },
+          "seconds": 5.973546729888767
+        },
+        {
+          "step": 3,
+          "base": 7348988416,
+          "forward": {
+            "allocated": 23254451200,
+            "reserved": 58516832256,
+            "end": 7513395200
+          },
+          "backward": {
+            "allocated": 33387389952,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "loss": 12.879704475402832,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58516832256,
+            "end": 7348988416
+          },
+          "seconds": 6.28957637026906
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m25ep1nc",
+      "rank": 2,
+      "device": 6,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": null,
+          "total": null,
+          "placement": "(Replicate(), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2450013184,
+          "forward": {
+            "allocated": 18355475968,
+            "reserved": 21976055808,
+            "end": 2615525888
+          },
+          "backward": {
+            "allocated": 28488414720,
+            "reserved": 58514735104,
+            "end": 4901589504
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58514735104,
+            "end": 9800564736
+          },
+          "loss": 12.992781639099121,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58514735104,
+            "end": 7348988416
+          },
+          "seconds": 8.313221970107406
+        },
+        {
+          "step": 2,
+          "base": 7348988416,
+          "forward": {
+            "allocated": 23254451200,
+            "reserved": 58516832256,
+            "end": 7513169920
+          },
+          "backward": {
+            "allocated": 33387389952,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "loss": 12.862964630126953,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58516832256,
+            "end": 7348988416
+          },
+          "seconds": 5.945759870111942
+        },
+        {
+          "step": 3,
+          "base": 7348988416,
+          "forward": {
+            "allocated": 23254451200,
+            "reserved": 58516832256,
+            "end": 7513333760
+          },
+          "backward": {
+            "allocated": 33387389952,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "loss": 12.586296081542969,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58516832256,
+            "end": 7348988416
+          },
+          "seconds": 6.289437890052795
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m25ep1nc",
+      "rank": 3,
+      "device": 7,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": null,
+          "total": null,
+          "placement": "(Replicate(), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2450013184,
+          "forward": {
+            "allocated": 18355475968,
+            "reserved": 21976055808,
+            "end": 2615116288
+          },
+          "backward": {
+            "allocated": 28488414720,
+            "reserved": 58514735104,
+            "end": 4901589504
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58514735104,
+            "end": 9800564736
+          },
+          "loss": 12.82038688659668,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58514735104,
+            "end": 7348988416
+          },
+          "seconds": 8.291370199993253
+        },
+        {
+          "step": 2,
+          "base": 7348988416,
+          "forward": {
+            "allocated": 23254451200,
+            "reserved": 58516832256,
+            "end": 7513456640
+          },
+          "backward": {
+            "allocated": 33387389952,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "loss": 12.696866035461426,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58516832256,
+            "end": 7348988416
+          },
+          "seconds": 5.952061340212822
+        },
+        {
+          "step": 3,
+          "base": 7348988416,
+          "forward": {
+            "allocated": 23254451200,
+            "reserved": 58516832256,
+            "end": 7513190400
+          },
+          "backward": {
+            "allocated": 33387389952,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "optimizer": {
+            "allocated": 12249530368,
+            "reserved": 58516832256,
+            "end": 9800564736
+          },
+          "loss": 12.92467212677002,
+          "zero_grad": {
+            "allocated": 9800564736,
+            "reserved": 58516832256,
+            "end": 7348988416
+          },
+          "seconds": 6.286551839672029
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m25ep2nc",
+      "rank": 0,
+      "device": 4,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 2,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 128,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 13525185024,
+            "reserved": 19530776576,
+            "end": 2604186112
+          },
+          "backward": {
+            "allocated": 18607826944,
+            "reserved": 37165727744,
+            "end": 4900546560
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37165727744,
+            "end": 9798475776
+          },
+          "loss": 12.862763404846191,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37165727744,
+            "end": 7346897408
+          },
+          "seconds": 3.8823245903477073
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 18424681984,
+            "reserved": 37167824896,
+            "end": 7501292544
+          },
+          "backward": {
+            "allocated": 23506377728,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "loss": 12.866105079650879,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37167824896,
+            "end": 7346897408
+          },
+          "seconds": 0.831948240287602
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 18424681984,
+            "reserved": 37167824896,
+            "end": 7503193600
+          },
+          "backward": {
+            "allocated": 23506377728,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "loss": 12.770666122436523,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37167824896,
+            "end": 7346897408
+          },
+          "seconds": 0.8529184302315116
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m25ep2nc",
+      "rank": 1,
+      "device": 5,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 2,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 128,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 13525185024,
+            "reserved": 19530776576,
+            "end": 2601820160
+          },
+          "backward": {
+            "allocated": 18606880768,
+            "reserved": 37165727744,
+            "end": 4900546560
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37165727744,
+            "end": 9798475776
+          },
+          "loss": 12.73500919342041,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37165727744,
+            "end": 7346897408
+          },
+          "seconds": 3.865683800075203
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 18424681984,
+            "reserved": 37167824896,
+            "end": 7503719936
+          },
+          "backward": {
+            "allocated": 23506377728,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "loss": 12.898541450500488,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37167824896,
+            "end": 7346897408
+          },
+          "seconds": 0.8344680601730943
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 18424681984,
+            "reserved": 37167824896,
+            "end": 7501673472
+          },
+          "backward": {
+            "allocated": 23506377728,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "loss": 12.884296417236328,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37167824896,
+            "end": 7346897408
+          },
+          "seconds": 0.8525184700265527
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m25ep2nc",
+      "rank": 2,
+      "device": 6,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 2,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 128,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 13525185024,
+            "reserved": 19530776576,
+            "end": 2602151936
+          },
+          "backward": {
+            "allocated": 18606880768,
+            "reserved": 37165727744,
+            "end": 4900546560
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37165727744,
+            "end": 9798475776
+          },
+          "loss": 12.992968559265137,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37165727744,
+            "end": 7346897408
+          },
+          "seconds": 3.8267066101543605
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 18424681984,
+            "reserved": 37167824896,
+            "end": 7504734208
+          },
+          "backward": {
+            "allocated": 23506377728,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "loss": 12.859098434448242,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37167824896,
+            "end": 7346897408
+          },
+          "seconds": 0.836879369802773
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 18424681984,
+            "reserved": 37167824896,
+            "end": 7501206528
+          },
+          "backward": {
+            "allocated": 23506377728,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "loss": 12.577291488647461,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37167824896,
+            "end": 7346897408
+          },
+          "seconds": 0.8511699000373483
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m25ep2nc",
+      "rank": 3,
+      "device": 7,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 2,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 128,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 13525185024,
+            "reserved": 19530776576,
+            "end": 2603688448
+          },
+          "backward": {
+            "allocated": 18607495168,
+            "reserved": 37165727744,
+            "end": 4900546560
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37165727744,
+            "end": 9798475776
+          },
+          "loss": 12.821107864379883,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37165727744,
+            "end": 7346897408
+          },
+          "seconds": 3.602809109725058
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 18424681984,
+            "reserved": 37167824896,
+            "end": 7500616704
+          },
+          "backward": {
+            "allocated": 23506377728,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "loss": 12.704437255859375,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37167824896,
+            "end": 7346897408
+          },
+          "seconds": 0.8359013199806213
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 18424681984,
+            "reserved": 37167824896,
+            "end": 7503848960
+          },
+          "backward": {
+            "allocated": 23506377728,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "optimizer": {
+            "allocated": 12247964672,
+            "reserved": 37167824896,
+            "end": 9798475776
+          },
+          "loss": 12.918557167053223,
+          "zero_grad": {
+            "allocated": 9798475776,
+            "reserved": 37167824896,
+            "end": 7346897408
+          },
+          "seconds": 0.851383320055902
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m25nc",
+      "rank": 0,
+      "device": 4,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 5010176000,
+            "reserved": 13486784512,
+            "end": 2603005952
+          },
+          "backward": {
+            "allocated": 15587140608,
+            "reserved": 23813160960,
+            "end": 4900546048
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 23813160960,
+            "end": 9798475264
+          },
+          "loss": 12.862763404846191,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 23813160960,
+            "end": 7346897408
+          },
+          "seconds": 2.6866583600640297
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9907786240,
+            "reserved": 23815258112,
+            "end": 7500616192
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.866021156311035,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.49955790024250746
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9910465536,
+            "reserved": 31675383808,
+            "end": 7503295488
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.770771026611328,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.36467861011624336
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m25nc",
+      "rank": 1,
+      "device": 5,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 5010194432,
+            "reserved": 13486784512,
+            "end": 2603024384
+          },
+          "backward": {
+            "allocated": 15587152896,
+            "reserved": 23813160960,
+            "end": 4900546048
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 23813160960,
+            "end": 9798475264
+          },
+          "loss": 12.735008239746094,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 23813160960,
+            "end": 7346897408
+          },
+          "seconds": 2.871143290307373
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9912427008,
+            "reserved": 23815258112,
+            "end": 7505256960
+          },
+          "backward": {
+            "allocated": 20485987328,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.89854621887207,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.4989253501407802
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9908277760,
+            "reserved": 31675383808,
+            "end": 7501107712
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.87833023071289,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.3642301997169852
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m25nc",
+      "rank": 2,
+      "device": 6,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 5009776128,
+            "reserved": 13486784512,
+            "end": 2602606080
+          },
+          "backward": {
+            "allocated": 15586980864,
+            "reserved": 23813160960,
+            "end": 4900546048
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 23813160960,
+            "end": 9798475264
+          },
+          "loss": 12.99296760559082,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 23813160960,
+            "end": 7346897408
+          },
+          "seconds": 3.05004952987656
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9911221248,
+            "reserved": 23815258112,
+            "end": 7504051200
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.858989715576172,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.501824859995395
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9910391808,
+            "reserved": 31675383808,
+            "end": 7503221760
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.578790664672852,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.36433426989242435
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m25nc",
+      "rank": 3,
+      "device": 7,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 5009763840,
+            "reserved": 13486784512,
+            "end": 2602593792
+          },
+          "backward": {
+            "allocated": 15586980864,
+            "reserved": 23813160960,
+            "end": 4900546048
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 23813160960,
+            "end": 9798475264
+          },
+          "loss": 12.821107864379883,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 23813160960,
+            "end": 7346897408
+          },
+          "seconds": 2.6672438899986446
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9907564544,
+            "reserved": 23815258112,
+            "end": 7500394496
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.704261779785156,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.5049759801477194
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9909260800,
+            "reserved": 31675383808,
+            "end": 7502090752
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.918978691101074,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.3644465799443424
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m2nc",
+      "rank": 0,
+      "device": 4,
+      "name": "MiniMax-M2-1L",
+      "config_sha256": "bef55333d932ec10139eb2a5ea6b0c9f48e2e21e5fe02e230d1968152b0a6f15",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 5010176000,
+            "reserved": 13486784512,
+            "end": 2603005952
+          },
+          "backward": {
+            "allocated": 15587140608,
+            "reserved": 23813160960,
+            "end": 4900546048
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 23813160960,
+            "end": 9798475264
+          },
+          "loss": 12.862764358520508,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 23813160960,
+            "end": 7346897408
+          },
+          "seconds": 2.6238580499775708
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9907786240,
+            "reserved": 23815258112,
+            "end": 7500616192
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.866021156311035,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.5248024901375175
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9910465536,
+            "reserved": 31675383808,
+            "end": 7503295488
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.770770072937012,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.36187583999708295
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m2nc",
+      "rank": 1,
+      "device": 5,
+      "name": "MiniMax-M2-1L",
+      "config_sha256": "bef55333d932ec10139eb2a5ea6b0c9f48e2e21e5fe02e230d1968152b0a6f15",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 5010194432,
+            "reserved": 13486784512,
+            "end": 2603024384
+          },
+          "backward": {
+            "allocated": 15587152896,
+            "reserved": 23813160960,
+            "end": 4900546048
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 23813160960,
+            "end": 9798475264
+          },
+          "loss": 12.73500919342041,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 23813160960,
+            "end": 7346897408
+          },
+          "seconds": 2.9394051302224398
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9912427008,
+            "reserved": 23815258112,
+            "end": 7505256960
+          },
+          "backward": {
+            "allocated": 20485987328,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.898544311523438,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.5249894098378718
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9908277760,
+            "reserved": 31675383808,
+            "end": 7501107712
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.878329277038574,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.3618217702023685
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m2nc",
+      "rank": 2,
+      "device": 6,
+      "name": "MiniMax-M2-1L",
+      "config_sha256": "bef55333d932ec10139eb2a5ea6b0c9f48e2e21e5fe02e230d1968152b0a6f15",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 5009776128,
+            "reserved": 13486784512,
+            "end": 2602606080
+          },
+          "backward": {
+            "allocated": 15586980864,
+            "reserved": 23813160960,
+            "end": 4900546048
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 23813160960,
+            "end": 9798475264
+          },
+          "loss": 12.99296760559082,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 23813160960,
+            "end": 7346897408
+          },
+          "seconds": 3.1019356600008905
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9911221248,
+            "reserved": 23815258112,
+            "end": 7504051200
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.858988761901855,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.5188381597399712
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9910391808,
+            "reserved": 31675383808,
+            "end": 7503221760
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.578792572021484,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.36147960973903537
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "m2nc",
+      "rank": 3,
+      "device": 7,
+      "name": "MiniMax-M2-1L",
+      "config_sha256": "bef55333d932ec10139eb2a5ea6b0c9f48e2e21e5fe02e230d1968152b0a6f15",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 2448968192,
+          "forward": {
+            "allocated": 5009763840,
+            "reserved": 13486784512,
+            "end": 2602593792
+          },
+          "backward": {
+            "allocated": 15586980864,
+            "reserved": 23813160960,
+            "end": 4900546048
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 23813160960,
+            "end": 9798475264
+          },
+          "loss": 12.8211088180542,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 23813160960,
+            "end": 7346897408
+          },
+          "seconds": 2.8729146500118077
+        },
+        {
+          "step": 2,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9907564544,
+            "reserved": 23815258112,
+            "end": 7500394496
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.704259872436523,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.5209032902494073
+        },
+        {
+          "step": 3,
+          "base": 7346897408,
+          "forward": {
+            "allocated": 9909260800,
+            "reserved": 31675383808,
+            "end": 7502090752
+          },
+          "backward": {
+            "allocated": 20486477824,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "optimizer": {
+            "allocated": 12247964160,
+            "reserved": 31675383808,
+            "end": 9798475264
+          },
+          "loss": 12.91897964477539,
+          "zero_grad": {
+            "allocated": 9798475264,
+            "reserved": 31675383808,
+            "end": 7346897408
+          },
+          "seconds": 0.3612524401396513
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "minioff",
+      "rank": 0,
+      "device": 4,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 13704888320,
+            "end": 154041344
+          },
+          "backward": {
+            "allocated": 12523575296,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.862761497497559,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 9.51157527975738
+        },
+        {
+          "step": 2,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 23081254912,
+            "end": 152166912
+          },
+          "backward": {
+            "allocated": 12523415552,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.865096092224121,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 7.778079980053008
+        },
+        {
+          "step": 3,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 23081254912,
+            "end": 154741760
+          },
+          "backward": {
+            "allocated": 12524042240,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.773563385009766,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 7.536830669734627
+        }
+      ],
+      "reduce_dtype": "bf16",
+      "cpu_offload": true
+    },
+    {
+      "case": "minioff",
+      "rank": 1,
+      "device": 5,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 13704888320,
+            "end": 154059776
+          },
+          "backward": {
+            "allocated": 12523587584,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.735008239746094,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 9.728479549754411
+        },
+        {
+          "step": 2,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 23081254912,
+            "end": 158262272
+          },
+          "backward": {
+            "allocated": 12524152320,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.895271301269531,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 7.624877090100199
+        },
+        {
+          "step": 3,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 23081254912,
+            "end": 152695296
+          },
+          "backward": {
+            "allocated": 12523415552,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.87799072265625,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 7.9627019399777055
+        }
+      ],
+      "reduce_dtype": "bf16",
+      "cpu_offload": true
+    },
+    {
+      "case": "minioff",
+      "rank": 2,
+      "device": 6,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 13704888320,
+            "end": 153641472
+          },
+          "backward": {
+            "allocated": 12523415552,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.992968559265137,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 10.019755220040679
+        },
+        {
+          "step": 2,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 23081254912,
+            "end": 155608064
+          },
+          "backward": {
+            "allocated": 12523415552,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.868839263916016,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 7.847502809949219
+        },
+        {
+          "step": 3,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 23081254912,
+            "end": 154704896
+          },
+          "backward": {
+            "allocated": 12524017664,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.581644058227539,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 8.096929300110787
+        }
+      ],
+      "reduce_dtype": "bf16",
+      "cpu_offload": true
+    },
+    {
+      "case": "minioff",
+      "rank": 3,
+      "device": 7,
+      "name": "MiniMax-M2.5-1L",
+      "config_sha256": "c5b92a2183759fcc522ca39fb3d3a18060d8f972da7feb45f2f1609616930992",
+      "actual_model_class": "FSDPMiniMaxM2ForCausalLM",
+      "parameters": 4897914880,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 64,
+          "total": 256,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ],
+        [
+          [
+            128,
+            3072
+          ],
+          [
+            128,
+            8
+          ],
+          [
+            128,
+            8
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 13704888320,
+            "end": 153629184
+          },
+          "backward": {
+            "allocated": 12523415552,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.821107864379883,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 10.12205995991826
+        },
+        {
+          "step": 2,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 23081254912,
+            "end": 151920640
+          },
+          "backward": {
+            "allocated": 12523415552,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.702264785766602,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 7.946307010017335
+        },
+        {
+          "step": 3,
+          "base": 3584,
+          "forward": {
+            "allocated": 3223985152,
+            "reserved": 23081254912,
+            "end": 153678336
+          },
+          "backward": {
+            "allocated": 12523415552,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "optimizer": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 8192
+          },
+          "loss": 12.918012619018555,
+          "zero_grad": {
+            "allocated": 8192,
+            "reserved": 23081254912,
+            "end": 3584
+          },
+          "seconds": 7.960826490074396
+        }
+      ],
+      "reduce_dtype": "bf16",
+      "cpu_offload": true
+    },
+    {
+      "case": "mixnc",
+      "rank": 0,
+      "device": 4,
+      "name": "Mixtral-8x7B-v0.1-2L",
+      "config_sha256": "dfa02ed56c3eea1a71eacf86c4d3f30f9b72d71b2a4ab31b1bafde27ebc96a76",
+      "actual_model_class": "FSDPMixtralForCausalLM",
+      "parameters": 3164688384,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 2,
+          "total": 8,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        },
+        {
+          "local": 2,
+          "total": 8,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 1582356992,
+          "forward": {
+            "allocated": 2531281920,
+            "reserved": 7499415552,
+            "end": 1709306368
+          },
+          "backward": {
+            "allocated": 8553011712,
+            "reserved": 14877196288,
+            "end": 3164709376
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 14877196288,
+            "end": 6329419264
+          },
+          "loss": 11.362421035766602,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 14877196288,
+            "end": 4747066880
+          },
+          "seconds": 2.5024852198548615
+        },
+        {
+          "step": 2,
+          "base": 4747066880,
+          "forward": {
+            "allocated": 5692780544,
+            "reserved": 14877196288,
+            "end": 4867771904
+          },
+          "backward": {
+            "allocated": 11719802880,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "loss": 10.95143985748291,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 16760438784,
+            "end": 4747066880
+          },
+          "seconds": 0.19707386987283826
+        },
+        {
+          "step": 3,
+          "base": 4747066880,
+          "forward": {
+            "allocated": 5686276096,
+            "reserved": 16760438784,
+            "end": 4861382144
+          },
+          "backward": {
+            "allocated": 11719802880,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "loss": 11.421845436096191,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 16760438784,
+            "end": 4747066880
+          },
+          "seconds": 0.1898915097117424
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "mixnc",
+      "rank": 1,
+      "device": 5,
+      "name": "Mixtral-8x7B-v0.1-2L",
+      "config_sha256": "dfa02ed56c3eea1a71eacf86c4d3f30f9b72d71b2a4ab31b1bafde27ebc96a76",
+      "actual_model_class": "FSDPMixtralForCausalLM",
+      "parameters": 3164688384,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 2,
+          "total": 8,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        },
+        {
+          "local": 2,
+          "total": 8,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 1582356992,
+          "forward": {
+            "allocated": 2535705600,
+            "reserved": 7499415552,
+            "end": 1715355648
+          },
+          "backward": {
+            "allocated": 8553011712,
+            "reserved": 14877196288,
+            "end": 3164709376
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 14877196288,
+            "end": 6329419264
+          },
+          "loss": 11.068522453308105,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 14877196288,
+            "end": 4747066880
+          },
+          "seconds": 2.676251450087875
+        },
+        {
+          "step": 2,
+          "base": 4747066880,
+          "forward": {
+            "allocated": 5700219392,
+            "reserved": 14877196288,
+            "end": 4881519104
+          },
+          "backward": {
+            "allocated": 11719802880,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "loss": 11.181891441345215,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 16760438784,
+            "end": 4747066880
+          },
+          "seconds": 0.19721654010936618
+        },
+        {
+          "step": 3,
+          "base": 4747066880,
+          "forward": {
+            "allocated": 5700039168,
+            "reserved": 16760438784,
+            "end": 4874801152
+          },
+          "backward": {
+            "allocated": 11719802880,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "loss": 11.078869819641113,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 16760438784,
+            "end": 4747066880
+          },
+          "seconds": 0.19038583990186453
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "mixnc",
+      "rank": 2,
+      "device": 6,
+      "name": "Mixtral-8x7B-v0.1-2L",
+      "config_sha256": "dfa02ed56c3eea1a71eacf86c4d3f30f9b72d71b2a4ab31b1bafde27ebc96a76",
+      "actual_model_class": "FSDPMixtralForCausalLM",
+      "parameters": 3164688384,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 2,
+          "total": 8,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        },
+        {
+          "local": 2,
+          "total": 8,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 1582356992,
+          "forward": {
+            "allocated": 2527963648,
+            "reserved": 7499415552,
+            "end": 1710492160
+          },
+          "backward": {
+            "allocated": 8553011712,
+            "reserved": 14877196288,
+            "end": 3164709376
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 14877196288,
+            "end": 6329419264
+          },
+          "loss": 11.127434730529785,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 14877196288,
+            "end": 4747066880
+          },
+          "seconds": 2.638912519905716
+        },
+        {
+          "step": 2,
+          "base": 4747066880,
+          "forward": {
+            "allocated": 5692649472,
+            "reserved": 14877196288,
+            "end": 4867984896
+          },
+          "backward": {
+            "allocated": 11719802880,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "loss": 11.102836608886719,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 16760438784,
+            "end": 4747066880
+          },
+          "seconds": 0.18822989985346794
+        },
+        {
+          "step": 3,
+          "base": 4747066880,
+          "forward": {
+            "allocated": 5702251008,
+            "reserved": 16760438784,
+            "end": 4886622720
+          },
+          "backward": {
+            "allocated": 11719802880,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "loss": 11.151241302490234,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 16760438784,
+            "end": 4747066880
+          },
+          "seconds": 0.18842674000188708
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "mixnc",
+      "rank": 3,
+      "device": 7,
+      "name": "Mixtral-8x7B-v0.1-2L",
+      "config_sha256": "dfa02ed56c3eea1a71eacf86c4d3f30f9b72d71b2a4ab31b1bafde27ebc96a76",
+      "actual_model_class": "FSDPMixtralForCausalLM",
+      "parameters": 3164688384,
+      "ep": 4,
+      "shards": 4,
+      "expert_layout": [
+        {
+          "local": 2,
+          "total": 8,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        },
+        {
+          "local": 2,
+          "total": 8,
+          "placement": "(Replicate(), Shard(dim=1), Shard(dim=0))"
+        }
+      ],
+      "expert_calls": [
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ],
+        [
+          [
+            128,
+            4096
+          ],
+          [
+            128,
+            2
+          ],
+          [
+            128,
+            2
+          ]
+        ]
+      ],
+      "checkpoint": false,
+      "sequence": 128,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 1582356992,
+          "forward": {
+            "allocated": 2525260288,
+            "reserved": 7499415552,
+            "end": 1698646016
+          },
+          "backward": {
+            "allocated": 8553011712,
+            "reserved": 14877196288,
+            "end": 3164709376
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 14877196288,
+            "end": 6329419264
+          },
+          "loss": 11.215703964233398,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 14877196288,
+            "end": 4747066880
+          },
+          "seconds": 2.6666285702958703
+        },
+        {
+          "step": 2,
+          "base": 4747066880,
+          "forward": {
+            "allocated": 5701079552,
+            "reserved": 14877196288,
+            "end": 4881273344
+          },
+          "backward": {
+            "allocated": 11719802880,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "loss": 11.194300651550293,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 16760438784,
+            "end": 4747066880
+          },
+          "seconds": 0.19644140964373946
+        },
+        {
+          "step": 3,
+          "base": 4747066880,
+          "forward": {
+            "allocated": 5698810368,
+            "reserved": 16760438784,
+            "end": 4876440064
+          },
+          "backward": {
+            "allocated": 11719802880,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "optimizer": {
+            "allocated": 7911775232,
+            "reserved": 16760438784,
+            "end": 6329419264
+          },
+          "loss": 11.210983276367188,
+          "zero_grad": {
+            "allocated": 6329419264,
+            "reserved": 16760438784,
+            "end": 4747066880
+          },
+          "seconds": 0.19197151996195316
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "q3",
+      "rank": 0,
+      "device": 4,
+      "name": "Qwen3-1.7B-28L-28L",
+      "config_sha256": "d98f5b8b359cb3adc24ce4ffe7108055903bef61aad28990ff8a090efc9e8573",
+      "actual_model_class": "FSDPQwen3ForCausalLM",
+      "parameters": 1720574976,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [],
+      "expert_calls": [],
+      "checkpoint": true,
+      "sequence": 256,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 919026176,
+          "forward": {
+            "allocated": 2368452608,
+            "reserved": 6861881344,
+            "end": 1751214592
+          },
+          "backward": {
+            "allocated": 6367657472,
+            "reserved": 10833887232,
+            "end": 1779331072
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.34934139251709,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 4.514093860052526
+        },
+        {
+          "step": 2,
+          "base": 2703715840,
+          "forward": {
+            "allocated": 4151570432,
+            "reserved": 10833887232,
+            "end": 3535616000
+          },
+          "backward": {
+            "allocated": 8151823360,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.361993789672852,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 0.7344073201529682
+        },
+        {
+          "step": 3,
+          "base": 2703715840,
+          "forward": {
+            "allocated": 4151570432,
+            "reserved": 10833887232,
+            "end": 3535616000
+          },
+          "backward": {
+            "allocated": 8151823360,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.291003227233887,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 2.1153237400576472
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "q3",
+      "rank": 1,
+      "device": 5,
+      "name": "Qwen3-1.7B-28L-28L",
+      "config_sha256": "d98f5b8b359cb3adc24ce4ffe7108055903bef61aad28990ff8a090efc9e8573",
+      "actual_model_class": "FSDPQwen3ForCausalLM",
+      "parameters": 1720574976,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [],
+      "expert_calls": [],
+      "checkpoint": true,
+      "sequence": 256,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 919026176,
+          "forward": {
+            "allocated": 2368452608,
+            "reserved": 6861881344,
+            "end": 1751214592
+          },
+          "backward": {
+            "allocated": 6367657472,
+            "reserved": 10833887232,
+            "end": 1779331072
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.3289155960083,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 4.777851180173457
+        },
+        {
+          "step": 2,
+          "base": 2703715840,
+          "forward": {
+            "allocated": 4151570432,
+            "reserved": 10833887232,
+            "end": 3535616000
+          },
+          "backward": {
+            "allocated": 8151823360,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.388895988464355,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 0.7582041099667549
+        },
+        {
+          "step": 3,
+          "base": 2703715840,
+          "forward": {
+            "allocated": 4151570432,
+            "reserved": 10833887232,
+            "end": 3535616000
+          },
+          "backward": {
+            "allocated": 8151823360,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.358892440795898,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 2.1219931398518384
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "q3",
+      "rank": 2,
+      "device": 6,
+      "name": "Qwen3-1.7B-28L-28L",
+      "config_sha256": "d98f5b8b359cb3adc24ce4ffe7108055903bef61aad28990ff8a090efc9e8573",
+      "actual_model_class": "FSDPQwen3ForCausalLM",
+      "parameters": 1720574976,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [],
+      "expert_calls": [],
+      "checkpoint": true,
+      "sequence": 256,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 919026176,
+          "forward": {
+            "allocated": 2368452608,
+            "reserved": 6861881344,
+            "end": 1751214592
+          },
+          "backward": {
+            "allocated": 6367657472,
+            "reserved": 10833887232,
+            "end": 1779331072
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.372114181518555,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 4.533172080293298
+        },
+        {
+          "step": 2,
+          "base": 2703715840,
+          "forward": {
+            "allocated": 4151570432,
+            "reserved": 10833887232,
+            "end": 3535616000
+          },
+          "backward": {
+            "allocated": 8151823360,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.253148078918457,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 0.7359406603500247
+        },
+        {
+          "step": 3,
+          "base": 2703715840,
+          "forward": {
+            "allocated": 4151570432,
+            "reserved": 10833887232,
+            "end": 3535616000
+          },
+          "backward": {
+            "allocated": 8151823360,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.380788803100586,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 2.12169197993353
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "q3",
+      "rank": 3,
+      "device": 7,
+      "name": "Qwen3-1.7B-28L-28L",
+      "config_sha256": "d98f5b8b359cb3adc24ce4ffe7108055903bef61aad28990ff8a090efc9e8573",
+      "actual_model_class": "FSDPQwen3ForCausalLM",
+      "parameters": 1720574976,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [],
+      "expert_calls": [],
+      "checkpoint": true,
+      "sequence": 256,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 919026176,
+          "forward": {
+            "allocated": 2368452608,
+            "reserved": 6861881344,
+            "end": 1751214592
+          },
+          "backward": {
+            "allocated": 6367657472,
+            "reserved": 10833887232,
+            "end": 1779331072
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.351968765258789,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 5.138109639752656
+        },
+        {
+          "step": 2,
+          "base": 2703715840,
+          "forward": {
+            "allocated": 4151570432,
+            "reserved": 10833887232,
+            "end": 3535616000
+          },
+          "backward": {
+            "allocated": 8151823360,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.246858596801758,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 0.8270657300017774
+        },
+        {
+          "step": 3,
+          "base": 2703715840,
+          "forward": {
+            "allocated": 4151570432,
+            "reserved": 10833887232,
+            "end": 3535616000
+          },
+          "backward": {
+            "allocated": 8151823360,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "optimizer": {
+            "allocated": 4424682496,
+            "reserved": 10833887232,
+            "end": 3564020736
+          },
+          "loss": 12.266258239746094,
+          "zero_grad": {
+            "allocated": 3564020736,
+            "reserved": 10833887232,
+            "end": 2703715840
+          },
+          "seconds": 2.1201033699326217
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "tiny",
+      "rank": 0,
+      "device": 4,
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "actual_model_class": "FSDPLlamaForCausalLM",
+      "parameters": 1100048384,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [],
+      "expert_calls": [],
+      "checkpoint": true,
+      "sequence": 256,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 896314368,
+            "reserved": 3001024512,
+            "end": 649112576
+          },
+          "backward": {
+            "allocated": 2861835264,
+            "reserved": 5012193280,
+            "end": 1138373120
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.826106071472168,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 3.4297510497272015
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2001886208,
+            "reserved": 5052039168,
+            "end": 1755078144
+          },
+          "backward": {
+            "allocated": 3972020736,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.717875480651855,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 0.5051593901589513
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2001886208,
+            "reserved": 5052039168,
+            "end": 1755078144
+          },
+          "backward": {
+            "allocated": 3972020736,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.787176132202148,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 0.9676566999405622
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "tiny",
+      "rank": 1,
+      "device": 5,
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "actual_model_class": "FSDPLlamaForCausalLM",
+      "parameters": 1100048384,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [],
+      "expert_calls": [],
+      "checkpoint": true,
+      "sequence": 256,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 896314368,
+            "reserved": 3001024512,
+            "end": 649112576
+          },
+          "backward": {
+            "allocated": 2861835264,
+            "reserved": 5012193280,
+            "end": 1138373120
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.783184051513672,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 3.769932639785111
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2001886208,
+            "reserved": 5052039168,
+            "end": 1755078144
+          },
+          "backward": {
+            "allocated": 3972020736,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.761685371398926,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 0.5303113898262382
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2001886208,
+            "reserved": 5052039168,
+            "end": 1755078144
+          },
+          "backward": {
+            "allocated": 3972020736,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.78801441192627,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 0.9704029802232981
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "tiny",
+      "rank": 2,
+      "device": 6,
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "actual_model_class": "FSDPLlamaForCausalLM",
+      "parameters": 1100048384,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [],
+      "expert_calls": [],
+      "checkpoint": true,
+      "sequence": 256,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 896314368,
+            "reserved": 3001024512,
+            "end": 649112576
+          },
+          "backward": {
+            "allocated": 2861835264,
+            "reserved": 5012193280,
+            "end": 1138373120
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.742210388183594,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 3.439490790013224
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2001886208,
+            "reserved": 5052039168,
+            "end": 1755078144
+          },
+          "backward": {
+            "allocated": 3972020736,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.756912231445312,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 0.5574824600480497
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2001886208,
+            "reserved": 5052039168,
+            "end": 1755078144
+          },
+          "backward": {
+            "allocated": 3972020736,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.916169166564941,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 0.9685386302880943
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    },
+    {
+      "case": "tiny",
+      "rank": 3,
+      "device": 7,
+      "name": "TinyLlama-1.1B-Chat-v1.0-22L",
+      "config_sha256": "1fc9a671c179df527526509e496e2c8082f441a3d4f90569a40c7c23e82effa2",
+      "actual_model_class": "FSDPLlamaForCausalLM",
+      "parameters": 1100048384,
+      "ep": 1,
+      "shards": 4,
+      "expert_layout": [],
+      "expert_calls": [],
+      "checkpoint": true,
+      "sequence": 256,
+      "versions": [
+        "2.10.0+cpu",
+        "2.10.0.post7",
+        "5.2.0"
+      ],
+      "turbo_version": "0.1.0",
+      "steps": [
+        {
+          "step": 1,
+          "base": 563746304,
+          "forward": {
+            "allocated": 896314368,
+            "reserved": 3001024512,
+            "end": 649112576
+          },
+          "backward": {
+            "allocated": 2861835264,
+            "reserved": 5012193280,
+            "end": 1138373120
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.813822746276855,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 3.869262060150504
+        },
+        {
+          "step": 2,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2001886208,
+            "reserved": 5052039168,
+            "end": 1755078144
+          },
+          "backward": {
+            "allocated": 3972020736,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.74160099029541,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 0.5387417497113347
+        },
+        {
+          "step": 3,
+          "base": 1675505152,
+          "forward": {
+            "allocated": 2001886208,
+            "reserved": 5052039168,
+            "end": 1755078144
+          },
+          "backward": {
+            "allocated": 3972020736,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "optimizer": {
+            "allocated": 2800260096,
+            "reserved": 5052039168,
+            "end": 2250131968
+          },
+          "loss": 10.767033576965332,
+          "zero_grad": {
+            "allocated": 2250131968,
+            "reserved": 5052039168,
+            "end": 1675505152
+          },
+          "seconds": 0.9708717502653599
+        }
+      ],
+      "reduce_dtype": "fp32",
+      "cpu_offload": false
+    }
+  ]
+}

@@ -3,6 +3,7 @@
   "fsdp_size": 4,
   "weight_dtype": "bf16",
   "compute_dtype": "bf16",
+  "embedding_backward_accum_dtype": "none",
   "grad_dtype": "bf16",
   "reduce_dtype": "bf16",
   "master_dtype": "none",

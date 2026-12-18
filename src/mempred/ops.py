@@ -6,6 +6,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from .backend import MATRIX_OPS
 from .config import TrainingPlan
 from .graph import MemoryGraph
 from .ir import OpNode
@@ -143,20 +144,23 @@ class GraphExecContext:
             prev_bid = unit_map[owner_name]
             if prev_bid == grad_bid:
                 return
-            prev_blk = self.g.blocks[prev_bid]
-            merged = self.g.temp(
-                f"grad.accumulate_tied.{owner_name}",
-                prev_blk.nbytes,
-                module=module,
-                inputs=[prev_bid, grad_bid],
-                category="full_grad",
-                shape=prev_blk.shape,
-                dtype=prev_blk.dtype,
-                pinned=True,
-                free_ids=[prev_bid, grad_bid],
-            )
-            if merged is not None:
-                unit_map[owner_name] = merged
+            old, fresh = self.g.blocks[prev_bid], self.g.blocks[grad_bid]
+            if (old.nbytes, old.dtype, old.shape) != (fresh.nbytes, fresh.dtype, fresh.shape):
+                raise ValueError(f"Incompatible shared gradients for {owner_name}")
+            op = f"grad.accumulate_tied.{owner_name}"
+            backend = self.g.backend
+            inplace = backend.config.get("tied_grad_add") == "inplace"
+            if "tied_grad_add" not in backend.config:
+                backend.assumptions[f"{op}: assume out-of-place addition; add kernel scratch unknown"] = None
+            backend.record(op, len(self.g.events), 0 if inplace else old.nbytes,
+                           old.nbytes if inplace else 0, "inplace" if inplace else "out_of_place")
+            if inplace:
+                self.g.emit(op, module=module, inputs=[prev_bid, grad_bid], free_ids=[grad_bid])
+            else:
+                unit_map[owner_name] = self.g.temp(
+                    op, old.nbytes, module=module, inputs=[prev_bid, grad_bid], free_ids=[prev_bid, grad_bid],
+                    category="full_grad", dtype=old.dtype, shape=old.shape, pinned=True,
+                    note="Shared gradient sum owns new storage until the last consumer")
         else:
             unit_map[owner_name] = grad_bid
 
@@ -224,13 +228,15 @@ def _emit_param_grads_for_node(
             continue
         dx_tnames.append(tname)
         outs.append((f"{pfx}.dx.{tname}", "activation", nbytes, shape, dt))
+    scratch = ctx.g.backend.workspace(ctx, node, "backward") if node.op in MATRIX_OPS else None
+    replaced_bytes = 0
+    if scratch is not None and scratch[0] is not None:
+        # A measured total includes internal workspaces such as a grouped weight transpose.
+        replaced_bytes = sum(item[2] for item in extra_outs if item[1] == "workspace")
+        extra_outs = [item for item in extra_outs if item[1] != "workspace"]
     for spec in extra_outs:
         if spec[2] > 0:
             outs.append(spec)
-    ws_added = False
-    if ctx.plan.op_workspace_bytes > 0 and node.op in ("linear", "conv2d", "conv1d", "grouped_matmul"):
-        outs.append((f"{pfx}.op_workspace", "workspace", ctx.plan.op_workspace_bytes, (ctx.plan.op_workspace_bytes,), "uint8"))
-        ws_added = True
     grad_start = len(outs)
     dw_targets: List[Tuple[str, str]] = []
     for owner_name, unit_name, gshape, gbytes in targets:
@@ -240,14 +246,31 @@ def _emit_param_grads_for_node(
         outs.append((f"{pfx}.dw.{owner_name}", "full_grad", gbytes, gshape, ctx.plan.compute_dtype))
 
     emitted = ctx.g.emit(f"{pfx}.backward", module=module, inputs=[x for x in bwd_inputs if x is not None], outputs=outs)
+    if scratch is not None:
+        _matrix_scratch(ctx, node, "backward", len(ctx.g.events) - 1, scratch, replaced_bytes)
     for dx_idx, tname in enumerate(dx_tnames):
         ctx.accumulate_tensor_grad(tname, emitted[dx_idx], module)
 
-    _ = ws_added
     for idx_g, (owner_name, unit_name) in enumerate(dw_targets):
         gbid = emitted[grad_start + idx_g]
         ctx.g.blocks[gbid].pinned = True
         ctx.record_param_grad(unit_name, owner_name, gbid, module)
+
+
+def _matrix_scratch(ctx, node, phase, event, scratch=None, replaced_bytes=0):
+    backend = ctx.g.backend
+    size, source, signature = scratch or backend.workspace(ctx, node, phase)
+    fallback = ctx.plan.op_workspace_bytes if phase == "backward" else 0
+    if size is None:
+        size = fallback
+        source = "plan.op_workspace_bytes" if size else "no matching workspace; assumed zero"
+        backend.assumptions[f"{node.op} {phase}: {source} ({size} bytes)"] = None
+        alternative = None
+    else:
+        alternative = fallback + replaced_bytes
+    name = f"{node.id}.{phase}.op_workspace"
+    backend.record(name, event, size, alternative, source, signature=signature)
+    ctx.g.scratch(event, name, size)
 
 
 def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: str = "") -> OpSavedState:
@@ -660,6 +683,10 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
         else:
             raise ValueError(f"Unsupported built-in op {op!r} in node {node.id!r}")
 
+        if op in MATRIX_OPS:
+            bid = ctx.tensors[node.outputs[0]].block_id
+            if bid is not None:
+                _matrix_scratch(ctx, node, "forward", ctx.g.blocks[bid].born_event)
         for rname in node.release_inputs_after_forward:
             t = ctx.tensors.get(rname)
             if t is not None and t.block_id is not None and not ctx.g.blocks[t.block_id].resident:
@@ -942,14 +969,10 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
     if op == "embedding":
         x = ctx.tensors[node.inputs[0]]
         extra_outs: List[Tuple[str, str, int, Tuple[int, ...], str]] = []
-        acc_dt = node.attrs.get("backward_accum_dtype")
-        if acc_dt is not None and node.params:
-            resolved_dt = ctx.resolve_dtype(str(acc_dt))
-            if resolved_dt != "none":
-                w_shape = ctx.effective_param_shape(node.params[0])
-                extra_outs.append(
-                    (f"{pfx}.accum_workspace", "workspace", ctx.nbytes(w_shape, resolved_dt), w_shape, resolved_dt)
-                )
+        if c_dt in ("bf16", "fp16") and ctx.param_grad_targets(node.params):
+            size = ctx.g.backend.embedding(ctx, node, len(ctx.g.events))
+            if size:
+                extra_outs.append((f"{pfx}.accum_workspace", "workspace", size, (size,), "uint8"))
         _emit_param_grads_for_node(
             ctx, node, module, pfx, [d_out, *state.saved_ids, *w_ids], extra_outs, [(node.inputs[0], x.shape, x.dtype)]
         )

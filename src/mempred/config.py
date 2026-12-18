@@ -96,9 +96,13 @@ class TrainingPlan:
     base_runtime_bytes: int = 0
     init_workspace_bytes: int = 0
     op_workspace_bytes: int = 0
+    backend: Optional[Dict[str, Any]] = None
     inference_only: bool = False
 
     def __post_init__(self) -> None:
+        if self.backend is not None:
+            from .backend import validate_backend
+            validate_backend(self.backend)
         if not is_valid_framework_profile(self.framework_profile):
             raise ValueError(
                 f"Unsupported framework_profile {self.framework_profile!r}; "
@@ -236,6 +240,8 @@ class TrainingPlan:
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
+        if self.backend is None:
+            d.pop("backend")  # Existing source bindings have no hardware key.
         if self.runtime_spec is not None:
             d["runtime_spec"] = self.runtime_spec.to_dict()
         if self.pp_stage_groups is not None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -11,6 +12,41 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL_DIR = ROOT / "skills" / "npu-memory-modeling"
+
+
+def test_prediction_skill_contains_only_reviewed_inputs_and_instructions():
+    # The inventory lives outside the Skill. Review changed files for answer leakage
+    # before updating their digests. Blind runs must never generate this inventory.
+    inventory = Path(__file__).with_name("prediction_skill_files.json")
+    expected = json.loads(inventory.read_bytes())
+    actual = {}
+    for path in SKILL_DIR.rglob("*"):
+        assert not path.is_symlink() and path.resolve().is_relative_to(SKILL_DIR.resolve()), path
+        if path.is_dir():
+            continue
+        rel = path.relative_to(SKILL_DIR).as_posix()
+        assert rel in expected, f"Unreviewed Skill file: {rel}"
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        actual[rel] = hashlib.sha256(data).hexdigest()
+        content = data.decode("utf-8")
+        assert not re.search(r"validation_matrix|benchmark-(?:public|heldout)|\bMAPE\b|"
+                             r"\d[\d,.]*\s*(?:GiB|MiB)\b|measured_peak_bytes", content, re.I), rel
+        if path.suffix == ".md":
+            for link in re.findall(r"\]\(([^)]+)\)", content):
+                if link.startswith(("https://", "#")):
+                    continue
+                target = (path.parent / link.split("#")[0]).resolve()
+                assert target.is_relative_to(SKILL_DIR.resolve()) and target.is_file(), (rel, link)
+    assert actual == expected, "Review changes to the prediction Skill before packaging"
+
+
+def test_skill_cli_cannot_launch_historical_benchmarks(tmp_path):
+    command = [sys.executable, str(SKILL_DIR / "scripts" / "predict_memory.py")]
+    help_text = subprocess.check_output([*command, "--help"], cwd=tmp_path, text=True)
+    for name in ("benchmark-public", "benchmark-heldout"):
+        assert name not in help_text
+        result = subprocess.run([*command, name, "--help"], cwd=tmp_path, capture_output=True)
+        assert result.returncode == 2
 
 
 def _parse_frontmatter(md_text: str) -> dict[str, str]:
@@ -49,7 +85,7 @@ def test_skill_manifest_and_frontmatter_and_links():
     rel_links = re.findall(r"\[[^\]]+\]\((\./[^)]+)\)", text)
     assert rel_links, "Expected progressive-disclosure links inside SKILL.md"
     for rel in rel_links:
-        target = (SKILL_DIR / rel).resolve()
+        target = (SKILL_DIR / rel.split("#", 1)[0]).resolve()
         assert target.is_file(), f"Missing skill link target: {rel}"
 
 
@@ -75,7 +111,7 @@ def test_skill_cli_script_runs_diverse_examples_without_pythonpath(tmp_path: Pat
         ("deepseek", SKILL_DIR / "examples" / "deepseek_mla_moe_4l_graph.json", SKILL_DIR / "examples" / "sample_plan.json"),
         ("resnet50", SKILL_DIR / "examples" / "resnet50_graph.json", SKILL_DIR / "examples" / "resnet50_plan.json"),
     ]
-    # Exercise the explicitly offline estimate path for the three synthetic fixtures.
+    # Exercise the offline lookup records for the three synthetic fixtures.
     lookup = tmp_path / "lookup.json"
     lookup.write_text(json.dumps({
         side: {"target": side, "version": "test", "restriction": "user_offline", "impact": "fixture only"}
@@ -87,7 +123,7 @@ def test_skill_cli_script_runs_diverse_examples_without_pythonpath(tmp_path: Pat
         facts = tmp_path / f"facts-{tag}.json"
         subprocess.run([sys.executable, str(script), "extract-facts", "--config", train.name, "--out", str(facts)],
                        cwd=tmp_path, env=clean_env, check=True)
-        estimate = ["--facts", str(facts), "--source-lookup", str(lookup), "--allow-assumptions"]
+        evidence = ["--facts", str(facts), "--source-lookup", str(lookup)]
         r_static = subprocess.run(
             [sys.executable, str(script), "static", "--model-graph", str(gpath), "--plan", str(ppath)],
             cwd=str(tmp_path),
@@ -118,7 +154,7 @@ def test_skill_cli_script_runs_diverse_examples_without_pythonpath(tmp_path: Pat
         out_dir = tmp_path / f"out-{tag}"
         subprocess.run(
             [sys.executable, str(script), "predict", "--model-graph", str(gpath), "--plan", str(ppath),
-             "--out", str(out_dir), *estimate],
+             "--out", str(out_dir), *evidence],
             cwd=str(tmp_path),
             env=clean_env,
             capture_output=True,
@@ -136,7 +172,7 @@ def test_skill_cli_script_runs_diverse_examples_without_pythonpath(tmp_path: Pat
             str(script),
             "predict",
             "--facts", str(tmp_path / "facts-qwen25.json"),
-            "--source-lookup", str(lookup), "--allow-assumptions",
+            "--source-lookup", str(lookup),
             "--model-graph",
             str(SKILL_DIR / "examples" / "qwen25_0.5b_graph.json"),
             "--plan",
@@ -153,6 +189,6 @@ def test_skill_cli_script_runs_diverse_examples_without_pythonpath(tmp_path: Pat
         check=True,
     )
     custom_sum = json.loads((out_custom / "prediction_summary.json").read_text(encoding="utf-8"))
-    assert custom_sum["framework_profile"]["audit"]["purpose"] == "estimate"
+    assert custom_sum["framework_profile"]["audit"]["purpose"] == "prediction"
     assert custom_sum["framework_profile"]["runtime_spec"]["persistent_grad_buffer"] is True
     assert custom_sum["static_ledger"]["y4_grad_buffer_bytes"] > 0

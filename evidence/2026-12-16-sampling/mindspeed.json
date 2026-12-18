@@ -1,0 +1,3699 @@
+{
+  "units": "bytes",
+  "note": "Saved float storage: distinct non-parameter floating-point storage seen in forward saved tensor hooks, per microbatch. Not a peak. DP includes the expert groups. No separate CP probe in historical runs.",
+  "ranks": [
+    {
+      "case": "cp1",
+      "rank": 0,
+      "physical_device": 4,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3077392896,
+        "allocated": 4242920448,
+        "reserved": 4420796416,
+        "end": 3077393408,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              2048,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              2048,
+              1,
+              1024
+            ],
+            "MLP": [
+              2048,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3077393408,
+          "forward_after": 4086620672,
+          "forward_peak": 4242920448,
+          "saved_float_storage_bytes": 991043584,
+          "saved_by_shape": {
+            "(2048, 1, 1024):torch.float32": 142606336,
+            "(2048, 1, 1):torch.float32": 139264,
+            "(2048, 1, 1024):torch.bfloat16": 276824064,
+            "(2048, 1, 1, 64):torch.bfloat16": 8388608,
+            "(1, 16, 2048, 8):torch.float32": 16777216,
+            "(0,):torch.bfloat16": 0,
+            "(2048, 5632):torch.bfloat16": 184549376,
+            "(2048, 1, 2816):torch.bfloat16": 92274688,
+            "(2048, 1, 32896):torch.float32": 269484032
+          }
+        }
+      ]
+    },
+    {
+      "case": "cp1",
+      "rank": 1,
+      "physical_device": 5,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3077392896,
+        "allocated": 4242920448,
+        "reserved": 4420796416,
+        "end": 3077393408,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              2048,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              2048,
+              1,
+              1024
+            ],
+            "MLP": [
+              2048,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3077393408,
+          "forward_after": 4086620672,
+          "forward_peak": 4242920448,
+          "saved_float_storage_bytes": 991043584,
+          "saved_by_shape": {
+            "(2048, 1, 1024):torch.float32": 142606336,
+            "(2048, 1, 1):torch.float32": 139264,
+            "(2048, 1, 1024):torch.bfloat16": 276824064,
+            "(2048, 1, 1, 64):torch.bfloat16": 8388608,
+            "(1, 16, 2048, 8):torch.float32": 16777216,
+            "(0,):torch.bfloat16": 0,
+            "(2048, 5632):torch.bfloat16": 184549376,
+            "(2048, 1, 2816):torch.bfloat16": 92274688,
+            "(2048, 1, 32896):torch.float32": 269484032
+          }
+        }
+      ]
+    },
+    {
+      "case": "cp1",
+      "rank": 2,
+      "physical_device": 6,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3077392896,
+        "allocated": 4242920448,
+        "reserved": 4420796416,
+        "end": 3077393408,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              2048,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              2048,
+              1,
+              1024
+            ],
+            "MLP": [
+              2048,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3077393408,
+          "forward_after": 4086620672,
+          "forward_peak": 4242920448,
+          "saved_float_storage_bytes": 991043584,
+          "saved_by_shape": {
+            "(2048, 1, 1024):torch.float32": 142606336,
+            "(2048, 1, 1):torch.float32": 139264,
+            "(2048, 1, 1024):torch.bfloat16": 276824064,
+            "(2048, 1, 1, 64):torch.bfloat16": 8388608,
+            "(1, 16, 2048, 8):torch.float32": 16777216,
+            "(0,):torch.bfloat16": 0,
+            "(2048, 5632):torch.bfloat16": 184549376,
+            "(2048, 1, 2816):torch.bfloat16": 92274688,
+            "(2048, 1, 32896):torch.float32": 269484032
+          }
+        }
+      ]
+    },
+    {
+      "case": "cp1",
+      "rank": 3,
+      "physical_device": 7,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3077392896,
+        "allocated": 4242920448,
+        "reserved": 4420796416,
+        "end": 3077393408,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              2048,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              2048,
+              1,
+              1024
+            ],
+            "MLP": [
+              2048,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3077393408,
+          "forward_after": 4086620672,
+          "forward_peak": 4242920448,
+          "saved_float_storage_bytes": 991043584,
+          "saved_by_shape": {
+            "(2048, 1, 1024):torch.float32": 142606336,
+            "(2048, 1, 1):torch.float32": 139264,
+            "(2048, 1, 1024):torch.bfloat16": 276824064,
+            "(2048, 1, 1, 64):torch.bfloat16": 8388608,
+            "(1, 16, 2048, 8):torch.float32": 16777216,
+            "(0,):torch.bfloat16": 0,
+            "(2048, 5632):torch.bfloat16": 184549376,
+            "(2048, 1, 2816):torch.bfloat16": 92274688,
+            "(2048, 1, 32896):torch.float32": 269484032
+          }
+        }
+      ]
+    },
+    {
+      "case": "cp2",
+      "rank": 0,
+      "physical_device": 4,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 2,
+      "tp": 1,
+      "pp": 1,
+      "cp": 2,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3083667968,
+        "allocated": 3689324544,
+        "reserved": 4005560320,
+        "end": 3083668480,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              1024,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3083668480,
+          "forward_after": 3602503680,
+          "forward_peak": 3689323008,
+          "saved_float_storage_bytes": 512299008,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 5632):torch.bfloat16": 92274688,
+            "(1024, 1, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              1024,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3083670016,
+          "forward_after": 3602505216,
+          "forward_peak": 3689324544,
+          "saved_float_storage_bytes": 512299008,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 5632):torch.bfloat16": 92274688,
+            "(1024, 1, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        }
+      ]
+    },
+    {
+      "case": "cp2",
+      "rank": 1,
+      "physical_device": 5,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 2,
+      "tp": 1,
+      "pp": 1,
+      "cp": 2,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3083667968,
+        "allocated": 3689324544,
+        "reserved": 4005560320,
+        "end": 3083668480,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              1024,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3083668480,
+          "forward_after": 3602503680,
+          "forward_peak": 3689323008,
+          "saved_float_storage_bytes": 512299008,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 5632):torch.bfloat16": 92274688,
+            "(1024, 1, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              1024,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3083670016,
+          "forward_after": 3602505216,
+          "forward_peak": 3689324544,
+          "saved_float_storage_bytes": 512299008,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 5632):torch.bfloat16": 92274688,
+            "(1024, 1, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        }
+      ]
+    },
+    {
+      "case": "cp2",
+      "rank": 2,
+      "physical_device": 6,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 2,
+      "tp": 1,
+      "pp": 1,
+      "cp": 2,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3083667968,
+        "allocated": 3689324544,
+        "reserved": 4005560320,
+        "end": 3083668480,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              1024,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3083668480,
+          "forward_after": 3602503680,
+          "forward_peak": 3689323008,
+          "saved_float_storage_bytes": 512299008,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 5632):torch.bfloat16": 92274688,
+            "(1024, 1, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              1024,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3083670016,
+          "forward_after": 3602505216,
+          "forward_peak": 3689324544,
+          "saved_float_storage_bytes": 512299008,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 5632):torch.bfloat16": 92274688,
+            "(1024, 1, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        }
+      ]
+    },
+    {
+      "case": "cp2",
+      "rank": 3,
+      "physical_device": 7,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 2,
+      "tp": 1,
+      "pp": 1,
+      "cp": 2,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3083667968,
+        "allocated": 3689324544,
+        "reserved": 4005560320,
+        "end": 3083668480,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              1024,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3083668480,
+          "forward_after": 3602503680,
+          "forward_peak": 3689323008,
+          "saved_float_storage_bytes": 512299008,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 5632):torch.bfloat16": 92274688,
+            "(1024, 1, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              1024,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3083670016,
+          "forward_after": 3602505216,
+          "forward_peak": 3689324544,
+          "saved_float_storage_bytes": 512299008,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 5632):torch.bfloat16": 92274688,
+            "(1024, 1, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        }
+      ]
+    },
+    {
+      "case": "cp4",
+      "rank": 0,
+      "physical_device": 4,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 1,
+      "pp": 1,
+      "cp": 4,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3082625536,
+        "allocated": 3452234752,
+        "reserved": 3858759680,
+        "end": 3082626048,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082626048,
+          "forward_after": 3383182848,
+          "forward_peak": 3435773952,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082627584,
+          "forward_after": 3383184384,
+          "forward_peak": 3452233216,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082628096,
+          "forward_after": 3383184896,
+          "forward_peak": 3452233728,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082628608,
+          "forward_after": 3383185408,
+          "forward_peak": 3452234240,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        }
+      ]
+    },
+    {
+      "case": "cp4",
+      "rank": 1,
+      "physical_device": 5,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 1,
+      "pp": 1,
+      "cp": 4,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3082625536,
+        "allocated": 3452234752,
+        "reserved": 3860856832,
+        "end": 3082626048,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082626048,
+          "forward_after": 3383182848,
+          "forward_peak": 3435773952,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082627584,
+          "forward_after": 3383184384,
+          "forward_peak": 3452233216,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082628096,
+          "forward_after": 3383184896,
+          "forward_peak": 3452233728,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082628608,
+          "forward_after": 3383185408,
+          "forward_peak": 3452234240,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        }
+      ]
+    },
+    {
+      "case": "cp4",
+      "rank": 2,
+      "physical_device": 6,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 1,
+      "pp": 1,
+      "cp": 4,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3082625536,
+        "allocated": 3452234752,
+        "reserved": 3858759680,
+        "end": 3082626048,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082626048,
+          "forward_after": 3383182848,
+          "forward_peak": 3435773952,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082627584,
+          "forward_after": 3383184384,
+          "forward_peak": 3452233216,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082628096,
+          "forward_after": 3383184896,
+          "forward_peak": 3452233728,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082628608,
+          "forward_after": 3383185408,
+          "forward_peak": 3452234240,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        }
+      ]
+    },
+    {
+      "case": "cp4",
+      "rank": 3,
+      "physical_device": 7,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 1,
+      "pp": 1,
+      "cp": 4,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3082625536,
+        "allocated": 3452234752,
+        "reserved": 3858759680,
+        "end": 3082626048,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082626048,
+          "forward_after": 3383182848,
+          "forward_peak": 3435773952,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082627584,
+          "forward_after": 3383184384,
+          "forward_peak": 3452233216,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082628096,
+          "forward_after": 3383184896,
+          "forward_peak": 3452233728,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 3082628608,
+          "forward_after": 3383185408,
+          "forward_peak": 3452234240,
+          "saved_float_storage_bytes": 256149504,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 44040192,
+            "(512, 1, 1, 64):torch.bfloat16": 2097152,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(512, 5632):torch.bfloat16": 46137344,
+            "(512, 1, 2816):torch.bfloat16": 23068672,
+            "(512, 1, 32896):torch.float32": 67371008
+          }
+        }
+      ]
+    },
+    {
+      "case": "dp4",
+      "rank": 0,
+      "physical_device": 4,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3087086080,
+        "allocated": 3592461824,
+        "reserved": 3837788160,
+        "end": 3087086592,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "dp4",
+      "rank": 1,
+      "physical_device": 5,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3087086080,
+        "allocated": 3592461824,
+        "reserved": 3837788160,
+        "end": 3087086592,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "dp4",
+      "rank": 2,
+      "physical_device": 6,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3087086080,
+        "allocated": 3592461824,
+        "reserved": 3837788160,
+        "end": 3087086592,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "dp4",
+      "rank": 3,
+      "physical_device": 7,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3087086080,
+        "allocated": 3592461824,
+        "reserved": 3837788160,
+        "end": 3087086592,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep1",
+      "rank": 0,
+      "physical_device": 4,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 5452126208,
+        "allocated": 5972968960,
+        "reserved": 6710886400,
+        "end": 5452126720,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep1",
+      "rank": 1,
+      "physical_device": 5,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 5452126208,
+        "allocated": 5976126976,
+        "reserved": 6708789248,
+        "end": 5452126720,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep1",
+      "rank": 2,
+      "physical_device": 6,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 5452126208,
+        "allocated": 5978346496,
+        "reserved": 6708789248,
+        "end": 5452126720,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep1",
+      "rank": 3,
+      "physical_device": 7,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 5452126208,
+        "allocated": 5977274880,
+        "reserved": 6717177856,
+        "end": 5452126720,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep2",
+      "rank": 0,
+      "physical_device": 4,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 2,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3640057344,
+        "allocated": 4145516032,
+        "reserved": 4567597056,
+        "end": 3640057856,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep2",
+      "rank": 1,
+      "physical_device": 5,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 2,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3640057344,
+        "allocated": 4152257024,
+        "reserved": 4561305600,
+        "end": 3640057856,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep2",
+      "rank": 2,
+      "physical_device": 6,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 2,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3640057344,
+        "allocated": 4153499136,
+        "reserved": 4565499904,
+        "end": 3640057856,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep2",
+      "rank": 3,
+      "physical_device": 7,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 2,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3640057344,
+        "allocated": 4136466944,
+        "reserved": 4563402752,
+        "end": 3640057856,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep4",
+      "rank": 0,
+      "physical_device": 4,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 4,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 2734022144,
+        "allocated": 3238375936,
+        "reserved": 3491758080,
+        "end": 2734022656,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep4",
+      "rank": 1,
+      "physical_device": 5,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 4,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 2734022144,
+        "allocated": 3232098816,
+        "reserved": 3504340992,
+        "end": 2734022656,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep4",
+      "rank": 2,
+      "physical_device": 6,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 4,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 2734022144,
+        "allocated": 3231655424,
+        "reserved": 3527409664,
+        "end": 2734022656,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "moe_ep4",
+      "rank": 3,
+      "physical_device": 7,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 4,
+      "tp": 1,
+      "pp": 1,
+      "cp": 1,
+      "ep": 4,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 2734022144,
+        "allocated": 3229673472,
+        "reserved": 3489660928,
+        "end": 2734022656,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "tp2dp2",
+      "rank": 0,
+      "physical_device": 4,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 2,
+      "tp": 2,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": true,
+      "recorded_step": {
+        "step": 3,
+        "base": 1033020928,
+        "allocated": 1315765760,
+        "reserved": 1442840576,
+        "end": 1033021440,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "tp2dp2",
+      "rank": 1,
+      "physical_device": 5,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 2,
+      "tp": 2,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": true,
+      "recorded_step": {
+        "step": 3,
+        "base": 1033020928,
+        "allocated": 1315765760,
+        "reserved": 1442840576,
+        "end": 1033021440,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "tp2dp2",
+      "rank": 2,
+      "physical_device": 6,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 2,
+      "tp": 2,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": true,
+      "recorded_step": {
+        "step": 3,
+        "base": 1032499200,
+        "allocated": 1317203968,
+        "reserved": 1440743424,
+        "end": 1032499712,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "tp2dp2",
+      "rank": 3,
+      "physical_device": 7,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 2,
+      "tp": 2,
+      "pp": 1,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": true,
+      "recorded_step": {
+        "step": 3,
+        "base": 1032499200,
+        "allocated": 1317203968,
+        "reserved": 1440743424,
+        "end": 1032499712,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "tp2pp2",
+      "rank": 0,
+      "physical_device": 4,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 2,
+      "pp": 2,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 783209472,
+        "allocated": 1013372928,
+        "reserved": 1214251008,
+        "end": 783209472,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "tp2pp2",
+      "rank": 1,
+      "physical_device": 5,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 2,
+      "pp": 2,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 783209472,
+        "allocated": 1013365760,
+        "reserved": 1214251008,
+        "end": 783209472,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "tp2pp2",
+      "rank": 2,
+      "physical_device": 6,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 2,
+      "pp": 2,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 781893632,
+        "allocated": 963617792,
+        "reserved": 1046478848,
+        "end": 781407744,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "tp2pp2",
+      "rank": 3,
+      "physical_device": 7,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 2,
+      "pp": 2,
+      "cp": 1,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 512,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": false,
+      "optimizer_sharded": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 781893632,
+        "allocated": 963608576,
+        "reserved": 1046478848,
+        "end": 781407744,
+        "skipped": 0
+      },
+      "forward_calls": []
+    },
+    {
+      "case": "ep2cp2",
+      "rank": 0,
+      "physical_device": 4,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 2,
+      "tp": 1,
+      "pp": 1,
+      "cp": 2,
+      "ep": 2,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "sequence_parallel": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3635960832,
+        "allocated": 4284149760,
+        "reserved": 4647288832,
+        "end": 3635961344,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MoELayer": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              506,
+              1024
+            ]
+          },
+          "forward_before": 3635961344,
+          "forward_after": 4197330432,
+          "forward_peak": 4284149760,
+          "saved_float_storage_bytes": 550631476,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 2):torch.float32": 65536,
+            "(1024, 8):torch.float32": 262144,
+            "():torch.float32": 32,
+            "(8, 1024):torch.bfloat16": 131072,
+            "(506, 1024):torch.bfloat16": 4835328,
+            "(506, 2048):torch.bfloat16": 2072576,
+            "(506, 1):torch.bfloat16": 3710,
+            "(529, 2048):torch.bfloat16": 2166784,
+            "(529, 1024):torch.bfloat16": 1083392,
+            "(379, 2048):torch.bfloat16": 1552384,
+            "(379, 1024):torch.bfloat16": 776192,
+            "(441, 2048):torch.bfloat16": 1806336,
+            "(441, 1024):torch.bfloat16": 903168,
+            "(526, 1024):torch.bfloat16": 4456448,
+            "(526, 2048):torch.bfloat16": 2154496,
+            "(526, 1):torch.bfloat16": 3300,
+            "(387, 2048):torch.bfloat16": 1585152,
+            "(387, 1024):torch.bfloat16": 792576,
+            "(280, 2048):torch.bfloat16": 1146880,
+            "(280, 1024):torch.bfloat16": 573440,
+            "(457, 2048):torch.bfloat16": 1871872,
+            "(457, 1024):torch.bfloat16": 935936,
+            "(1319, 1024):torch.bfloat16": 10332160,
+            "(1319, 2048):torch.bfloat16": 5402624,
+            "(1319, 1):torch.bfloat16": 7452,
+            "(370, 2048):torch.bfloat16": 1515520,
+            "(370, 1024):torch.bfloat16": 757760,
+            "(22, 2048):torch.bfloat16": 90112,
+            "(22, 1024):torch.bfloat16": 45056,
+            "(2015, 2048):torch.bfloat16": 8253440,
+            "(2015, 1024):torch.bfloat16": 4126720,
+            "(300, 1024):torch.bfloat16": 7088128,
+            "(300, 2048):torch.bfloat16": 1228800,
+            "(300, 1):torch.bfloat16": 6322,
+            "(201, 2048):torch.bfloat16": 823296,
+            "(201, 1024):torch.bfloat16": 411648,
+            "(1821, 2048):torch.bfloat16": 7458816,
+            "(1821, 1024):torch.bfloat16": 3729408,
+            "(839, 2048):torch.bfloat16": 3436544,
+            "(839, 1024):torch.bfloat16": 1718272,
+            "(101, 1024):torch.bfloat16": 5943296,
+            "(101, 2048):torch.bfloat16": 413696,
+            "(101, 1):torch.bfloat16": 5602,
+            "(1783, 2048):torch.bfloat16": 7303168,
+            "(1783, 1024):torch.bfloat16": 3651584,
+            "(704, 2048):torch.bfloat16": 2883584,
+            "(704, 1024):torch.bfloat16": 1441792,
+            "(213, 2048):torch.bfloat16": 872448,
+            "(213, 1024):torch.bfloat16": 436224,
+            "(1717, 1024):torch.bfloat16": 11218944,
+            "(1717, 2048):torch.bfloat16": 7032832,
+            "(1717, 1):torch.bfloat16": 7522,
+            "(11, 2048):torch.bfloat16": 45056,
+            "(11, 1024):torch.bfloat16": 22528,
+            "(173, 2048):torch.bfloat16": 708608,
+            "(173, 1024):torch.bfloat16": 354304,
+            "(1860, 2048):torch.bfloat16": 7618560,
+            "(1860, 1024):torch.bfloat16": 3809280,
+            "(417, 1024):torch.bfloat16": 4964352,
+            "(417, 2048):torch.bfloat16": 1708032,
+            "(417, 1):torch.bfloat16": 4014,
+            "(860, 2048):torch.bfloat16": 3522560,
+            "(860, 1024):torch.bfloat16": 1761280,
+            "(716, 2048):torch.bfloat16": 2932736,
+            "(716, 1024):torch.bfloat16": 1466368,
+            "(14, 2048):torch.bfloat16": 57344,
+            "(14, 1024):torch.bfloat16": 28672,
+            "(616, 1024):torch.bfloat16": 6490112,
+            "(616, 2048):torch.bfloat16": 2523136,
+            "(616, 1):torch.bfloat16": 5106,
+            "(30, 2048):torch.bfloat16": 122880,
+            "(30, 1024):torch.bfloat16": 61440,
+            "(1685, 2048):torch.bfloat16": 6901760,
+            "(1685, 1024):torch.bfloat16": 3450880,
+            "(222, 2048):torch.bfloat16": 909312,
+            "(222, 1024):torch.bfloat16": 454656,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MoELayer": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              484,
+              1024
+            ]
+          },
+          "forward_before": 3635962880,
+          "forward_after": 4156387840,
+          "forward_peak": 4284149760,
+          "saved_float_storage_bytes": 510816830,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 2):torch.float32": 65536,
+            "(1024, 8):torch.float32": 262144,
+            "():torch.float32": 32,
+            "(8, 1024):torch.bfloat16": 131072,
+            "(484, 1024):torch.bfloat16": 5662720,
+            "(484, 2048):torch.bfloat16": 1982464,
+            "(484, 1):torch.bfloat16": 4562,
+            "(635, 2048):torch.bfloat16": 2600960,
+            "(635, 1024):torch.bfloat16": 1300480,
+            "(637, 2048):torch.bfloat16": 2609152,
+            "(637, 1024):torch.bfloat16": 1304576,
+            "(525, 2048):torch.bfloat16": 2150400,
+            "(525, 1024):torch.bfloat16": 1075200,
+            "(93, 1024):torch.bfloat16": 4984832,
+            "(93, 2048):torch.bfloat16": 380928,
+            "(93, 1):torch.bfloat16": 4682,
+            "(440, 2048):torch.bfloat16": 1802240,
+            "(440, 1024):torch.bfloat16": 901120,
+            "(918, 2048):torch.bfloat16": 3760128,
+            "(918, 1024):torch.bfloat16": 1880064,
+            "(890, 2048):torch.bfloat16": 3645440,
+            "(890, 1024):torch.bfloat16": 1822720,
+            "(16, 1024):torch.bfloat16": 2297856,
+            "(16, 2048):torch.bfloat16": 131072,
+            "(16, 1):torch.bfloat16": 2180,
+            "(261, 2048):torch.bfloat16": 1069056,
+            "(261, 1024):torch.bfloat16": 534528,
+            "(615, 2048):torch.bfloat16": 2519040,
+            "(615, 1024):torch.bfloat16": 1259520,
+            "(198, 2048):torch.bfloat16": 811008,
+            "(198, 1024):torch.bfloat16": 405504,
+            "(19, 1024):torch.bfloat16": 3858432,
+            "(19, 2048):torch.bfloat16": 77824,
+            "(19, 1):torch.bfloat16": 3730,
+            "(909, 2048):torch.bfloat16": 3723264,
+            "(909, 1024):torch.bfloat16": 1861632,
+            "(12, 2048):torch.bfloat16": 49152,
+            "(12, 1024):torch.bfloat16": 24576,
+            "(925, 2048):torch.bfloat16": 3788800,
+            "(925, 1024):torch.bfloat16": 1894400,
+            "(5, 1024):torch.bfloat16": 4765696,
+            "(5, 2048):torch.bfloat16": 40960,
+            "(5, 1):torch.bfloat16": 4634,
+            "(1832, 2048):torch.bfloat16": 7503872,
+            "(1832, 1024):torch.bfloat16": 3751936,
+            "(475, 2048):torch.bfloat16": 1945600,
+            "(475, 1024):torch.bfloat16": 972800,
+            "(999, 1024):torch.bfloat16": 6436864,
+            "(999, 2048):torch.bfloat16": 4091904,
+            "(999, 1):torch.bfloat16": 4288,
+            "(513, 2048):torch.bfloat16": 2101248,
+            "(513, 1024):torch.bfloat16": 1050624,
+            "(10, 2048):torch.bfloat16": 40960,
+            "(10, 1024):torch.bfloat16": 20480,
+            "(622, 2048):torch.bfloat16": 2547712,
+            "(622, 1024):torch.bfloat16": 1273856,
+            "(45, 1024):torch.bfloat16": 4196352,
+            "(45, 2048):torch.bfloat16": 184320,
+            "(45, 1):torch.bfloat16": 4008,
+            "(1936, 2048):torch.bfloat16": 7929856,
+            "(1936, 1024):torch.bfloat16": 3964928,
+            "(7, 2048):torch.bfloat16": 28672,
+            "(7, 1024):torch.bfloat16": 14336,
+            "(2042, 1024):torch.bfloat16": 9533440,
+            "(2042, 2048):torch.bfloat16": 8364032,
+            "(2042, 1):torch.bfloat16": 5226,
+            "(81, 2048):torch.bfloat16": 331776,
+            "(81, 1024):torch.bfloat16": 165888,
+            "(488, 2048):torch.bfloat16": 1998848,
+            "(488, 1024):torch.bfloat16": 999424,
+            "(2, 2048):torch.bfloat16": 8192,
+            "(2, 1024):torch.bfloat16": 4096,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        }
+      ]
+    },
+    {
+      "case": "ep2cp2",
+      "rank": 1,
+      "physical_device": 5,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 2,
+      "tp": 1,
+      "pp": 1,
+      "cp": 2,
+      "ep": 2,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "sequence_parallel": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3635960832,
+        "allocated": 4239343104,
+        "reserved": 4645191680,
+        "end": 3635961344,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MoELayer": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              667,
+              1024
+            ]
+          },
+          "forward_before": 3635961344,
+          "forward_after": 4109082112,
+          "forward_peak": 4196141568,
+          "saved_float_storage_bytes": 466561036,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 2):torch.float32": 65536,
+            "(1024, 8):torch.float32": 262144,
+            "():torch.float32": 32,
+            "(8, 1024):torch.bfloat16": 131072,
+            "(667, 1024):torch.bfloat16": 5955584,
+            "(667, 2048):torch.bfloat16": 2732032,
+            "(667, 1):torch.bfloat16": 4482,
+            "(613, 2048):torch.bfloat16": 2510848,
+            "(613, 1024):torch.bfloat16": 1255424,
+            "(488, 2048):torch.bfloat16": 1998848,
+            "(488, 1024):torch.bfloat16": 999424,
+            "(473, 2048):torch.bfloat16": 1937408,
+            "(473, 1024):torch.bfloat16": 968704,
+            "(323, 1024):torch.bfloat16": 5670912,
+            "(323, 2048):torch.bfloat16": 1323008,
+            "(323, 1):torch.bfloat16": 4892,
+            "(198, 2048):torch.bfloat16": 811008,
+            "(198, 1024):torch.bfloat16": 405504,
+            "(600, 2048):torch.bfloat16": 2457600,
+            "(600, 1024):torch.bfloat16": 1228800,
+            "(1325, 2048):torch.bfloat16": 5427200,
+            "(1325, 1024):torch.bfloat16": 2713600,
+            "(12, 1024):torch.bfloat16": 782336,
+            "(12, 2048):torch.bfloat16": 49152,
+            "(12, 1):torch.bfloat16": 740,
+            "(254, 2048):torch.bfloat16": 1040384,
+            "(254, 1024):torch.bfloat16": 520192,
+            "(69, 2048):torch.bfloat16": 282624,
+            "(69, 1024):torch.bfloat16": 141312,
+            "(35, 2048):torch.bfloat16": 286720,
+            "(35, 1024):torch.bfloat16": 2058240,
+            "(35, 1):torch.bfloat16": 1870,
+            "(113, 2048):torch.bfloat16": 462848,
+            "(113, 1024):torch.bfloat16": 231424,
+            "(348, 2048):torch.bfloat16": 1425408,
+            "(348, 1024):torch.bfloat16": 712704,
+            "(439, 2048):torch.bfloat16": 1798144,
+            "(439, 1024):torch.bfloat16": 899072,
+            "(42, 1024):torch.bfloat16": 5984256,
+            "(42, 2048):torch.bfloat16": 344064,
+            "(42, 1):torch.bfloat16": 5676,
+            "(11, 2048):torch.bfloat16": 90112,
+            "(11, 1024):torch.bfloat16": 731136,
+            "(32, 2048):torch.bfloat16": 131072,
+            "(32, 1024):torch.bfloat16": 65536,
+            "(1210, 2048):torch.bfloat16": 4956160,
+            "(1210, 1024):torch.bfloat16": 2478080,
+            "(11, 1):torch.bfloat16": 670,
+            "(18, 2048):torch.bfloat16": 147456,
+            "(18, 1024):torch.bfloat16": 73728,
+            "(15, 2048):torch.bfloat16": 61440,
+            "(15, 1024):torch.bfloat16": 30720,
+            "(291, 2048):torch.bfloat16": 1191936,
+            "(291, 1024):torch.bfloat16": 595968,
+            "(89, 1024):torch.bfloat16": 4460544,
+            "(89, 2048):torch.bfloat16": 364544,
+            "(89, 1):torch.bfloat16": 4178,
+            "(1, 2048):torch.bfloat16": 4096,
+            "(1, 1024):torch.bfloat16": 2048,
+            "(1997, 2048):torch.bfloat16": 8179712,
+            "(1997, 1024):torch.bfloat16": 4089856,
+            "(2, 2048):torch.bfloat16": 8192,
+            "(2, 1024):torch.bfloat16": 4096,
+            "(5, 2048):torch.bfloat16": 20480,
+            "(5, 1024):torch.bfloat16": 10240,
+            "(1478, 2048):torch.bfloat16": 6053888,
+            "(1478, 1024):torch.bfloat16": 3026944,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MoELayer": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              413,
+              1024
+            ]
+          },
+          "forward_before": 3635962880,
+          "forward_after": 4152523776,
+          "forward_peak": 4239343104,
+          "saved_float_storage_bytes": 506375682,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 2):torch.float32": 65536,
+            "(1024, 8):torch.float32": 262144,
+            "():torch.float32": 32,
+            "(8, 1024):torch.bfloat16": 131072,
+            "(413, 1024):torch.bfloat16": 4562944,
+            "(413, 2048):torch.bfloat16": 1691648,
+            "(413, 1):torch.bfloat16": 3630,
+            "(375, 2048):torch.bfloat16": 1536000,
+            "(375, 1024):torch.bfloat16": 768000,
+            "(444, 2048):torch.bfloat16": 1818624,
+            "(444, 1024):torch.bfloat16": 909312,
+            "(583, 2048):torch.bfloat16": 2387968,
+            "(583, 1024):torch.bfloat16": 1193984,
+            "(614, 1024):torch.bfloat16": 4851712,
+            "(614, 2048):torch.bfloat16": 2514944,
+            "(614, 1):torch.bfloat16": 3510,
+            "(519, 2048):torch.bfloat16": 2125824,
+            "(519, 1024):torch.bfloat16": 1062912,
+            "(226, 2048):torch.bfloat16": 925696,
+            "(226, 1024):torch.bfloat16": 462848,
+            "(396, 2048):torch.bfloat16": 1622016,
+            "(396, 1024):torch.bfloat16": 811008,
+            "(642, 1024):torch.bfloat16": 7471104,
+            "(642, 2048):torch.bfloat16": 2629632,
+            "(642, 1):torch.bfloat16": 6012,
+            "(113, 2048):torch.bfloat16": 462848,
+            "(113, 1024):torch.bfloat16": 231424,
+            "(683, 2048):torch.bfloat16": 2797568,
+            "(683, 1024):torch.bfloat16": 1398784,
+            "(1568, 2048):torch.bfloat16": 6422528,
+            "(1568, 1024):torch.bfloat16": 3211264,
+            "(36, 1024):torch.bfloat16": 4642816,
+            "(36, 2048):torch.bfloat16": 147456,
+            "(36, 1):torch.bfloat16": 4462,
+            "(1974, 2048):torch.bfloat16": 8085504,
+            "(1974, 1024):torch.bfloat16": 4042752,
+            "(209, 2048):torch.bfloat16": 856064,
+            "(209, 1024):torch.bfloat16": 428032,
+            "(12, 2048):torch.bfloat16": 49152,
+            "(12, 1024):torch.bfloat16": 24576,
+            "(28, 1024):torch.bfloat16": 3700736,
+            "(28, 2048):torch.bfloat16": 114688,
+            "(28, 1):torch.bfloat16": 3558,
+            "(273, 2048):torch.bfloat16": 1118208,
+            "(273, 1024):torch.bfloat16": 559104,
+            "(1478, 2048):torch.bfloat16": 6053888,
+            "(1478, 1024):torch.bfloat16": 3026944,
+            "(2, 1024):torch.bfloat16": 4001792,
+            "(2, 2048):torch.bfloat16": 8192,
+            "(2, 1):torch.bfloat16": 3904,
+            "(4, 2048):torch.bfloat16": 16384,
+            "(4, 1024):torch.bfloat16": 8192,
+            "(507, 2048):torch.bfloat16": 2076672,
+            "(507, 1024):torch.bfloat16": 1038336,
+            "(1439, 2048):torch.bfloat16": 5894144,
+            "(1439, 1024):torch.bfloat16": 2947072,
+            "(90, 1024):torch.bfloat16": 4468736,
+            "(90, 2048):torch.bfloat16": 368640,
+            "(90, 1):torch.bfloat16": 4184,
+            "(118, 2048):torch.bfloat16": 483328,
+            "(118, 1024):torch.bfloat16": 241664,
+            "(1837, 2048):torch.bfloat16": 7524352,
+            "(1837, 1024):torch.bfloat16": 3762176,
+            "(47, 2048):torch.bfloat16": 192512,
+            "(47, 1024):torch.bfloat16": 96256,
+            "(6, 1024):torch.bfloat16": 3049472,
+            "(6, 2048):torch.bfloat16": 24576,
+            "(6, 1):torch.bfloat16": 2966,
+            "(85, 2048):torch.bfloat16": 348160,
+            "(85, 1024):torch.bfloat16": 174080,
+            "(64, 2048):torch.bfloat16": 262144,
+            "(64, 1024):torch.bfloat16": 131072,
+            "(1328, 2048):torch.bfloat16": 5439488,
+            "(1328, 1024):torch.bfloat16": 2719744,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        }
+      ]
+    },
+    {
+      "case": "ep2cp2",
+      "rank": 2,
+      "physical_device": 6,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 2,
+      "tp": 1,
+      "pp": 1,
+      "cp": 2,
+      "ep": 2,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "sequence_parallel": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3635960832,
+        "allocated": 4236280320,
+        "reserved": 4653580288,
+        "end": 3635961344,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MoELayer": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              454,
+              1024
+            ]
+          },
+          "forward_before": 3635961344,
+          "forward_after": 4124378112,
+          "forward_peak": 4211197440,
+          "saved_float_storage_bytes": 480441672,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 2):torch.float32": 65536,
+            "(1024, 8):torch.float32": 262144,
+            "():torch.float32": 32,
+            "(8, 1024):torch.bfloat16": 131072,
+            "(454, 1024):torch.bfloat16": 5267456,
+            "(454, 2048):torch.bfloat16": 1859584,
+            "(454, 1):torch.bfloat16": 4236,
+            "(581, 2048):torch.bfloat16": 2379776,
+            "(581, 1024):torch.bfloat16": 1189888,
+            "(688, 2048):torch.bfloat16": 2818048,
+            "(688, 1024):torch.bfloat16": 1409024,
+            "(395, 2048):torch.bfloat16": 1617920,
+            "(395, 1024):torch.bfloat16": 808960,
+            "(293, 1024):torch.bfloat16": 4200448,
+            "(293, 2048):torch.bfloat16": 1200128,
+            "(293, 1):torch.bfloat16": 3516,
+            "(504, 2048):torch.bfloat16": 2064384,
+            "(504, 1024):torch.bfloat16": 1032192,
+            "(367, 2048):torch.bfloat16": 1503232,
+            "(367, 1024):torch.bfloat16": 751616,
+            "(594, 2048):torch.bfloat16": 2433024,
+            "(594, 1024):torch.bfloat16": 1216512,
+            "(116, 1024):torch.bfloat16": 3153920,
+            "(116, 2048):torch.bfloat16": 475136,
+            "(116, 1):torch.bfloat16": 2848,
+            "(305, 2048):torch.bfloat16": 1249280,
+            "(305, 1024):torch.bfloat16": 624640,
+            "(277, 2048):torch.bfloat16": 1134592,
+            "(277, 1024):torch.bfloat16": 567296,
+            "(726, 2048):torch.bfloat16": 2973696,
+            "(726, 1024):torch.bfloat16": 1486848,
+            "(202, 1024):torch.bfloat16": 2955264,
+            "(202, 2048):torch.bfloat16": 827392,
+            "(202, 1):torch.bfloat16": 2482,
+            "(916, 2048):torch.bfloat16": 3751936,
+            "(916, 1024):torch.bfloat16": 1875968,
+            "(37, 2048):torch.bfloat16": 151552,
+            "(37, 1024):torch.bfloat16": 75776,
+            "(86, 2048):torch.bfloat16": 352256,
+            "(86, 1024):torch.bfloat16": 176128,
+            "(459, 1024):torch.bfloat16": 5976064,
+            "(459, 2048):torch.bfloat16": 1880064,
+            "(459, 1):torch.bfloat16": 4918,
+            "(1095, 2048):torch.bfloat16": 4485120,
+            "(1095, 1024):torch.bfloat16": 2242560,
+            "(200, 2048):torch.bfloat16": 819200,
+            "(200, 1024):torch.bfloat16": 409600,
+            "(705, 2048):torch.bfloat16": 2887680,
+            "(705, 1024):torch.bfloat16": 1443840,
+            "(595, 1024):torch.bfloat16": 2897920,
+            "(595, 2048):torch.bfloat16": 2437120,
+            "(595, 1):torch.bfloat16": 1640,
+            "(100, 2048):torch.bfloat16": 409600,
+            "(100, 1024):torch.bfloat16": 204800,
+            "(16, 2048):torch.bfloat16": 65536,
+            "(16, 1024):torch.bfloat16": 32768,
+            "(109, 2048):torch.bfloat16": 446464,
+            "(109, 1024):torch.bfloat16": 223232,
+            "(45, 1024):torch.bfloat16": 1097728,
+            "(45, 2048):torch.bfloat16": 184320,
+            "(45, 1):torch.bfloat16": 982,
+            "(446, 2048):torch.bfloat16": 1826816,
+            "(446, 1024):torch.bfloat16": 913408,
+            "(1539, 1024):torch.bfloat16": 8552448,
+            "(1539, 2048):torch.bfloat16": 6303744,
+            "(1539, 1):torch.bfloat16": 5274,
+            "(7, 2048):torch.bfloat16": 28672,
+            "(7, 1024):torch.bfloat16": 14336,
+            "(189, 2048):torch.bfloat16": 774144,
+            "(189, 1024):torch.bfloat16": 387072,
+            "(902, 2048):torch.bfloat16": 3694592,
+            "(902, 1024):torch.bfloat16": 1847296,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MoELayer": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              423,
+              1024
+            ]
+          },
+          "forward_before": 3635962880,
+          "forward_after": 4149460992,
+          "forward_peak": 4236280320,
+          "saved_float_storage_bytes": 503458618,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 2):torch.float32": 65536,
+            "(1024, 8):torch.float32": 262144,
+            "():torch.float32": 32,
+            "(8, 1024):torch.bfloat16": 131072,
+            "(423, 1024):torch.bfloat16": 5234688,
+            "(423, 2048):torch.bfloat16": 1732608,
+            "(423, 1):torch.bfloat16": 4266,
+            "(642, 2048):torch.bfloat16": 2629632,
+            "(642, 1024):torch.bfloat16": 1314816,
+            "(510, 2048):torch.bfloat16": 2088960,
+            "(510, 1024):torch.bfloat16": 1044480,
+            "(558, 2048):torch.bfloat16": 2285568,
+            "(558, 1024):torch.bfloat16": 1142784,
+            "(513, 1024):torch.bfloat16": 5171200,
+            "(513, 2048):torch.bfloat16": 2101248,
+            "(513, 1):torch.bfloat16": 4024,
+            "(758, 2048):torch.bfloat16": 3104768,
+            "(758, 1024):torch.bfloat16": 1552384,
+            "(380, 2048):torch.bfloat16": 1556480,
+            "(380, 1024):torch.bfloat16": 778240,
+            "(361, 2048):torch.bfloat16": 1478656,
+            "(361, 1024):torch.bfloat16": 739328,
+            "(1, 1024):torch.bfloat16": 2865152,
+            "(1, 2048):torch.bfloat16": 4096,
+            "(1, 1):torch.bfloat16": 2796,
+            "(319, 2048):torch.bfloat16": 1306624,
+            "(319, 1024):torch.bfloat16": 653312,
+            "(540, 2048):torch.bfloat16": 2211840,
+            "(540, 1024):torch.bfloat16": 1105920,
+            "(538, 2048):torch.bfloat16": 2203648,
+            "(538, 1024):torch.bfloat16": 1101824,
+            "(937, 1024):torch.bfloat16": 9265152,
+            "(937, 2048):torch.bfloat16": 3837952,
+            "(937, 1):torch.bfloat16": 7174,
+            "(1769, 2048):torch.bfloat16": 7245824,
+            "(1769, 1024):torch.bfloat16": 3622912,
+            "(213, 2048):torch.bfloat16": 872448,
+            "(213, 1024):torch.bfloat16": 436224,
+            "(668, 2048):torch.bfloat16": 2736128,
+            "(668, 1024):torch.bfloat16": 1368064,
+            "(160, 1024):torch.bfloat16": 5138432,
+            "(160, 2048):torch.bfloat16": 655360,
+            "(160, 1):torch.bfloat16": 4698,
+            "(1953, 2048):torch.bfloat16": 7999488,
+            "(1953, 1024):torch.bfloat16": 3999744,
+            "(7, 2048):torch.bfloat16": 57344,
+            "(7, 1024):torch.bfloat16": 28672,
+            "(229, 2048):torch.bfloat16": 937984,
+            "(229, 1024):torch.bfloat16": 468992,
+            "(141, 1024):torch.bfloat16": 3307520,
+            "(141, 2048):torch.bfloat16": 577536,
+            "(141, 1):torch.bfloat16": 2948,
+            "(270, 2048):torch.bfloat16": 1105920,
+            "(270, 1024):torch.bfloat16": 552960,
+            "(1041, 2048):torch.bfloat16": 4263936,
+            "(1041, 1024):torch.bfloat16": 2131968,
+            "(22, 2048):torch.bfloat16": 90112,
+            "(22, 1024):torch.bfloat16": 45056,
+            "(504, 1024):torch.bfloat16": 4251648,
+            "(504, 2048):torch.bfloat16": 2064384,
+            "(504, 1):torch.bfloat16": 3144,
+            "(637, 2048):torch.bfloat16": 2609152,
+            "(637, 1024):torch.bfloat16": 1304576,
+            "(19, 2048):torch.bfloat16": 77824,
+            "(19, 1024):torch.bfloat16": 38912,
+            "(412, 2048):torch.bfloat16": 1687552,
+            "(412, 1024):torch.bfloat16": 843776,
+            "(21, 1024):torch.bfloat16": 2566144,
+            "(21, 2048):torch.bfloat16": 86016,
+            "(21, 1):torch.bfloat16": 2464,
+            "(1001, 2048):torch.bfloat16": 4100096,
+            "(1001, 1024):torch.bfloat16": 2050048,
+            "(203, 2048):torch.bfloat16": 831488,
+            "(203, 1024):torch.bfloat16": 415744,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        }
+      ]
+    },
+    {
+      "case": "ep2cp2",
+      "rank": 3,
+      "physical_device": 7,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-MoE-8L-H1024",
+      "dp": 2,
+      "tp": 1,
+      "pp": 1,
+      "cp": 2,
+      "ep": 2,
+      "experts": 8,
+      "top_k": 2,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "sequence_parallel": false,
+      "recorded_step": {
+        "step": 3,
+        "base": 3635960832,
+        "allocated": 4272086528,
+        "reserved": 4599054336,
+        "end": 3635961344,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MoELayer": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              458,
+              1024
+            ]
+          },
+          "forward_before": 3635961344,
+          "forward_after": 4185267200,
+          "forward_peak": 4272086528,
+          "saved_float_storage_bytes": 536750840,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 2):torch.float32": 65536,
+            "(1024, 8):torch.float32": 262144,
+            "():torch.float32": 32,
+            "(8, 1024):torch.bfloat16": 131072,
+            "(458, 1024):torch.bfloat16": 4988928,
+            "(458, 2048):torch.bfloat16": 1875968,
+            "(458, 1):torch.bfloat16": 3956,
+            "(400, 2048):torch.bfloat16": 1638400,
+            "(400, 1024):torch.bfloat16": 819200,
+            "(536, 2048):torch.bfloat16": 2195456,
+            "(536, 1024):torch.bfloat16": 1097728,
+            "(584, 2048):torch.bfloat16": 2392064,
+            "(584, 1024):torch.bfloat16": 1196032,
+            "(870, 1024):torch.bfloat16": 6569984,
+            "(870, 2048):torch.bfloat16": 3563520,
+            "(870, 1):torch.bfloat16": 4676,
+            "(607, 2048):torch.bfloat16": 2486272,
+            "(607, 1024):torch.bfloat16": 1243136,
+            "(155, 2048):torch.bfloat16": 634880,
+            "(155, 1024):torch.bfloat16": 317440,
+            "(706, 2048):torch.bfloat16": 2891776,
+            "(706, 1024):torch.bfloat16": 1445888,
+            "(112, 1024):torch.bfloat16": 5701632,
+            "(112, 2048):torch.bfloat16": 458752,
+            "(112, 1):torch.bfloat16": 5344,
+            "(56, 2048):torch.bfloat16": 229376,
+            "(56, 1024):torch.bfloat16": 114688,
+            "(1148, 2048):torch.bfloat16": 4702208,
+            "(1148, 1024):torch.bfloat16": 2351104,
+            "(1356, 2048):torch.bfloat16": 5554176,
+            "(1356, 1024):torch.bfloat16": 2777088,
+            "(1219, 1024):torch.bfloat16": 8343552,
+            "(1219, 2048):torch.bfloat16": 4993024,
+            "(1219, 1):torch.bfloat16": 5710,
+            "(1038, 2048):torch.bfloat16": 4251648,
+            "(1038, 1024):torch.bfloat16": 2125824,
+            "(297, 2048):torch.bfloat16": 1216512,
+            "(297, 1024):torch.bfloat16": 608256,
+            "(301, 2048):torch.bfloat16": 1232896,
+            "(301, 1024):torch.bfloat16": 616448,
+            "(71, 1024):torch.bfloat16": 3497984,
+            "(71, 2048):torch.bfloat16": 290816,
+            "(71, 1):torch.bfloat16": 3274,
+            "(1159, 2048):torch.bfloat16": 4747264,
+            "(1159, 1024):torch.bfloat16": 2373632,
+            "(207, 2048):torch.bfloat16": 847872,
+            "(207, 1024):torch.bfloat16": 423936,
+            "(200, 2048):torch.bfloat16": 819200,
+            "(200, 1024):torch.bfloat16": 409600,
+            "(1572, 1024):torch.bfloat16": 9928704,
+            "(1572, 2048):torch.bfloat16": 6438912,
+            "(1572, 1):torch.bfloat16": 6552,
+            "(3, 2048):torch.bfloat16": 12288,
+            "(3, 1024):torch.bfloat16": 6144,
+            "(293, 2048):torch.bfloat16": 1200128,
+            "(293, 1024):torch.bfloat16": 600064,
+            "(1408, 2048):torch.bfloat16": 5767168,
+            "(1408, 1024):torch.bfloat16": 2883584,
+            "(5, 1024):torch.bfloat16": 7393280,
+            "(5, 2048):torch.bfloat16": 20480,
+            "(5, 1):torch.bfloat16": 7210,
+            "(1496, 2048):torch.bfloat16": 6127616,
+            "(1496, 1024):torch.bfloat16": 3063808,
+            "(691, 2048):torch.bfloat16": 2830336,
+            "(691, 1024):torch.bfloat16": 1415168,
+            "(1413, 2048):torch.bfloat16": 5787648,
+            "(1413, 1024):torch.bfloat16": 2893824,
+            "(472, 1024):torch.bfloat16": 3954688,
+            "(472, 2048):torch.bfloat16": 1933312,
+            "(472, 1):torch.bfloat16": 2918,
+            "(308, 2048):torch.bfloat16": 1261568,
+            "(308, 1024):torch.bfloat16": 630784,
+            "(558, 2048):torch.bfloat16": 2285568,
+            "(558, 1024):torch.bfloat16": 1142784,
+            "(121, 2048):torch.bfloat16": 495616,
+            "(121, 1024):torch.bfloat16": 247808,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              1024,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              1024,
+              1,
+              1024
+            ],
+            "MoELayer": [
+              1024,
+              1,
+              1024
+            ],
+            "MLP": [
+              423,
+              1024
+            ]
+          },
+          "forward_before": 3635962880,
+          "forward_after": 4162358272,
+          "forward_peak": 4272086528,
+          "saved_float_storage_bytes": 513733894,
+          "saved_by_shape": {
+            "(1024, 1, 1024):torch.float32": 71303168,
+            "(1024, 1, 1):torch.float32": 69632,
+            "(1024, 1, 1024):torch.bfloat16": 88080384,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 512):torch.bfloat16": 67108864,
+            "(1, 8, 2048, 8):torch.float32": 8388608,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 2):torch.float32": 65536,
+            "(1024, 8):torch.float32": 262144,
+            "():torch.float32": 32,
+            "(8, 1024):torch.bfloat16": 131072,
+            "(423, 1024):torch.bfloat16": 4886528,
+            "(423, 2048):torch.bfloat16": 1732608,
+            "(423, 1):torch.bfloat16": 3926,
+            "(453, 2048):torch.bfloat16": 1855488,
+            "(453, 1024):torch.bfloat16": 927744,
+            "(530, 2048):torch.bfloat16": 2170880,
+            "(530, 1024):torch.bfloat16": 1085440,
+            "(557, 2048):torch.bfloat16": 2281472,
+            "(557, 1024):torch.bfloat16": 1140736,
+            "(800, 1024):torch.bfloat16": 5906432,
+            "(800, 2048):torch.bfloat16": 3276800,
+            "(800, 1):torch.bfloat16": 4168,
+            "(513, 2048):torch.bfloat16": 2101248,
+            "(513, 1024):torch.bfloat16": 1050624,
+            "(191, 2048):torch.bfloat16": 782336,
+            "(191, 1024):torch.bfloat16": 391168,
+            "(580, 2048):torch.bfloat16": 2375680,
+            "(580, 1024):torch.bfloat16": 1187840,
+            "(1738, 1024):torch.bfloat16": 9084928,
+            "(1738, 2048):torch.bfloat16": 7118848,
+            "(1738, 1):torch.bfloat16": 5396,
+            "(168, 2048):torch.bfloat16": 688128,
+            "(168, 1024):torch.bfloat16": 344064,
+            "(497, 2048):torch.bfloat16": 2035712,
+            "(497, 1024):torch.bfloat16": 1017856,
+            "(295, 2048):torch.bfloat16": 1208320,
+            "(295, 1024):torch.bfloat16": 604160,
+            "(421, 1024):torch.bfloat16": 1904640,
+            "(421, 2048):torch.bfloat16": 1724416,
+            "(421, 1):torch.bfloat16": 1018,
+            "(34, 2048):torch.bfloat16": 139264,
+            "(34, 1024):torch.bfloat16": 69632,
+            "(54, 2048):torch.bfloat16": 221184,
+            "(54, 1024):torch.bfloat16": 110592,
+            "(156, 1024):torch.bfloat16": 3897344,
+            "(156, 2048):torch.bfloat16": 638976,
+            "(156, 1):torch.bfloat16": 3494,
+            "(659, 2048):torch.bfloat16": 2699264,
+            "(659, 1024):torch.bfloat16": 1349632,
+            "(93, 2048):torch.bfloat16": 380928,
+            "(93, 1024):torch.bfloat16": 190464,
+            "(839, 2048):torch.bfloat16": 3436544,
+            "(839, 1024):torch.bfloat16": 1718272,
+            "(101, 1024):torch.bfloat16": 5576704,
+            "(101, 2048):torch.bfloat16": 413696,
+            "(101, 1):torch.bfloat16": 5244,
+            "(534, 2048):torch.bfloat16": 2187264,
+            "(534, 1024):torch.bfloat16": 1093632,
+            "(1660, 2048):torch.bfloat16": 6799360,
+            "(1660, 1024):torch.bfloat16": 3399680,
+            "(327, 2048):torch.bfloat16": 1339392,
+            "(327, 1024):torch.bfloat16": 669696,
+            "(59, 1024):torch.bfloat16": 5289984,
+            "(59, 2048):torch.bfloat16": 241664,
+            "(59, 1):torch.bfloat16": 5048,
+            "(1845, 2048):torch.bfloat16": 7557120,
+            "(1845, 1024):torch.bfloat16": 3778560,
+            "(544, 2048):torch.bfloat16": 2228224,
+            "(544, 1024):torch.bfloat16": 1114112,
+            "(76, 2048):torch.bfloat16": 311296,
+            "(76, 1024):torch.bfloat16": 155648,
+            "(1026, 1024):torch.bfloat16": 7966720,
+            "(1026, 2048):torch.bfloat16": 4202496,
+            "(1026, 1):torch.bfloat16": 5728,
+            "(1448, 2048):torch.bfloat16": 5931008,
+            "(1448, 1024):torch.bfloat16": 2965504,
+            "(61, 2048):torch.bfloat16": 249856,
+            "(61, 1024):torch.bfloat16": 124928,
+            "(329, 2048):torch.bfloat16": 1347584,
+            "(329, 1024):torch.bfloat16": 673792,
+            "(1024, 1, 32896):torch.float32": 134742016
+          }
+        }
+      ]
+    },
+    {
+      "case": "tp2cp2",
+      "rank": 0,
+      "physical_device": 4,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 2,
+      "pp": 1,
+      "cp": 2,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "sequence_parallel": true,
+      "recorded_step": {
+        "step": 3,
+        "base": 1559810048,
+        "allocated": 1890607616,
+        "reserved": 2076180480,
+        "end": 1559810560,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559810560,
+          "forward_after": 1837850624,
+          "forward_peak": 1890605056,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559812096,
+          "forward_after": 1837852160,
+          "forward_peak": 1890606592,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559812608,
+          "forward_after": 1837852672,
+          "forward_peak": 1890607104,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559813120,
+          "forward_after": 1837853184,
+          "forward_peak": 1890607616,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        }
+      ]
+    },
+    {
+      "case": "tp2cp2",
+      "rank": 1,
+      "physical_device": 5,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 2,
+      "pp": 1,
+      "cp": 2,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "sequence_parallel": true,
+      "recorded_step": {
+        "step": 3,
+        "base": 1559810048,
+        "allocated": 1890607616,
+        "reserved": 2076180480,
+        "end": 1559810560,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559810560,
+          "forward_after": 1837850624,
+          "forward_peak": 1890605056,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559812096,
+          "forward_after": 1837852160,
+          "forward_peak": 1890606592,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559812608,
+          "forward_after": 1837852672,
+          "forward_peak": 1890607104,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559813120,
+          "forward_after": 1837853184,
+          "forward_peak": 1890607616,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        }
+      ]
+    },
+    {
+      "case": "tp2cp2",
+      "rank": 2,
+      "physical_device": 6,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 2,
+      "pp": 1,
+      "cp": 2,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "sequence_parallel": true,
+      "recorded_step": {
+        "step": 3,
+        "base": 1559810048,
+        "allocated": 1890607616,
+        "reserved": 2076180480,
+        "end": 1559810560,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559810560,
+          "forward_after": 1837850624,
+          "forward_peak": 1890605056,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559812096,
+          "forward_after": 1837852160,
+          "forward_peak": 1890606592,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559812608,
+          "forward_after": 1837852672,
+          "forward_peak": 1890607104,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559813120,
+          "forward_after": 1837853184,
+          "forward_peak": 1890607616,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        }
+      ]
+    },
+    {
+      "case": "tp2cp2",
+      "rank": 3,
+      "physical_device": 7,
+      "framework": "MindSpeed-LLM v26.2.0",
+      "model": "GPT-8L-H1024",
+      "dp": 1,
+      "tp": 2,
+      "pp": 1,
+      "cp": 2,
+      "ep": 1,
+      "experts": 0,
+      "top_k": 0,
+      "global_sequence": 2048,
+      "global_batch": 4,
+      "micro_batch": 1,
+      "flash": true,
+      "optimizer_sharded": false,
+      "sequence_parallel": true,
+      "recorded_step": {
+        "step": 3,
+        "base": 1559810048,
+        "allocated": 1890607616,
+        "reserved": 2076180480,
+        "end": 1559810560,
+        "skipped": 0
+      },
+      "forward_calls": [
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559810560,
+          "forward_after": 1837850624,
+          "forward_peak": 1890605056,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559812096,
+          "forward_after": 1837852160,
+          "forward_peak": 1890606592,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559812608,
+          "forward_after": 1837852672,
+          "forward_peak": 1890607104,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        },
+        {
+          "layer_inputs": {
+            "TransformerLayer": [
+              512,
+              1,
+              1024
+            ],
+            "SelfAttention": [
+              512,
+              1,
+              1024
+            ],
+            "MLP": [
+              512,
+              1,
+              1024
+            ]
+          },
+          "forward_before": 1559813120,
+          "forward_after": 1837853184,
+          "forward_peak": 1890607616,
+          "saved_float_storage_bytes": 258508800,
+          "saved_by_shape": {
+            "(512, 1, 1024):torch.float32": 35651584,
+            "(512, 1, 1):torch.float32": 34816,
+            "(512, 1, 1024):torch.bfloat16": 35651584,
+            "(1024, 1, 1, 64):torch.bfloat16": 4194304,
+            "(2048, 1, 256):torch.bfloat16": 33554432,
+            "(1, 4, 2048, 8):torch.float32": 4194304,
+            "(0,):torch.bfloat16": 0,
+            "(1024, 1, 512):torch.bfloat16": 8388608,
+            "(1024, 2816):torch.bfloat16": 46137344,
+            "(1024, 1, 1408):torch.bfloat16": 23068672,
+            "(1024, 1, 16512):torch.float32": 67633152
+          }
+        }
+      ]
+    }
+  ]
+}

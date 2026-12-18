@@ -189,7 +189,7 @@ def test_snapshot_replay_safety_and_seal_bundle(tmp_path: Path):
     out_dir = tmp_path / "sealed-bundle"
     paths = write_prediction_bundle(res, out_dir, diagnostic=True)
     seal = json.loads(Path(paths["seal_json"]).read_text(encoding="utf-8"))
-    assert seal["schema_version"] == "mempred-seal-v2"
+    assert seal["schema_version"] == "mempred-seal-v3"
     assert "frameworks/pytorch_fsdp2.py" in seal["engine_source_sha256"]
     recorded_hash = seal.pop("bundle_sha256")
     recomputed = hashlib.sha256(

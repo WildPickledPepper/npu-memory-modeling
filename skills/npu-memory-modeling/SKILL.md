@@ -7,12 +7,14 @@ description: >-
   locate version-matched upstream sources, inspect modeling_*.py / training scripts / safetensors headers,
   audit a trainer and translate its storage lifecycle into FrameworkSpec events,
   build ModelGraphSpec + RuntimeSpec JSONs, predict per-card static base and peak allocated
-  memory, or safely replay allocator snapshots.
+  memory, minimize peak memory for a model and a fixed card count, or safely replay allocator snapshots.
 ---
 
 # Source-Driven NPU / GPU Peak Memory Modeling
 
-Predict per-device training or inference memory without running the workload. **Simulation is offline; source lookup is a separate step.** Unless network access is restricted, retrieve missing public implementations before estimating. Use the repository containing this Skill and `src/mempred`; the wrapper does not bundle the engine. Run commands below from the Skill directory.
+For a blind prediction, read only the pre-run inputs and modeling guides. Skip Step 6 and all historical validation files, benchmark results and previous predictions. Seal the prediction before looking up measurements. Disclose any accidental exposure and repeat with a fresh agent and isolated inputs.
+
+Predict per-device training or inference memory without running the workload. **Simulation is offline; source lookup is a separate step.** Unless network access is restricted, retrieve missing public implementations before estimating. Use the repository containing this Skill and `src/mempred`; the wrapper does not bundle the engine. Run commands below from the Skill directory. Keep it read-only. Create a fresh working directory outside the Skill for each task, for example `../../outputs/my-run`. Write all inputs, generated files and reports there. Never reuse an earlier run directory.
 
 **Before calculating any peak**, inventory the actual training entry/config, model code, framework code (including wrappers) and backend separately. Missing from the workspace does not mean private or offline. A workspace boundary limits where files are read/written, not access to public code unless explicitly stated. Do not send user files or private identifiers to public services. If search or web fetch fails, try `fetch-source` over HTTPS or Git against the official repository for **each** missing public component. Follow the [lookup and fallback contract](./references/fact_pipeline.md). Use only `predict` or `run_prediction` for user predictions, never internal simulation, benchmarks or sensitivity results.
 
@@ -29,12 +31,23 @@ Never assume the tool already has a hard-coded template for your model OR your d
 2. **Framework side (audit before simulation)**:
    - Start from the user's actual entry point, installed version, wrappers, patches and config. Never select a preset just because a class or argument has a familiar name.
    - For new or modified schedules, use `framework_profile: "custom"` and write [FrameworkSpec events](./references/framework_program.md). `RuntimeSpec` handles placement and optimizer options, not the event order. Do not edit the engine to fit a target. If the schedule cannot be expressed, stop and describe the missing operation.
-   - Explicit built-in presets are for reproducible baselines or a source-matched implementation. Their reports are labeled `preset`, not source-verified.
+   - Explicit built-in presets are for reproducible baselines or a source-matched implementation. Check the schedule assumptions and coverage in the report.
+
+## Configuration search
+
+For a fixed workload, derive the global batch from the original training inputs first. For example, with four cards and 32 samples per update, run `python ./scripts/predict_memory.py search --model-graph examples/qwen25_0.5b_graph.json --cards 4 --global-batch 32 --out ../../outputs/my-run/search.json`. Supply a matching `--plan` when available. Without one, disclose the PyTorch FSDP2, BF16 and optimizer defaults. With no global batch specified the tool derives it from the starting plan and graph. Report the inferred value and keep it fixed across comparisons. Use the original symbolic graph to vary microbatch size. Use `--space ../../outputs/my-run/space.json` with a file such as `{"fsdp_size":[1,2]}`. Only include CPU offload when permitted.
+
+Check `global_batch = micro_batch × (world_size / (tp_size × pp_size × cp_size)) × grad_accum_steps`. The peak's `microbatch` is an event ordinal. `dp_replicas` counts replica groups. Check `best.plan.sharding_strategy` alongside the shard count. Exit 1 with `best=null` means no evaluated candidate fit the capacity. Read the report and `minimum_evaluated_peak_bytes` if present.
+
+To replay a feasible result, save `best.graph` and `best.plan` as JSON files. The plan starts at rank 0. For the worst rank set `rank=best.worst_rank` and `pp_stage=(rank // (tp_size * cp_size)) % pp_size`. Supply the corresponding physical device ID when known. Use `predict` and compare the maximum over the entire event CSV with `best.peak_bytes`. Check `rank_sweeps` for simulation reuse. A match verifies internal consistency only.
+
+Read `complete`, `remaining`, `history`, `top_ids`, `best`, `assumptions` and the winner's `unknown_items`. Report the worst rank, triggering event, actual settings and effects of changing the peak contributors. With a limited `--budget`, describe the best evaluated configuration. Treat `--capacity-gib` as a logical allocated budget. Keep host memory, throughput, reserved and external allocations separate. Search comparisons are offline estimates. For a source-verified prediction of a winning configuration, review its changed branches and use the prediction workflow below.
 
 ## 6-Step Agent Workflow
 
 ### Step 1: Confirm Metric Scope & Prediction Fields
-- For batches, enumerate the supplied case index (e.g. `inputs/cases.json`), not just top-level model files. Resolve referenced subdirectories, scripts and configurations relative to the index. Keep distinct cases sharing a model. Report a result or specific blocker for every requested ID.
+- For batches, enumerate the supplied case index. Resolve the index and its referenced input paths relative to `--evidence-root`. Keep distinct cases sharing a model. Report a result or specific blocker for every requested ID.
+- Each prediction covers the plan's rank. For a request covering every card, run separate plans with their actual rank, device and stage. For a bound program, regenerate the draft for each changed plan and review its claims and events before binding. Label any symmetry-based extrapolation.
 - Target metric: per-rank logical device `allocated` bytes (`metric_scope = "logical_device_allocated_bytes"`).
 - Allocator `reserved` caching/fragmentation is **never fitted empirically**; only the physical lower bound `reserved >= peak_allocated` (`reserved_lower_bound`) is emitted, with fragmentation noted in `unknown_items`.
 - Read [Schema & Field Reference](./references/schema_and_fields.md) for the exact `ModelGraphSpec`, `RuntimeSpec`, and output contracts.
@@ -54,14 +67,14 @@ python ./scripts/predict_memory.py inspect-source \
 # Optional: extract exact tensor manifest skeleton from local safetensors headers (reads 8B + JSON header only)
 python ./scripts/predict_memory.py extract-safetensors \
   --weights-dir <path/to/weights> \
-  [--out manifest.json]
+  [--out ../../outputs/my-run/manifest.json]
 ```
 
 ### Step 3: Build a Source-Derived `ModelGraph` JSON (or `ModelGraphBuilder`)
 Try `extract-graph` on supported single-wrap modules first. For unsupported constructs, inspect the indicated source, config and backend kernel, then complete the graph explicitly. Never omit an unrecognized operation.
 - Follow [Source-to-Graph Guide](./references/source_to_graph_guide.md) for mapping `__init__` -> `manifest.parameters` / `manifest.buffers` and `forward()` -> `blocks` / `ops`.
 - Use `repeat` + `dims` to keep multi-layer graphs compact, and use `custom_op` for any non-standard operator whose exact tensor shapes/dtypes are observed in source.
-- Backend kernel note: standard PyTorch `embedding` computes `dw` in `compute_dtype`; if source/kernel verification shows a backend kernel (e.g. `torch_npu` ACLNN `embedding_dense_backward` in BF16 for certain shapes) allocates an extra FP32 gradient accumulator workspace, declare it explicitly on the op node via `"attrs": {"backward_accum_dtype": "fp32"}` — never silently guess it.
+- **Backend kernel audit for low-precision embedding**. Check the active backward implementation and any full-size accumulation storage. Supply the indexed kernel citation and dtype described in [the fact pipeline](./references/fact_pipeline.md). Use the original training contract if it explicitly specifies this behavior. Never add a guessed field to the input.
 - If local `.safetensors` exist, verify your manifest element-for-element and shape-for-shape:
 
 ```bash
@@ -71,7 +84,13 @@ python ./scripts/predict_memory.py verify-manifest \
 ```
 
 ### Step 4: Audit the trainer and write the lifecycle
-Read the [event contract](./references/framework_program.md) and [worked sample](./examples/demo_framework.json). Use `inspect-framework` with the same `--facts` throughout. Reviewers must try to disprove the proposed branch, storage ownership and release order before `bind-review`. A digest cannot prove a human-language explanation. Use `sensitivity` to prioritize unresolved branches that move the peak. Only after the Step 2 lookup, request a specific private file/setting or give a clearly labeled `assumed` scenario if authorized. Never silently substitute FSDP2.
+Read the [event contract](./references/framework_program.md) and [worked sample](./examples/demo_framework.json). Use `inspect-framework` with the same `--facts` throughout. Reviewers must try to disprove the proposed branch, storage ownership and release order before `bind-review`. A digest cannot prove a human-language explanation. Follow these anti-hallucination safeguards:
+
+- **Conservative Python Lifetime Rule**: Never place `release` before a subsequent `allocate` unless the cited Python lines explicitly free the tensor (`del`, `= None`, `resize_(0)`, `reshard`/`free`/`release`/`clear`/`pop`). Otherwise keep storage live until phase end / function exit. When the source has conditional skip guards (`is_root`, `world_size == 1`, `reshard_after_forward`), verify whether any wrap unit skips release and write unit-scoped rules instead of a single wildcard `*`.
+- **Release lifetime**. Prediction replays alternate release times for framework programs. Read `release_impact`, including skipped trials. Confirm high-impact cases in the implementation. For an asynchronous reference held to the end of the backward callback, set `"until":"final_callback"` on the relevant backward release.
+- **Follow the calls**. Index callers and helpers in both fact extraction and framework inspection. Review `check-framework` → `source_analysis`. Check every reported guard against each unit's actual process group. Model a live temporary consumed by a copy with [copy_temp](./references/framework_program.md), or document the evidence for its absence. Inspect unresolved calls and other allocation hints before sealing. A clean syntax check cannot establish call coverage.
+
+Use `sensitivity` for additional or joint alternatives. Report each unresolved branch with its chosen fallback and effect. Never silently substitute FSDP2.
 
 Answer these **6 Framework Source Audit Questions** by reading the training script and framework code, then compose a `TrainingPlan` (+ inline `runtime_spec` or standalone `--runtime-spec <spec.json>`):
 
@@ -101,26 +120,33 @@ python ./scripts/predict_memory.py predict \
   --model-graph <model_graph.json> \
   --plan <plan.json> \
   --framework-spec <framework.json> --evidence-root <source_root> \
-  --facts <facts.json> --require-evidence \
+  --facts <facts.json> \
   [--runtime-spec <runtime_spec.json>] \
   [--weights-dir <path/to/weights>] \
   --out <output_dir>
 ```
 
-Both Python and CLI require strict evidence by default. If a branch remains unresolved **after lookup**, an authorized estimate needs `--allow-assumptions --source-lookup lookup.json --facts facts.json` instead of `--require-evidence`. Otherwise report the blocker. Never batch-enable assumptions to meet a coverage goal. Inspect `framework_profile.audit`, confirm active weights and live buffers, and distinguish the operator from a module inferred by event order. Report each source gap by side, file or symbol, lookup result, affected rule and fallback. Reconcile returned IDs against the original index. Count strict, scenario and blocked cases separately. Check `<output_dir>`:
+Presets omit `--framework-spec`. Supply `--facts` or pass the original `--config`, `--trainer`, `--source` or `--case-index` with `--case-id` and optional `--env-profiles` directly. In `prediction_summary.json`, open `framework_profile.audit`. Inspect its `source_analysis`, `review_queue`, `unverified_plan_values`, `peak_impact` and `assumptions`. Check [backend signatures](./references/schema_and_fields.md#backend-allocations) before adding workspace data. Resolve high-impact gaps against matching sources and rerun. If a plausible alternative changes the peak, report the baseline and conditional impact separately. Unknown scratch included as zero leaves the total uncertain. Check the output files below.
 1. `prediction_summary.json` — static ledger (`Y1..Y7` + CPU), cold/steady peaks, phase peaks, live blocks, `framework_profile` (with resolved `runtime_spec`), `reserved_lower_bound`, and `unknown_items`.
-2. `event_table.csv` & `event_table.md` — full timeline sorted strictly by `event_id` (`in_graph` vs `off_graph`).
+2. `event_table.csv` contains the full timeline. `event_table.md` summarizes assumptions, sensitivities and the 40 highest events in execution order.
 3. `curve_report.html` — standalone HTML/SVG memory curve.
-4. `seal.json` — SHA-256 hashes of every artifact and engine source file (`mempred-seal-v2`). **Seal before running hardware.**
+4. `seal.json` — SHA-256 hashes of every artifact and engine source file (`mempred-seal-v3`). **Seal before running hardware.**
 
-### Step 6: Optional Post-Run Snapshot Replay & Cross-Architecture Benchmarks
+#### Default User-Facing Report Contract
+Unless the user requests a different format, report concisely per requested case ID:
+1. Case ID, input coverage and assumptions affecting the conclusion,
+2. Static base (`resident_steady_bytes` in GiB),
+3. Steady peak & cold peak (GiB),
+4. Steady peak trigger (`op` / `phase`),
+5. `seal.json` SHA-256 of `prediction_summary.json` & output directory path,
+6. Report untraced calls, unchecked dimensions and unknowns that could affect the peak. Distinguish the predicted trigger from a measured stage. During validation compare live storage and release order even if peak bytes match.
+
+### Step 6: Optional Post-Seal Replay of a User-Supplied Snapshot
 ```bash
 python ./scripts/predict_memory.py replay-snapshot <snapshot.pickle> [--device 0] [--release free_requested]
-python ./scripts/predict_memory.py benchmark-heldout --out outputs/heldout-dense-benchmark
-python ./scripts/predict_memory.py benchmark-public --out outputs/public-benchmarks
 ```
 
-- Browse runnable multi-architecture & custom-framework examples (`qwen25_0.5b_graph.json`, `deepseek_mla_moe_4l_graph.json`, `resnet50_graph.json`, `custom_runtime_spec_example.json`) in [run_examples.sh](./examples/run_examples.sh) and verified zero-empirical results in [Validation Matrix](./references/validation_matrix.md).
+- Run `bash ./examples/run_examples.sh` for the [synthetic examples](./examples/run_examples.sh). The script writes a fresh folder under the repository's `outputs/`.
 
 ## Strict Guardrails
 - **Never hardcode model shapes or unseen framework hacks**: if an architecture detail, distributed collective, or backend kernel workspace is unknown from source/config, record it explicitly in `unknown_items` (or compose a declarative `ModelGraphSpec`/`RuntimeSpec` JSON once verified in source).

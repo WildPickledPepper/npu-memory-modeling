@@ -181,6 +181,11 @@ def build_wrap_units(manifest: ModelManifest, plan: TrainingPlan, ledger: Static
             has_matrix_params=matrix_by_group.get(grp, False),
             is_trainable=is_tr,
         )
+    if allowed is not None and ledger.group_bytes and not units:
+        raise ValueError(
+            f"plan.wrap_units={sorted(allowed)} matched 0 manifest module groups; "
+            f"available={sorted(ledger.group_bytes)}"
+        )
     return units
 
 

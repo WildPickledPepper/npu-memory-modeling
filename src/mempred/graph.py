@@ -6,6 +6,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from .backend import BackendAllocations
+
 
 @dataclass
 class StorageBlock:
@@ -52,7 +54,8 @@ class SweepResult:
 class MemoryGraph:
     """Tracks storage allocations/releases across in-graph ops and off-graph runtime events."""
 
-    def __init__(self) -> None:
+    def __init__(self, backend=None) -> None:
+        self.backend = BackendAllocations(backend)
         self.events: List[Event] = []
         self.blocks: List[StorageBlock] = []
         self.step: int = 0
@@ -135,6 +138,16 @@ class MemoryGraph:
             )
         )
         return writes
+
+    def scratch(self, event_id: int, name: str, size: int) -> None:
+        """Attach call-local scratch to an existing event, alongside its inputs and outputs."""
+        if not size:
+            return
+        event = self.events[event_id]
+        bid = len(self.blocks)
+        self.blocks.append(StorageBlock(bid, name, "workspace", size, (size,), "uint8",
+                                        event_id, event_id, False, False, event.source, event.module))
+        event.writes.append(bid)
 
     def temp(
         self,
@@ -299,6 +312,9 @@ class MemoryGraph:
                         "module": b.module,
                         "source": b.source,
                         "nbytes": b.nbytes,
+                        "born_event": b.born_event,
+                        "last_event": b.last_event,
+                        "allocation_note": self.events[b.born_event].note,
                         "dtype": b.dtype,
                         "shape": list(b.shape),
                     }

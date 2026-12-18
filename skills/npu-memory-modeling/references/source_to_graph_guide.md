@@ -6,6 +6,8 @@ Instead of hardcoding model templates in Python, `mempred` v2 lets you inspect *
 
 ## 1. Inspecting Source Offline (`inspect-source`)
 
+Record a verified operator layout in the graph node's `attrs.layout` when using [backend workspace records](schema_and_fields.md#backend-allocations). Shape alone cannot establish layout.
+
 Run `predict_memory.py inspect-source --model-source modeling_xyz.py --train-script train.py` to list:
 1. **`module_classes`**: exact layer/block class names and inheritance.
 2. **`init_modules`**: every `nn.Linear`, `nn.Embedding`, `nn.Conv1d/2d`, `nn.BatchNorm2d`, `nn.LayerNorm`, `nn.RMSNorm`, `nn.Parameter`, and `register_buffer` with AST arguments and line numbers.

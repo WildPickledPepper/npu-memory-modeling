@@ -20,7 +20,7 @@ def _sha256_file(path: Path) -> str:
 def write_prediction_bundle(result: PredictionResult, out_dir: Path, *, diagnostic: bool = False) -> Dict[str, str]:
     """Write prediction_summary.json, event_table.csv, event_table.md, curve_report.html, and seal.json."""
     audit = result.framework_profile["audit"]
-    if audit.get("purpose") not in {"strict", "estimate"} and not diagnostic:
+    if audit.get("purpose") != "prediction" and not diagnostic:
         raise ValueError("Diagnostic simulation is not a prediction; use run_prediction with source evidence")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -48,6 +48,7 @@ def write_prediction_bundle(result: PredictionResult, out_dir: Path, *, diagnost
         "after_bytes",
         "resident_bytes",
         "dynamic_bytes",
+        "note",
     ]
     with csv_path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -68,12 +69,24 @@ def write_prediction_bundle(result: PredictionResult, out_dir: Path, *, diagnost
         f"# `{result.model_summary['name']}` 显存预测事件表与峰值摘要",
         "",
         f"- 框架语义: `{result.framework_profile.get('profile_id')}` ({result.framework_profile.get('framework')} {result.framework_profile.get('version')})",
-        f"- 框架依据: `{audit.get('mode', 'unspecified')}`",
-        *(f"- 框架假设: {note}" for note in audit.get("assumptions", ())),
+        *(f"- 假设 {note}" for note in audit.get("assumptions", ())),
+        *(f"- 未独立确认的参数 `{key}={value}`" for key, value in audit.get("unverified_plan_values", {}).items()),
+        *(f"- 待核验项 {note}" for note in audit.get("warnings", ())),
         f"- 统计口径: `{result.metric_scope}` (`rank={result.rank}`, `device={result.device_id}`)",
         f"- 稳态静态常驻基线: `{result.static_ledger.resident_steady_bytes:,}` B (`{result.static_ledger.resident_steady_bytes / div:.4f} {ulbl}`)",
         f"- 稳态全局峰值: `{pk['peak_bytes']:,}` B (`{pk['peak_bytes'] / div:.4f} {ulbl}`) @ `event_id={pk['event_id']}` (`{pk['op']}`, `{pk['phase']}`)",
         f"- 冷启 Step 1 峰值: `{result.cold_peak['peak_bytes']:,}` B (`{result.cold_peak['peak_bytes'] / div:.4f} {ulbl}`) @ `{result.cold_peak['op']}`",
+        "",
+        "## 需要核对的分配和释放",
+        "",
+        "每次只替换一项并重新比较峰值。未定量的工作区按距峰值的差额排序，不能视为零开销。",
+        *(f"- `{r['name']}` " + (f"未能重放 {r['skipped']}" if r.get("skipped") else
+          f"稳态峰值变化 {r['delta_bytes']:+,} B，触发点 `{r['op']}`") for r in audit.get("plan_impact", ())),
+        *(f"- `{r['name']}` {r['window']} 事件 {r['event_id']}，距峰值 {r['headroom_bytes']:,} B，"
+          + (f"替换后峰值变化 {r['peak_delta_bytes']:+,} B" if r['peak_delta_bytes'] is not None else "工作区大小未知")
+          + f"（{r['reason']}）" for r in audit.get("peak_impact", ())),
+        *(f"- `{r['name']}` " + (f"未能重放 {r['skipped']}" if r.get("skipped") else
+          f"延迟释放后稳态峰值变化 {r['delta_bytes']:+,} B") for r in audit.get("release_impact", ())),
         "",
         "## 按事件顺序排列的关键高水位算子表 (Top 40 by peak, ordered by `event_id`)",
         "",
@@ -103,13 +116,14 @@ def write_prediction_bundle(result: PredictionResult, out_dir: Path, *, diagnost
         "curve_report.html": _sha256_file(html_path),
     }
     seal_payload = {
-        "schema_version": "mempred-seal-v2",
+        "schema_version": "mempred-seal-v3",
         "created_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "model": result.model_summary.get("name"),
         "framework_profile": result.framework_profile.get("profile_id"),
-        "framework_audit_mode": audit.get("mode"),
+        "assumption_count": len(audit["assumptions"]),
         "purpose": audit["purpose"],
         "framework_spec_sha256": audit.get("spec_sha256"),
+        "model_graph_sha256": audit.get("graph", {}).get("graph_sha256"),
         "rank": result.rank,
         "device_id": result.device_id,
         "resident_steady_bytes": result.static_ledger.resident_steady_bytes,

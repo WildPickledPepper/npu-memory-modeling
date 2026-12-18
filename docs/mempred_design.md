@@ -32,6 +32,6 @@ python skills/npu-memory-modeling/scripts/predict_memory.py verify-manifest --mo
 python skills/npu-memory-modeling/scripts/predict_memory.py static --model-graph <graph.json> --plan <plan.json> [--runtime-spec <spec.json>]
 python skills/npu-memory-modeling/scripts/predict_memory.py predict --model-graph <graph.json> --plan <plan.json> [--runtime-spec <spec.json>] --out <out_dir>
 python skills/npu-memory-modeling/scripts/predict_memory.py replay-snapshot <snapshot.pickle>
-python skills/npu-memory-modeling/scripts/predict_memory.py benchmark-heldout --out outputs/heldout-dense-benchmark
-python skills/npu-memory-modeling/scripts/predict_memory.py benchmark-public --out outputs/public-benchmarks
+python benchmarks/run_heldout_dense_benchmark.py --out outputs/heldout-dense-benchmark
+python benchmarks/run_public_snapshots.py --out outputs/public-benchmarks
 ```

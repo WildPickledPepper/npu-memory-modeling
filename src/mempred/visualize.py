@@ -128,7 +128,7 @@ def render_prediction_html(res: PredictionResult) -> str:
 
     fw_id = html.escape(str(res.framework_profile.get("profile_id", "")))
     audit = res.framework_profile.get("audit", {})
-    audit_text = html.escape(" · ".join([audit.get("mode", "unspecified"), *audit.get("assumptions", [])]))
+    audit_text = html.escape(" · ".join([*audit.get("assumptions", []), *audit.get("warnings", [])]))
     lower_val = res.reserved_lower_bound["lower_bound_bytes"] / unit_div
 
     return f"""<!doctype html>

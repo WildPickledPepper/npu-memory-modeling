@@ -6,7 +6,7 @@ Use these profiles for explicit baselines. For a different lifecycle, read the t
 
 ## 1. Built-in Framework Presets (Saved `RuntimeSpec` Configurations)
 
-`TrainingPlan.framework_profile` accepts a built-in ID or `"custom"` / `"custom:<name>"` with `--framework-spec`. The historical custom `RuntimeSpec` examples below are placement hints only. Without a program, running a legacy overlay requires explicit `--allow-assumptions` and produces a scenario, not a verified prediction.
+`TrainingPlan.framework_profile` accepts a built-in ID or `"custom"` / `"custom:<name>"` with `--framework-spec`. The historical custom `RuntimeSpec` examples below are placement hints only. Without an event program, the schedule is recorded as an assumption.
 
 | `profile_id` | Open-Source Basis | Exact Default `RuntimeSpec` Primitives |
 |---|---|---|

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .config import TrainingPlan
-from .facts import apply_facts, pending_questions, verify_facts
+from .review import review_inputs
 from .framework_spec import FrameworkSpec
 from .frameworks import (
     ActivationOffloadRuntime,
@@ -24,7 +24,7 @@ from .graph import MemoryGraph
 from .ir import ModelGraphSpec, ModuleBlock
 from .ops import GraphExecContext, OpSavedState, TensorState, emit_backward, emit_forward
 from .schema import ModelManifest, PredictionResult
-from .source_lookup import verify_lookup
+
 from .static_model import compute_static_ledger, group_pp_stage_map
 
 
@@ -410,94 +410,114 @@ def _run_micro_backward(
 
 def run_prediction(
     graph_spec: ModelGraphSpec, plan: TrainingPlan, *,
-    framework_spec: FrameworkSpec | None = None, allow_assumptions: bool = False,
-    facts: dict | None = None, evidence_root: Path | None = None, require_evidence: bool | None = None,
-    source_lookup: dict | None = None,
+    framework_spec: FrameworkSpec | None = None, facts: dict | None = None,
+    evidence_root: Path | None = None, source_lookup: dict | None = None,
 ) -> PredictionResult:
-    """Default to reviewed evidence; an estimate requires its own lookup record."""
-    if allow_assumptions:
-        if require_evidence or facts is None or source_lookup is None:
-            raise ValueError("Estimates need --facts and --source-lookup after checking each side; "
-                             "--allow-assumptions cannot override --require-evidence")
-    elif require_evidence is False or source_lookup is not None or facts is None or framework_spec is None:
-        raise ValueError("Prediction requires extract-facts and a reviewed FrameworkSpec. "
-                         "Look up missing model, framework and backend implementations separately "
-                         "(fetch-source); a preset is not evidence. See references/fact_pipeline.md")
-    return _simulate(graph_spec, plan, framework_spec=framework_spec, facts=facts,
-                     evidence_root=evidence_root, require_evidence=not allow_assumptions,
-                     allow_assumptions=allow_assumptions, source_lookup=source_lookup)
+    """Predict once, keeping all assumptions and failed lookups visible."""
+    result = _simulate(graph_spec, plan, framework_spec=framework_spec, facts=facts,
+                       evidence_root=evidence_root, source_lookup=source_lookup)
+    audit = result.framework_profile["audit"]
+    audit["purpose"] = "prediction"
+    from .uncertainty import prioritize_reviews
+    prioritize_reviews(result, graph_spec, plan, framework_spec, facts, evidence_root)
+    return result
+
+
+def _graph_with_contract(graph_spec, plan, facts):
+    if facts:
+        contract = facts["derived"].get("graph:embedding_backward_accum_dtype")
+        if contract and not plan.inference_only and plan.compute_dtype in ("bf16", "fp16"):
+            graph_spec = deepcopy(graph_spec)
+            for block in graph_spec.blocks:
+                for node in block.ops:
+                    if node.op == "embedding":
+                        node.attrs.setdefault("backward_accum_dtype", contract["value"])
+                        if node.attrs["backward_accum_dtype"] != contract["value"]:
+                            raise ValueError(f"{node.id}: backward_accum_dtype conflicts with {contract['source']}")
+    return graph_spec
 
 
 def _simulate(
     graph_spec: ModelGraphSpec, plan: TrainingPlan, *,
-    framework_spec: FrameworkSpec | None = None, allow_assumptions: bool = False,
-    facts: dict | None = None, evidence_root: Path | None = None, require_evidence: bool = False,
-    source_lookup: dict | None = None,
+    framework_spec: FrameworkSpec | None = None, facts: dict | None = None,
+    evidence_root: Path | None = None, source_lookup: dict | None = None,
 ) -> PredictionResult:
-    """Internal ledger sweep, also used for synthetic tests and benchmark comparisons."""
+    """Shared simulator. Internal sweeps alone are not sealed predictions."""
+    profile = get_framework_profile(plan.framework_profile, plan.runtime_spec)
+    report_profile = profile.to_dict()
+    framework_spec = deepcopy(framework_spec)
+    graph_spec = _graph_with_contract(graph_spec, plan, facts)
+    audit = review_inputs(graph_spec, plan, framework_spec, facts, evidence_root, source_lookup, report_profile)
+    audit["purpose"] = "diagnostic"
+    backend = dict(plan.backend or {})
+    for key, fact in (facts or {}).get("derived", {}).items():
+        if key.startswith("backend:"):
+            name = key.split(":", 1)[1]
+            if backend.setdefault(name, fact["value"]) != fact["value"]:
+                raise ValueError(f"Backend {name} conflicts with {fact['source']}")
+    from .backend import validate_backend
+    validate_backend(backend)
+    audit["backend"] = backend
+    g, ledger, sweep = _simulate_events(graph_spec, plan, framework_spec, backend)
+    steady_pk = sweep.steady_peak["peak_bytes"]
+    res_lower = {
+        "lower_bound_bytes": steady_pk,
+        "lower_bound_gib": round(steady_pk / (1024 ** 3), 4),
+        "allocator_fragmentation": "unknown",
+        "note": "Exact physical lower bound (reserved >= allocated); allocator caching/fragmentation is not empirically fitted.",
+    }
+
+    curve = [
+        {
+            "event_id": r["event_id"],
+            "step": r["step"],
+            "microbatch": r["microbatch"],
+            "phase": r["phase"],
+            "allocated_bytes": r["peak_bytes"],
+            "resident_bytes": r["resident_bytes"],
+            "dynamic_bytes": r["dynamic_bytes"],
+        }
+        for r in sweep.rows
+    ]
+
+    audit["peak_impact"] = g.backend.impact(sweep.rows)
+    audit["assumptions"].extend(g.backend.assumptions)
+    audit["warnings"].extend(note for note in g.backend.assumptions if "backward_accum_dtype" in note)
+    unused = sorted(set(range(len(backend.get("workspaces", [])))) - g.backend.used)
+    if unused:
+        audit["warnings"].append(f"Unmatched workspace signatures at indices {unused}; not applied")
+    audit["assumptions"] = list(dict.fromkeys(audit["assumptions"]))
+    all_unknowns = tuple(dict.fromkeys([*ledger.unknown_items, *graph_spec.unknown_items,
+                                      *audit["assumptions"], *audit["warnings"]]))
+
+    return PredictionResult(
+        schema_version="mempred-v2",
+        metric_scope="logical_device_allocated_bytes",
+        rank=plan.rank,
+        device_id=plan.device_id,
+        framework_profile=report_profile,
+        model_summary=graph_spec.manifest.summary(),
+        plan_summary=plan.to_dict(),
+        static_ledger=ledger,
+        cold_peak=sweep.cold_peak,
+        steady_peak=sweep.steady_peak,
+        phase_peaks=sweep.phase_peaks,
+        event_table=sweep.rows,
+        timeline_curve=curve,
+        reserved_lower_bound=res_lower,
+        unknown_items=all_unknowns,
+    )
+
+
+def _simulate_events(graph_spec, plan, framework_spec, backend):
+    """Execute a checked baseline or an internal change to its release schedule."""
     profile = get_framework_profile(plan.framework_profile, plan.runtime_spec)
     rs = profile.default_runtime_spec
-    report_profile = profile.to_dict()
-    assumptions = []
-    if require_evidence and (facts is None or framework_spec is None or allow_assumptions):
-        raise ValueError("Strict evidence requires facts and a reviewed program, without assumptions")
-    if facts is not None:
-        verified = verify_facts(facts, evidence_root or Path.cwd())
-        apply_facts(plan.to_dict(), verified)
-        if source_lookup is not None:
-            lookup = verify_lookup(source_lookup, evidence_root or Path.cwd(), verified)
-            report_profile["source_lookup"] = lookup
-            assumptions.extend(f"{side} ({entry['status']}): {entry['impact']}"
-                               for side, entry in lookup.items() if side != "training")
-        if require_evidence:
-            required = {"weight_dtype", "compute_dtype", "world_size", "fsdp_size"}
-            if not plan.inference_only:
-                required.update(("grad_dtype", "reduce_dtype", "zero_grad_set_to_none", "optimizer"))
-                if plan.optimizer.startswith("adam"):
-                    required.update(("master_dtype", "moment_dtype"))
-            missing = required - verified["locked"].keys()
-            if missing:
-                raise ValueError(f"Missing critical facts: {sorted(missing)}")
-        report_profile["facts"] = verified
-    if framework_spec is not None:
-        # The caller may edit and rerun a program before sealing the first result.
-        framework_spec = deepcopy(framework_spec)
-        audit = framework_spec.audit(plan, allow_assumptions=allow_assumptions)
-        if require_evidence:
-            cited = {item["file"] for item in audit["evidence"].values()
-                     if item["status"] == "source_verified"}
-            if not cited or not cited.issubset(verified["request"]["sources"]) or any(
-                verified["files"].get(name) != audit["source_hashes"][name] for name in cited
-            ):
-                raise ValueError("Strict evidence requires the cited implementation sources in the fact index")
-        report_profile.update(framework=audit["framework"], version=audit["version"],
-                              audit=audit, framework_spec=framework_spec.data)
-        assumptions.extend(audit["assumptions"])
-    elif plan.framework_profile.startswith("custom"):
-        if plan.runtime_spec is None or not allow_assumptions:
-            raise ValueError("Custom framework requires a FrameworkSpec. For legacy RuntimeSpec scenarios "
-                             "only, explicitly pass --allow-assumptions.")
-        assumptions.append("Legacy RuntimeSpec scenario: collective schedule not verified from trainer source")
-        report_profile["audit"] = {"mode": "scenario", "assumptions": assumptions}
-    else:
-        report_profile["audit"] = {"mode": "preset", "target_source_verified": False}
-    if facts is not None:
-        pending = pending_questions(verified, report_profile["audit"])
-        if pending and not allow_assumptions:
-            raise ValueError("Unresolved facts: " + "; ".join(pending))
-        assumptions.extend(pending)
-        report_profile["audit"]["pending_questions"] = pending
-        report_profile["audit"]["strict"] = require_evidence
-    if assumptions:
-        report_profile["audit"].update(mode="scenario", assumptions=assumptions)
-    report_profile["audit"]["purpose"] = (
-        "strict" if require_evidence else "estimate" if source_lookup is not None else "diagnostic"
-    )
     if plan.activation_offload and not any(b.checkpoint for b in graph_spec.blocks):
         raise ValueError("activation_offload=True requires at least one checkpoint=True ModuleBlock in ModelGraphSpec")
 
     ledger = compute_static_ledger(graph_spec.manifest, plan)
-    g = MemoryGraph()
+    g = MemoryGraph(backend)
     units = build_wrap_units(graph_spec.manifest, plan, ledger)
     hooks = RuntimeHookExecutor(g, plan, ledger, rs, units)
     args = (g, graph_spec.manifest, plan, ledger, units)
@@ -574,7 +594,7 @@ def _simulate(
                     is_last_micro=(b_i == 0),
                 )
         elif plan.pp_schedule == "1f1b" and plan.pp_size > 1:
-            num_warmup = min(plan.grad_accum_steps, max(1, plan.pp_size - plan.pp_stage - 1))
+            num_warmup = min(plan.grad_accum_steps, max(0, plan.pp_size - plan.pp_stage - 1))
             in_flight: Dict[int, Dict[str, Any]] = {}
             for w_i in range(num_warmup):
                 st = _run_micro_forward(
@@ -670,44 +690,7 @@ def _simulate(
         if step_pinned_inputs:
             g.release(f"end_train_one_step:step{step}", step_pinned_inputs, module="data", external=True)
 
+    if framework_spec is not None and unit_rt.unused_temporaries:
+        raise ValueError(f"copy_temp rule(s) never executed: {sorted(unit_rt.unused_temporaries)}")
     sweep = g.sweep(expected_steady_bytes=ledger.resident_steady_bytes)
-    steady_pk = sweep.steady_peak["peak_bytes"]
-    res_lower = {
-        "lower_bound_bytes": steady_pk,
-        "lower_bound_gib": round(steady_pk / (1024 ** 3), 4),
-        "allocator_fragmentation": "unknown",
-        "note": "Exact physical lower bound (reserved >= allocated); allocator caching/fragmentation is not empirically fitted.",
-    }
-
-    curve = [
-        {
-            "event_id": r["event_id"],
-            "step": r["step"],
-            "microbatch": r["microbatch"],
-            "phase": r["phase"],
-            "allocated_bytes": r["peak_bytes"],
-            "resident_bytes": r["resident_bytes"],
-            "dynamic_bytes": r["dynamic_bytes"],
-        }
-        for r in sweep.rows
-    ]
-
-    all_unknowns = tuple(dict.fromkeys([*ledger.unknown_items, *graph_spec.unknown_items, *assumptions]))
-
-    return PredictionResult(
-        schema_version="mempred-v2",
-        metric_scope="logical_device_allocated_bytes",
-        rank=plan.rank,
-        device_id=plan.device_id,
-        framework_profile=report_profile,
-        model_summary=graph_spec.manifest.summary(),
-        plan_summary=plan.to_dict(),
-        static_ledger=ledger,
-        cold_peak=sweep.cold_peak,
-        steady_peak=sweep.steady_peak,
-        phase_peaks=sweep.phase_peaks,
-        event_table=sweep.rows,
-        timeline_curve=curve,
-        reserved_lower_bound=res_lower,
-        unknown_items=all_unknowns,
-    )
+    return g, ledger, sweep

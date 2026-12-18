@@ -17,8 +17,9 @@ _FIELDS = {
     "grad_accum_steps", "zero_grad_set_to_none", "reshard_after_forward",
     "weight_dtype", "compute_dtype", "master_dtype", "moment_dtype", "grad_dtype",
     "reduce_dtype", "cpu_offload_params", "cpu_offload_optimizer", "amsgrad",
-    "bwd_prefetch", "fwd_prefetch", "async_reduce_scatter_overlap",
+    "async_reduce_scatter_overlap",
 }
+_OBSERVED_CONFIG_KEYS = ("fwd_prefetch", "bwd_prefetch", "micro_batches_fill_drain")
 _ALIASES = {
     "gradient_accumulation_steps": "grad_accum_steps",
     "tensor_model_parallel_size": "tp_size", "pipeline_model_parallel_size": "pp_size",
@@ -28,6 +29,10 @@ _ALIASES = {
 
 def scalar(node, env):
     """Evaluate a small scalar language; unresolved is distinct from False, 0 and None."""
+    if (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str) and node.slice.value.isidentifier()
+            and ast.unparse(node.value) in ("cfg", "config", "self.config")):
+        return env.get(f"{ast.unparse(node.value)}.{node.slice.value}", _UNKNOWN)
     if isinstance(node, ast.Constant) and type(node.value) in (bool, int, str, type(None)):
         return node.value
     if isinstance(node, (ast.Name, ast.Attribute)):
@@ -157,14 +162,114 @@ def _zero_precision(config, defaults, selectors, lock, review, derived):
         review.append("moment_dtype: identify the actual optimizer and its state initializer")
 
 
-def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=(), zero_grad_owner=None) -> dict:
+def _cli_num_microbatches(cfg: dict) -> tuple[int, dict[str, int]] | None:
+    args = cfg.get("args")
+    if not isinstance(args, list) or not all(isinstance(x, str) for x in args):
+        return None
+    target_flags = {
+        "--global-batch-size": "global_batch_size",
+        "--micro-batch-size": "micro_batch_size",
+        "--tensor-model-parallel-size": "tp_size",
+        "--pipeline-model-parallel-size": "pp_size",
+        "--context-parallel-size": "cp_size",
+    }
+    parsed: dict[str, int] = {}
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        flag = None
+        raw_val = None
+        if "=" in tok:
+            cand, val_part = tok.split("=", 1)
+            if cand in target_flags:
+                flag, raw_val = cand, val_part
+        elif tok in target_flags and i + 1 < len(args):
+            flag, raw_val = tok, args[i + 1]
+            i += 1
+        if flag is not None and raw_val is not None:
+            try:
+                parsed[target_flags[flag]] = int(raw_val)
+            except ValueError:
+                pass
+        i += 1
+    if "global_batch_size" not in parsed:
+        return None
+    gbs = parsed["global_batch_size"]
+    mbs = parsed.get("micro_batch_size", cfg.get("micro_batch_size"))
+    world = cfg.get("world_size")
+    tp = parsed.get("tp_size", cfg.get("tp_size", 1))
+    pp = parsed.get("pp_size", cfg.get("pp_size", 1))
+    cp = parsed.get("cp_size", cfg.get("cp_size", 1))
+    vals = (gbs, mbs, world, tp, pp, cp)
+    if any(type(v) is not int or v <= 0 for v in vals):
+        return None
+    mp = tp * pp * cp
+    if world % mp != 0:
+        return None
+    dp = world // mp
+    if dp <= 0 or gbs % (mbs * dp) != 0:
+        return None
+    return gbs // (mbs * dp), {"global_batch_size": gbs, "micro_batch_size": mbs, "dp_size": dp}
+
+
+def _local_imports(root, seeds, read, manifest, review, limit=128):
+    """Follow local modules only, within the same hash and root boundary as explicit inputs."""
+    queue = list(dict.fromkeys(n for n in seeds if n and n.endswith(".py")))
+    seen = set(queue)
+    added = []
+    for name in queue:
+        parent = Path(name).parent
+        tree = ast.parse(read(name))
+        for stmt in ast.walk(tree):
+            if isinstance(stmt, ast.ImportFrom):
+                if stmt.level > len(parent.parts):
+                    continue
+                base = Path(*parent.parts[:len(parent.parts) - stmt.level + 1]) if stmt.level else Path()
+                module = (stmt.module or "").split(".")
+                paths = [base.joinpath(*module, a.name) for a in stmt.names if a.name != "*"]
+                if stmt.module:
+                    paths.insert(0, base.joinpath(*module))
+            elif isinstance(stmt, ast.Import):
+                paths = [Path(*a.name.split(".")) for a in stmt.names]
+            else:
+                continue
+            if not getattr(stmt, "level", 0) and parent.parts:
+                paths += [parent / path for path in paths]
+            for path in paths:
+                for candidate in (path.with_suffix(".py"), path / "__init__.py"):
+                    rel = candidate.as_posix()
+                    if rel in seen or (manifest is not None and rel not in manifest):
+                        continue
+                    if not (root / candidate).is_file():
+                        continue
+                    if len(added) >= limit:
+                        review.append(f"Local import scan reached {limit} additional files at {name}")
+                        return added
+                    seen.add(rel)
+                    queue.append(rel)
+                    added.append(rel)
+    return added
+
+
+def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=(), zero_grad_owner=None,
+                  input_manifest=None, case_index=None, case_id=None, env_profiles=None) -> dict:
     request = dict(config=config, trainer=trainer, entry=entry, sources=list(sources), zero_grad_owner=zero_grad_owner)
     files, locked, review, derived = {}, {}, [], {}
+    manifest = None
+    if input_manifest:
+        request["input_manifest"] = input_manifest
+        raw = _file(root, input_manifest).read_bytes()
+        files[input_manifest] = hashlib.sha256(raw).hexdigest()
+        manifest = json.loads(raw)
+        if not isinstance(manifest, dict):
+            raise ValueError("Input manifest must map relative paths to SHA-256")
     defaults, selectors, sites, zero_defaults = {}, [], [], []
 
     def read(name):
         data = _file(root, name).read_bytes()
         files[name] = hashlib.sha256(data).hexdigest()
+        if manifest is not None and manifest.get(Path(name).as_posix()) != files[name]:
+            raise ValueError(f"Missing or modified original input: {name}")
         return data
 
     def lock(key, value, source):
@@ -174,18 +279,95 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
         if key.endswith("_dtype"):
             value = normalize_dtype(value)
         elif key != "sharding_strategy":
-            kind = int if key in ("fwd_prefetch", "bwd_prefetch") or key.endswith(("_size", "_steps")) else bool
+            kind = int if key.endswith(("_size", "_steps")) else bool
             if type(value) is not kind:
                 raise ValueError(f"{key}: expected {kind.__name__} at {source}")
         if key in locked and locked[key]["value"] != value:
             raise ValueError(f"Conflicting facts for {key}: {locked[key]} vs {source}={value}")
         locked.setdefault(key, {"value": value, "sources": []})["sources"].append(source)
 
+    if case_index or case_id is not None:
+        if not case_index or case_id is None:
+            raise ValueError("Provide case_index and case_id together")
+        cases = json.loads(read(case_index))
+        matches = [c for c in cases if str(c["id"]) == str(case_id)]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one case with id {case_id}")
+        case = matches[0]
+        request.update(case_index=case_index, case_id=case_id)
+        if config and config != case["resolved_config_path"]:
+            raise ValueError("Config conflicts with case index")
+        config = request["config"] = case["resolved_config_path"]
+        for field in ("framework_source_paths", "model_source_paths", "helper_modules", "backend_source_paths"):
+            request["sources"].extend(case.get(field) or [])
+        if trainer and case.get("train_script_path") and trainer != case["train_script_path"]:
+            raise ValueError("Trainer conflicts with case index")
+        trainer = trainer or case.get("train_script_path")
     cfg = json.loads(read(config)) if config else {}
     if not isinstance(cfg, dict):
         raise ValueError("Resolved training config must be a JSON object")
+    if cfg.get("train_script_path") and trainer and trainer != cfg["train_script_path"]:
+        raise ValueError("Trainer conflicts with resolved config")
+    trainer = request["trainer"] = trainer or cfg.get("train_script_path")
+    for field in ("framework_source_paths", "model_source_paths", "helper_modules", "backend_source_paths"):
+        request["sources"].extend(cfg.get(field) or [])
+    request["sources"] = list(dict.fromkeys(request["sources"]))
+    environment = {}
+    if env_profiles:
+        request["env_profiles"] = env_profiles
+        profiles = json.loads(read(env_profiles))
+        if cfg.get("env_profile") not in profiles:
+            raise ValueError("Unknown env_profile in resolved config")
+        environment = profiles[cfg["env_profile"]]
+    for field in ("hardware", "cann", "torch_npu", "dispatch", "arch"):
+        if field in cfg and field in environment and cfg[field] != environment[field]:
+            raise ValueError(f"Backend {field} conflicts with environment")
+        value = cfg.get(field, environment.get(field))
+        if value is not None:
+            derived[f"backend:{field}"] = {"value": value, "source": config if field in cfg else env_profiles}
+    # Compare global graph dimensions, never the per-rank shard sizes. Keep the
+    # source of each value so a model default cannot mask a training override.
+    model_path = cfg.get("model_config_path")
+    model = json.loads(read(model_path)) if model_path else {}
+    if not isinstance(model, dict):
+        raise ValueError("Expected a model configuration object")
+    for field, dim in (("seq_len", "S"), ("micro_batch_size", "B"),
+                       ("vocab_size", "V"), ("hidden_size", "H")):
+        src, values = (config, cfg) if field in cfg else (model_path, model)
+        if type(values.get(field)) is int:
+            derived[f"graph:{dim}"] = {"value": values[field], "source": f"{src}:{field}"}
+    for field in ("gradient_checkpointing", "embedding_backward_accum_dtype"):
+        if field in cfg:
+            derived[f"graph:{field}"] = {"value": cfg[field], "source": f"{config}:{field}"}
+    if "embedding_backward_accum_dtype" in cfg and cfg["embedding_backward_accum_dtype"] not in ("none", "fp32"):
+        raise ValueError("Expected embedding_backward_accum_dtype fp32 or none")
+    cli_mb = _cli_num_microbatches(cfg)
+    if cli_mb is not None:
+        cli_num, meta = cli_mb
+        derived["cli:num_microbatches"] = {
+            "value": cli_num,
+            "dp_size": meta["dp_size"],
+            "micro_batch_size": meta["micro_batch_size"],
+            "source": (
+                f"{config}:args(global_batch_size={meta['global_batch_size']},"
+                f"micro_batch_size={meta['micro_batch_size']},dp={meta['dp_size']})"
+            ),
+        }
     for key, value in cfg.items():
+        if key in _OBSERVED_CONFIG_KEYS:
+            if value is not None:
+                derived[f"config:{key}"] = {"value": value, "source": f"{config}:{key}"}
+            continue
         field = _ALIASES.get(key, key)
+        if field == "grad_accum_steps" and cli_mb is not None and type(value) is int and value != cli_mb[0]:
+            derived[f"config:{key}"] = {"value": value, "source": f"{config}:{key}"}
+            review.append(
+                f"grad_accum_steps: config has {value} while CLI args imply num_microbatches={cli_mb[0]} "
+                f"(global_batch_size={cli_mb[1]['global_batch_size']}, "
+                f"micro_batch_size={cli_mb[1]['micro_batch_size']}, dp={cli_mb[1]['dp_size']}); "
+                f"verify active microbatch count from trainer source"
+            )
+            continue
         if field in _FIELDS:
             lock(field, value, f"{config}:{key}")
     if isinstance(cfg.get("optimizer"), str) and cfg["optimizer"] in {
@@ -198,8 +380,12 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
            for k, v in cfg.items() if type(v) in (int, str, bool)}
     if type(cfg.get("data_parallel_size")) is int:
         env["self.data_parallel_size"] = cfg["data_parallel_size"]
-    for name in request["sources"]:
-        tree = ast.parse(read(name))
+    extra = _local_imports(root, [trainer, *request["sources"]], read, manifest, review)
+    for name in [*request["sources"], *extra]:
+        data = read(name)
+        if not name.endswith(".py"):
+            continue  # Index backend implementations without interpreting them as Python.
+        tree = ast.parse(data)
         for stmt in tree.body:
             if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Constant):
                 if any(isinstance(t, ast.Name) and t.id in ("VERSION", "__version__") for t in stmt.targets):
@@ -244,14 +430,31 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
     if trainer:
         body = ast.parse(read(trainer)).body
         if entry:
-            funcs = [n for n in body if isinstance(n, ast.FunctionDef) and n.name == entry]
-            if len(funcs) != 1:
-                raise ValueError(f"Expected one top-level function {entry!r} in {trainer}")
-            body = funcs[0].body
+            if "." in entry:
+                cls_name, meth_name = entry.split(".", 1)
+                classes = [n for n in body if isinstance(n, ast.ClassDef) and n.name == cls_name]
+                if len(classes) != 1:
+                    raise ValueError(f"Expected one top-level class {cls_name!r} in {trainer}")
+                funcs = [
+                    n for n in classes[0].body
+                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == meth_name
+                ]
+                if len(funcs) != 1:
+                    raise ValueError(f"Expected one method {entry!r} in {trainer}")
+                body = funcs[0].body
+            else:
+                funcs = [n for n in body if isinstance(n, ast.FunctionDef) and n.name == entry]
+                if len(funcs) != 1:
+                    raise ValueError(f"Expected one top-level function {entry!r} in {trainer}")
+                body = funcs[0].body
         _trainer(body, dict(env), lambda k, v, line: lock(k, v, f"{trainer}:{line}"), review, zero_defaults)
     _zero_precision(cfg, defaults, selectors, lock, review, derived)
+    if cli_mb and "grad_accum_steps" not in locked and not any(q.startswith("grad_accum_steps:") for q in review):
+        review.append(f"grad_accum_steps: CLI args imply num_microbatches={cli_mb[0]}. "
+                      "Verify the active batch and data parallel group against the trainer.")
     questions = {_digest([files, question]): question for question in review}
     return {"schema_version": "mempred-facts-v1", "request": request, "files": files, "questions": questions,
+            "local_imports": extra,
             "locked": locked, "derived": derived, "sites": sites, "review": list(questions.values())}
 
 
@@ -266,9 +469,80 @@ def pending_questions(report: dict, audit: dict) -> list[str]:
             raise ValueError("Stale or unknown review question")
         if ids and report["files"].get(item["file"]) != audit["source_hashes"][item["file"]]:
             raise ValueError("Resolution must cite an indexed fact source with the same digest")
+        if len(ids) > 1:
+            raise ValueError("Use question_reviews with individual source lines and reasons for multiple questions")
         for question in ids:
-            remaining.pop(question, None)
+            if question not in remaining:
+                raise ValueError("Duplicate question resolution")
+            if remaining[question].startswith("line "):
+                raise ValueError("Use question_reviews to cite the unresolved trainer line")
+            remaining.pop(question)
+        for question, claim in item.get("question_reviews", {}).items():
+            if question not in remaining:
+                raise ValueError("Duplicate or unknown question review")
+            if report["files"].get(claim["file"]) != audit["source_hashes"][claim["file"]]:
+                raise ValueError("Question review must cite an indexed fact source")
+            text = remaining[question]
+            if text.startswith("line ") and text.split(":")[0][5:].isdigit():
+                line = int(text.split(":")[0][5:])
+                start, end = claim["lines"]
+                if claim["file"] != report["request"]["trainer"] or not start <= line <= end:
+                    raise ValueError(f"Review must include trainer line {line}")
+            remaining.pop(question)
     return list(remaining.values())
+
+
+def audit_graph(graph, plan, facts, root):
+    """Cross-check declared global dimensions and backend choices before simulation."""
+    audit = {"graph_sha256": _digest(graph.to_dict()), "checked": {}, "unmatched": [], "backend": {}}
+    for key, fact in facts["derived"].items():
+        if not key.startswith("graph:"):
+            continue
+        field = key.split(":", 1)[1]
+        if field == "embedding_backward_accum_dtype":
+            continue
+        if field == "gradient_checkpointing":
+            actual = any(b.checkpoint for b in graph.blocks)
+        elif field in graph.dims:
+            actual = graph.dims[field]
+        else:
+            audit["unmatched"].append(field)
+            continue
+        if actual != fact["value"]:
+            raise ValueError(f"Graph {field}={actual} conflicts with {fact['source']}={fact['value']}")
+        audit["checked"][field] = fact
+
+    if plan.inference_only or plan.compute_dtype not in ("bf16", "fp16"):
+        return audit
+    for block in graph.blocks:
+        for node in block.ops:
+            if node.op != "embedding":
+                continue
+            value = node.attrs.get("backward_accum_dtype")
+            if value is None and "backward_accum_evidence" not in node.attrs:
+                audit["backend"][node.id] = {"value": None, "resolution": "defer_to_backend"}
+                continue
+            if value not in ("fp32", "none"):
+                raise ValueError(f"{node.id}: declare backward_accum_dtype explicitly (fp32 or none)")
+            contract = facts["derived"].get("graph:embedding_backward_accum_dtype")
+            if contract:
+                audit["backend"][node.id] = contract
+                continue
+            if "backward_accum_evidence" not in node.attrs:
+                audit["backend"][node.id] = {"value": value, "assumed": True}
+                continue
+            ref = node.attrs.get("backward_accum_evidence")
+            if not isinstance(ref, dict) or ref.get("value") != value:
+                raise ValueError(f"{node.id}: require backward_accum_evidence for {value}")
+            path, lines = ref.get("file"), ref.get("lines")
+            if path not in facts["request"]["sources"] or not isinstance(lines, list) or len(lines) != 2:
+                raise ValueError(f"{node.id}: index backend source and cite [first, last] lines")
+            content = _file(root, path).read_bytes().splitlines()
+            if (not all(type(n) is int for n in lines) or not 1 <= lines[0] <= lines[1] <= len(content)
+                    or not any(line.strip() for line in content[lines[0]-1:lines[1]])):
+                raise ValueError(f"{node.id}: invalid backward_accum_evidence lines")
+            audit["backend"][node.id] = ref
+    return audit
 
 
 def verify_facts(report: dict, root: Path) -> dict:
@@ -287,6 +561,14 @@ def apply_facts(raw: dict, report: dict) -> dict:
             if type(value) is not type(fact["value"]) or value != fact["value"]:
                 raise ValueError(f"Locked fact conflict: {field}={value!r}, expected {fact}")
         result[field] = fact["value"]
+    micro = report.get("derived", {}).get("cli:num_microbatches")
+    if micro and "grad_accum_steps" not in result and not result.get("inference_only"):
+        # A CLI-derived fallback is weaker than a verified fact or an explicit plan.
+        parallel = [result.get(k, 1) for k in ("tp_size", "pp_size", "cp_size")]
+        if (all(type(v) is int and v > 0 for v in parallel)
+                and result.get("world_size") == micro["dp_size"] * parallel[0] * parallel[1] * parallel[2]
+                and report["derived"].get("graph:B", {}).get("value", micro["micro_batch_size"]) == micro["micro_batch_size"]):
+            result["grad_accum_steps"] = micro["value"]
     stage = result.get("sharding_strategy", "")
     profile = result.get("framework_profile", "")
     if profile.startswith("deepspeed_zero") and stage and profile != f"deepspeed_{stage}":
