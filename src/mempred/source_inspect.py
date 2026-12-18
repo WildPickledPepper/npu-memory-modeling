@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from .source_integrity import read_complete
+
 
 @dataclass(frozen=True)
 class SourceFactReport:
@@ -96,7 +98,7 @@ def _unparse(node: ast.AST) -> str:
 
 def inspect_modeling_source(source_path: Path) -> SourceFactReport:
     """Extract objective AST facts from modeling_*.py without importing or executing code."""
-    text = Path(source_path).read_text(encoding="utf-8")
+    text = read_complete(Path(source_path)).decode("utf-8-sig")
     tree = ast.parse(text, filename=str(source_path))
 
     classes: List[Dict[str, Any]] = []
@@ -202,7 +204,7 @@ def inspect_modeling_source(source_path: Path) -> SourceFactReport:
 
 def inspect_training_script(script_path: Path) -> TrainingScriptFactReport:
     """Extract objective framework/training protocol facts from a Python training script via AST."""
-    text = Path(script_path).read_text(encoding="utf-8")
+    text = read_complete(Path(script_path)).decode("utf-8-sig")
     tree = ast.parse(text, filename=str(script_path))
 
     fw_calls: List[Dict[str, Any]] = []

@@ -55,6 +55,7 @@ Group operations into `ModuleBlock`s aligned with `fully_shard(...)` / ZeRO / `t
 | `max_pool2d` | `(x,)` | — | `kernel_size, stride, padding` | `out, indices(int64)`; saves `x, indices` | `dx` |
 | `adaptive_avg_pool2d` | `(x,)` | — | `output_size` | `(N, C, oh, ow)`; saves `x` | `dx` |
 | `view`/`reshape`/`flatten`/`transpose`/`permute`/`slice` | `(x,)` | — | shape/dim attrs | **0-byte** metadata view reusing `x` | **0-byte** grad alias |
+| `expand` | `(x,)` | — | `shape`, use `-1` to keep an existing dimension | broadcasts size-one axes with shared storage | sums broadcast gradients back to input shape |
 | `contiguous` / `cat` | `(x,)` / `(a, b, ...)` | — | `dim` (for `cat`) | allocates materialized shape | splits/copies `dx` |
 | `repeat_kv` | `(x,)` | — | `num_heads, num_kv_heads` | 0-byte noop if `num_heads == num_kv_heads`, else expands `kv` | contracts `d_kv` |
 | `rmsnorm` | `(x,)` | `params: (w,)` | `upcast_dtype` (`"fp32"` or `null`) | If `"fp32"` & `x != fp32`: `x_fp32`, `rstd`, temp `norm_fp32`, `norm_cast`, `out` (saves `x_fp32, rstd, norm_cast`). Else `out, rstd`. | If `"fp32"`: `d_norm_fp32`, `d_x_fp32`, `dw`, `dx`. Else `dw, dx`. |

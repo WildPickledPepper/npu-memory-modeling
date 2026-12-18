@@ -6,6 +6,7 @@ import ast
 import hashlib
 import json
 from pathlib import Path
+from .source_integrity import read_complete
 
 from .facts import scalar
 from .ir import ModelGraphBuilder, ModelGraphSpec
@@ -14,7 +15,7 @@ from .schema import normalize_dtype
 
 def graph_from_source(path: Path, signature: dict) -> ModelGraphSpec:
     """Build an executable graph or stop at the first unsupported expression."""
-    content = path.read_bytes()
+    content = read_complete(path)
     tree = ast.parse(content)
     name = signature["class_name"]
     config = signature["config"]

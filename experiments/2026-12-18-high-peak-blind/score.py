@@ -1,5 +1,6 @@
 """Reconcile completed, sealed runs only. Never import the training code."""
 import argparse
+import ast
 import csv
 import hashlib
 import json
@@ -93,6 +94,26 @@ def verify(directory, engine):
     return result, seal, bundle
 
 
+def copy_origin(peak, sources):
+    """Resolve the function enclosing a copy temporary from its sealed allocation site."""
+    if not peak["op"].startswith("copy_temp."):
+        return ""
+    for block in peak["top_live_blocks"]:
+        if block["born_event"] != peak["event_id"] or block["name"] != peak["op"]:
+            continue
+        parts = (block.get("allocation_note") or "").rsplit(":", 2)
+        if len(parts) != 3 or not parts[1].isdigit() or parts[0] not in sources:
+            continue
+        name, line, _ = parts
+        tree = ast.parse((INPUT / name).read_bytes())
+        owners = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                  and n.lineno <= int(line) <= n.end_lineno]
+        if owners:
+            owner = max(owners, key=lambda n: n.lineno)
+            return f"{Path(name).name}:{owner.name}:{line}"
+    return ""
+
+
 def prediction(group, c, files):
     from mempred.ir import ModelGraphSpec
     from mempred.framework_spec import _digest
@@ -113,6 +134,9 @@ def prediction(group, c, files):
     for key in ("world_size", "grad_accum_steps"):
         require(plan[key] == c[key], key + " mismatch")
     profile = result["framework_profile"]
+    if seal["framework_spec_sha256"]:
+        require(_digest(profile["framework_spec"]) == seal["framework_spec_sha256"],
+                "framework spec digest mismatch")
     facts = profile["facts"]["files"]
     for name in ("index/cases_144.json", c["resolved_config_path"], c["train_script_path"],
                  "04_env_specs/env_profiles.json"):
@@ -137,7 +161,8 @@ def prediction(group, c, files):
         notes.append("check optimizer")
     return dict(steady_bytes=peak["peak_bytes"], resident_bytes=seal["resident_steady_bytes"],
                 cold_bytes=result["cold_peak"]["peak_bytes"], step=peak["step"],
-                phase=peak["phase"], op=peak["op"], profile=plan["framework_profile"],
+                phase=peak["phase"], op=peak["op"], origin=copy_origin(peak, facts),
+                profile=plan["framework_profile"],
                 assumptions=seal["assumption_count"], notes=", ".join(notes),
                 summary_sha256=seal["artifacts_sha256"]["prediction_summary.json"],
                 bundle_sha256=bundle)
@@ -229,7 +254,7 @@ def main():
                 row.update(prediction(group, c, files))
                 delta = row["steady_bytes"] - measured
                 row.update(status="verified", error_bytes=delta, error_pct=100 * delta / measured,
-                           predicted_family=family(row["op"]))
+                           predicted_family=family(row["origin"] or row["op"]))
                 if cid in args.exposed:
                     row["status"] = "exposed"
             except OSError as exc:

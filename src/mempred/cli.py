@@ -12,7 +12,8 @@ from .config import TrainingPlan
 from .engine import run_prediction
 from .facts import apply_facts, extract_facts, verify_facts
 from .review import review_framework
-from .framework_spec import FrameworkSpec, inspect_framework
+from .framework_spec import FrameworkSpec, inspect_framework, _file
+from .source_integrity import source_window
 from .ir import ModelGraphSpec
 from .report import write_prediction_bundle
 from .runtime_spec import RuntimeSpec
@@ -47,6 +48,47 @@ def _load_plan_with_runtime_spec(plan_path: Path, runtime_spec_path: Path | None
     merged = plan.runtime_spec.merge_overlay(overlay) if plan.runtime_spec is not None else overlay
     raw["runtime_spec"] = merged.to_dict()
     return TrainingPlan.from_dict(raw)
+
+
+def _model_input(command):
+    source = command.add_mutually_exclusive_group(required=True)
+    source.add_argument("--model-graph", type=Path, help="Global model IR, with symbolic B for batch search")
+    source.add_argument("--model-source", type=Path, help="Supported torch.nn source, read without importing")
+    command.add_argument("--signature", type=Path, help="Input signature and explicit training loss for --model-source")
+
+
+def _model_graph(args):
+    if args.model_graph:
+        if args.signature:
+            raise ValueError("--signature requires --model-source")
+        return _read(args.model_graph)
+    if not args.signature:
+        raise ValueError("--model-source requires --signature with a loss")
+    signature = _read(args.signature)
+    graph = graph_from_source(args.model_source, signature).to_dict()
+    # This source subset consists of pointwise activations and independent
+    # dense layers. Partition projection outputs and their bias together.
+    projections = {name for b in graph["blocks"] for n in b["ops"]
+                   if n["op"] == "linear" for name in n["params"]}
+    for param in graph["manifest"]["parameters"]:
+        if param["name"] in projections:
+            param["tp_axis"] = "col"
+    if projections:
+        graph["unknown_items"].append("Source-only TP assumes column-parallel linear projections and "
+                                      "gathered features before replicated inputs.")
+    loss = signature.get("loss")
+    if loss not in ("cross_entropy", "square_mean_loss"):
+        raise ValueError("Specify loss=cross_entropy or square_mean_loss in the input signature")
+    inputs = [graph["blocks"][-1]["outputs"][0]]
+    if loss == "cross_entropy":
+        shape = signature.get("labels_shape")
+        if not isinstance(shape, list) or not shape or any(type(i) is not int or i < 1 for i in shape):
+            raise ValueError("Cross entropy requires labels_shape for the integer targets")
+        graph["inputs"].append(dict(name="__labels", dtype="int64", shape=shape, requires_grad=False))
+        inputs.append("__labels")
+    graph["blocks"].append(dict(name="__loss", inputs=inputs, outputs=["__value"], is_loss_block=True,
+                               ops=[dict(id="__loss", op=loss, phase="loss", inputs=inputs, outputs=["__value"])]))
+    return graph
 
 
 def main(argv=None, *, include_benchmarks=True) -> int:
@@ -98,18 +140,31 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     p_static.add_argument("--out", type=Path, default=None, help="Write UTF-8 JSON ledger to path instead of stdout")
 
     search = sub.add_parser("search", help="Rank training configurations by worst per-card allocated peak")
-    search.add_argument("--model-graph", type=Path, required=True, help="Original IR JSON; keep symbolic B for batch search")
+    _model_input(search)
     search.add_argument("--plan", type=Path, help="Base training plan (default: BF16 PyTorch 2.10 FSDP2)")
     search.add_argument("--cards", type=int, help="Card count, required unless supplied by --plan")
     search.add_argument("--global-batch", type=int, help="Fixed examples per optimizer step")
-    search.add_argument("--space", type=Path, help="JSON mapping of tunable axes to allowed values")
+    spaces = search.add_mutually_exclusive_group()
+    spaces.add_argument("--space", type=Path, help="JSON mapping of tunable axes to allowed values")
+    spaces.add_argument("--auto", action="store_true", help="Explore compatible graph and topology alternatives")
+    search.add_argument("--allow-offload", action="store_true", help="Include CPU offload in automatic search")
     search.add_argument("--capacity-gib", type=float, help="Per-card logical allocated budget in GiB")
+    search.add_argument("--host-capacity-gib", type=float, help="Combined host budget for all ranks in GiB")
+    search.add_argument("--capabilities", type=Path, help="JSON allowlists of supported axis values")
+    search.add_argument("--no-prune", action="store_true", help="Simulate all legal candidates for comparison")
+    search.add_argument("--export-dir", type=Path, help="New directory for reusable recommendation inputs")
+    search.add_argument("--config", help="Resolved training JSON relative to --evidence-root")
+    search.add_argument("--trainer", help="Training source relative to --evidence-root")
+    search.add_argument("--entry", help="Training function to inspect")
+    search.add_argument("--evidence-root", type=Path, default=Path("."))
     search.add_argument("--budget", type=int, help="Stop after this many successful candidate evaluations")
     search.add_argument("--top-k", type=int, default=5)
     search.add_argument("--out", type=Path, required=True, help="New JSON report, including the winning graph and plan")
 
     p_pred = sub.add_parser("predict", help="Run full static + graph/off-graph peak prediction")
-    p_pred.add_argument("--model-graph", type=Path, required=True)
+    _model_input(p_pred)
+    p_pred.add_argument("--options", type=Path, help="One configuration (a search history choice)")
+    p_pred.add_argument("--global-batch", type=int, help="Fixed examples per update when applying options")
     p_pred.add_argument("--plan", type=Path, required=True)
     p_pred.add_argument("--out", type=Path, required=True)
     p_pred.add_argument("--weights-dir", type=Path, default=None)
@@ -125,6 +180,14 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         command.add_argument("--case-index", help="Original JSON case list under evidence root")
         command.add_argument("--case-id")
         command.add_argument("--env-profiles", help="Environment profile mapping under evidence root")
+    window = sub.add_parser("source-window", help="Recover unseen lines from a verified original Python file")
+    window.add_argument("--facts", type=Path, required=True)
+    window.add_argument("--evidence-root", type=Path, required=True)
+    window.add_argument("--source", required=True)
+    window.add_argument("--lines", nargs=2, type=int, required=True)
+    window.add_argument("--seen", nargs=2, type=int, action="append", default=[])
+    window.add_argument("--excerpt", type=Path, help="Numbered terminal output, including any truncation markers")
+    window.add_argument("--out", type=Path, required=True)
     p_ins_fw = sub.add_parser("inspect-framework", help="Index trainer files and create an unresolved FrameworkSpec")
     p_ins_fw.add_argument("--source", action="append", default=[], help="Relative to --evidence-root; repeat as needed")
     p_ins_fw.add_argument("--out", type=Path, required=True)
@@ -136,7 +199,7 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     p_sens.add_argument("--model-graph", type=Path, required=True)
     p_sens.add_argument("--alternatives", type=Path, help="JSON scenarios; otherwise scan unlocked precision and gather options")
     p_sens.add_argument("--check-releases", action="store_true",
-                        help="Test deferring each FrameworkSpec release to phase end / final_callback and flag high-risk peak increases")
+                        help="Review storage release timing for both preset schedules and explicit event programs")
     p_sens.add_argument("--warn-threshold-pct", type=float, default=5.0,
                         help="Peak delta percentage threshold for high_risk release warnings (default: 5.0)")
     p_sens.add_argument("--out", type=Path, required=True)
@@ -168,22 +231,36 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         try:
             if args.out.exists():
                 parser.error(f"Output already exists: {args.out}")
+            if args.export_dir and args.export_dir.exists():
+                parser.error(f"Output already exists: {args.export_dir}")
+            from .search_inputs import resolve_workload, export_solutions
+            graph, plan, total, notes = resolve_workload(
+                _model_graph(args), _read(args.plan) if args.plan else None, args.cards, args.global_batch,
+                args.evidence_root, args.config, args.trainer, args.entry)
             report = search_configurations(
-                _read(args.model_graph), TrainingPlan.from_dict(_read(args.plan)) if args.plan else None,
-                cards=args.cards, global_batch=args.global_batch, space=_read(args.space) if args.space else None,
+                graph, plan, cards=args.cards, global_batch=total, allow_offload=args.allow_offload,
+                space="auto" if args.auto else _read(args.space) if args.space else None,
+                host_capacity_bytes=int(args.host_capacity_gib * GIB) if args.host_capacity_gib is not None else None,
+                capabilities=_read(args.capabilities) if args.capabilities else None, prune=not args.no_prune,
                 capacity_bytes=int(args.capacity_gib * GIB) if args.capacity_gib is not None else None,
                 budget=args.budget, top_k=args.top_k,
             )
+            report["assumptions"].extend(notes)
+            if args.export_dir:
+                export_solutions(report, args.export_dir)
             args.out.parent.mkdir(parents=True, exist_ok=True)
             _write_new(args.out, report)
-        except (OSError, ValueError, OverflowError, KeyError, TypeError) as exc:
+        except (OSError, SyntaxError, ValueError, OverflowError, KeyError, TypeError) as exc:
             parser.error(str(exc))
-        print(f"Evaluated {report['evaluated']}, rejected {report['rejected']}, remaining {report['remaining']}")
-        print(f"Search report: {args.out}")
+        print(f"Evaluated {report['evaluated']}, rejected {report['rejected']}, pruned {report['pruned']}, unresolved {report['unresolved']}, remaining {report['remaining']}")
+        print(f"Search report: {args.out} ({report['stop_reason']})")
         best = report["best"]
         if best is None:
             print("No feasible configuration among evaluated candidates.", file=sys.stderr)
             return 1
+        for name, number in report["recommendations"].items():
+            print(name, "unavailable" if number is None else
+                  f"#{number} {report['history'][number]['peak_bytes'] / GIB:.5f} GiB")
         print(f"Best evaluated peak: {best['peak_bytes'] / GIB:.5f} GiB on rank {best['worst_rank']} "
               f"at {best['trigger']['op']}")
         print(f"Cards {report['cards']}, global batch {report['global_batch']}, microbatch {best['micro_batch']}, "
@@ -204,7 +281,7 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         print(json.dumps(record, indent=2))
         return 1 if "error" in record else 0
 
-    if args.cmd in ("extract-facts", "extract-graph", "inspect-framework", "check-framework",
+    if args.cmd in ("extract-facts", "extract-graph", "inspect-framework", "check-framework", "source-window",
                     "bind-review", "predict", "static", "sensitivity"):
         try:
             if args.cmd == "extract-graph":
@@ -214,6 +291,15 @@ def main(argv=None, *, include_benchmarks=True) -> int:
             path = getattr(args, "facts", None)
             root = args.evidence_root or (path.parent if path else Path.cwd())
             facts = verify_facts(_read(path), root) if path else None
+            if args.cmd == "source-window":
+                if not args.source.endswith(".py") or args.source not in facts["files"]:
+                    parser.error("Use an indexed Python source from --facts")
+                recovered = source_window(_file(root, args.source), facts["files"][args.source],
+                                          *args.lines, seen=args.seen,
+                                          excerpt=args.excerpt.read_text(encoding="utf-8-sig") if args.excerpt else None)
+                _write_new(args.out, recovered)
+                print(f"Recovered {recovered['missing_count']} lines from {args.source}")
+                return 0
             if args.cmd in ("predict", "extract-facts") and (
                     args.cmd == "extract-facts" or args.config or args.trainer or args.source or args.case_index
                     or args.input_manifest or args.entry or args.case_id or args.env_profiles or args.zero_grad_owner):
@@ -252,7 +338,9 @@ def main(argv=None, *, include_benchmarks=True) -> int:
                     )
                     _write_new(args.out, analysis)
                     flagged = [c for c in analysis["checks"] if c.get("high_risk")]
-                    print(json.dumps({"high_risk_count": analysis["high_risk_count"], "flagged": flagged[:5]}, indent=2))
+                    print(json.dumps({"high_risk_count": analysis["high_risk_count"], "flagged": flagged[:5],
+                                      "joint_high_risk_count": analysis["joint_high_risk_count"],
+                                      "joint": analysis["joint_checks"][:5]}, indent=2))
                 else:
                     analysis = analyze_uncertainty(graph_obj, plan,
                                                    _read(args.alternatives) if args.alternatives else None, framework_spec=spec,
@@ -360,14 +448,19 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         return 0
 
     if args.cmd == "predict":
-        graph_spec = ModelGraphSpec.from_json(args.model_graph)
+        try:
+            raw_graph = _model_graph(args)
+            graph_spec = ModelGraphSpec.from_dict(raw_graph)
+        except (OSError, SyntaxError, ValueError, KeyError, TypeError) as exc:
+            parser.error(str(exc))
         if args.weights_dir:
             chk = verify_manifest_against_safetensors(graph_spec.manifest, args.weights_dir)
             if not chk["ok"]:
                 print(json.dumps({"error": "safetensors_mismatch", "safetensors_check": chk}, indent=2, ensure_ascii=False), file=sys.stderr)
                 return 2
         try:
-            result = run_prediction(graph_spec, plan, framework_spec=spec,
+            result = run_prediction(raw_graph, plan, framework_spec=spec, global_batch=args.global_batch,
+                                    options=_read(args.options) if args.options else None,
                                     facts=facts, evidence_root=root,
                                     source_lookup=_read(args.source_lookup) if args.source_lookup else None)
         except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -381,7 +474,7 @@ def main(argv=None, *, include_benchmarks=True) -> int:
             print(f"Review:       {row['name']} ({row.get('window', 'unresolved')}, delta={impact})")
         paths = write_prediction_bundle(result, args.out)
         pk = result.steady_peak
-        print(f"Model:        {graph_spec.manifest.name} (blocks={len(graph_spec.blocks)}, framework={plan.framework_profile})")
+        print(f"Model:        {graph_spec.manifest.name} (framework={plan.framework_profile})")
         print(f"Static Base:  {result.static_ledger.resident_steady_bytes / GIB:.4f} GiB")
         print(f"Steady Peak:  {pk['peak_bytes'] / GIB:.4f} GiB @ event {pk['event_id']} ({pk['op']}, {pk['phase']})")
         print(f"Cold Peak:    {result.cold_peak['peak_bytes'] / GIB:.4f} GiB @ {result.cold_peak['op']}")

@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 from collections import defaultdict, deque
 from pathlib import PurePosixPath
+from .references import trace_references
 
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -37,10 +38,12 @@ class CallIndex:
         self.modules = {}
         self.parents = {}
         self._locals = {}
+        self.line_counts = {}
         for name, data in files.items():
             if not name.endswith(".py"):
                 continue
             tree = self.trees[name] = ast.parse(data)
+            self.line_counts[name] = len(data.splitlines())
             self.parents.update((child, node) for node in ast.walk(tree) for child in ast.iter_child_nodes(node))
             parts = PurePosixPath(name.replace("\\", "/")).with_suffix("").parts
             self.modules[name] = parts
@@ -157,6 +160,8 @@ class CallIndex:
 
     def trace(self, evidence, rules, implicit_ops, max_depth=6, max_functions=100, request=None):
         sites, edges, gaps, hints = {}, [], [], []
+        observed = set()
+        expanded = []
         discovered = self.discover(request, rules, gaps) if request is not None else {}
         coverage, lifetimes = {}, []
         for phase in dict.fromkeys((*rules, *discovered)):
@@ -167,6 +172,14 @@ class CallIndex:
                 file = item["file"]
                 start, end = item["lines"]
                 nodes = [n for n in ast.walk(self.trees[file]) if start <= getattr(n, "lineno", 0) <= end]
+                # Expand the context for ownership analysis only. A broader read
+                # must not silently expand the evidence binding for event rules.
+                for fn in ast.walk(self.trees[file]):
+                    if isinstance(fn, _FUNCTIONS) and fn.lineno <= end and fn.end_lineno >= start:
+                        observed.add(fn)
+                        if start > fn.lineno or end < fn.end_lineno:
+                            expanded.append(dict(file=file, phase=phase, requested=[start, end],
+                                                 function=fn.name, analyzed=[fn.lineno, fn.end_lineno]))
                 queue.append((file, nodes, [], []))
                 roots.append(f"{file}:{start}-{end}")
             for file, symbol, nodes, guards, anchored in discovered.get(phase, []):
@@ -189,6 +202,13 @@ class CallIndex:
                     for expr in implicit_ops(nodes):
                         hints.append({"phase": phase, "file": name, "expression": expr, "via": via})
                 for node in nodes:
+                    if isinstance(node, (ast.Call, ast.Assign, ast.AnnAssign, ast.Delete)):
+                        observed.add(node)
+                        owner = self.parents.get(node)
+                        while owner is not None and not isinstance(owner, _FUNCTIONS):
+                            owner = self.parents.get(owner)
+                        if owner is not None:
+                            observed.add(owner)
                     if isinstance(node, ast.Assign) and any(isinstance(t, ast.Attribute) for t in node.targets):
                         action = "clear" if isinstance(node.value, ast.Constant) and node.value.value is None else "retain"
                     elif isinstance(node, ast.Delete):
@@ -269,7 +289,11 @@ class CallIndex:
                     pending.append(f"{phase} {site}: {finding['expression']} needs copy_temp or a reviewed exclusion")
                 if phase in rules and finding["status"] in ("modeled", "excluded"):
                     resolved[site].append(phase)
+        paths, limits = trace_references(self, observed)
+        pending.extend(limits)
         return {"calls": edges, "unresolved_calls": gaps, "callee_hints": hints,
+                "reference_paths": paths, "source_coverage": {"read_lines": self.line_counts,
+                    "expanded_ranges": expanded, "reference_limits": limits},
                 "indexed_python": sorted(self.trees), "coverage": coverage, "lifetime_sites": lifetimes,
                 "max_depth": max_depth, "max_functions_per_phase": max_functions,
                 "copy_temporaries": list(sites.values()), "pending": pending}

@@ -2,6 +2,7 @@
 
 from .config import SUPPORTED_FRAMEWORK_PROFILES, TrainingPlan, is_valid_framework_profile
 from .engine import run_prediction
+from .configuration import prepare_configuration
 from .framework_spec import FrameworkSpec, inspect_framework
 from .facts import apply_facts, extract_facts, verify_facts
 from .ast_graph import graph_from_source
@@ -28,6 +29,7 @@ from .schema import (
     normalize_dtype,
 )
 from .snapshot_replay import replay_snapshot
+from .optimizer import DeferredPeak, InvalidConfiguration, UnmodeledConfiguration, optimize_configurations
 from .search import search_configurations
 from .source_inspect import (
     SourceFactReport,
@@ -51,6 +53,11 @@ __all__ = [
     "analyze_uncertainty",
     "check_release_sensitivity",
     "search_configurations",
+    "optimize_configurations",
+    "InvalidConfiguration",
+    "UnmodeledConfiguration",
+    "DeferredPeak",
+    "prepare_configuration",
     "GIB",
     "MIB",
     "ModelGraphBuilder",

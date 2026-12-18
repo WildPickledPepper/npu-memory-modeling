@@ -9,11 +9,13 @@ from pathlib import Path
 
 from .framework_spec import _digest, _file
 from .schema import normalize_dtype
+from .source_integrity import read_complete
+from .mesh import infer_mesh
 
 
 _UNKNOWN = object()
 _FIELDS = {
-    "world_size", "fsdp_size", "tp_size", "pp_size", "cp_size", "ep_size",
+    "world_size", "fsdp_size", "fsdp_mesh_ndim", "tp_size", "pp_size", "cp_size", "cp_comm_type", "ep_size",
     "grad_accum_steps", "zero_grad_set_to_none", "reshard_after_forward",
     "weight_dtype", "compute_dtype", "master_dtype", "moment_dtype", "grad_dtype",
     "reduce_dtype", "cpu_offload_params", "cpu_offload_optimizer", "amsgrad",
@@ -24,6 +26,7 @@ _ALIASES = {
     "gradient_accumulation_steps": "grad_accum_steps",
     "tensor_model_parallel_size": "tp_size", "pipeline_model_parallel_size": "pp_size",
     "context_parallel_size": "cp_size", "expert_model_parallel_size": "ep_size",
+    "context_parallel_algo": "cp_comm_type",
 }
 
 
@@ -90,7 +93,14 @@ def _trainer(body, env, put, review, zero_defaults):
         if isinstance(node, ast.Call):
             fn = ast.unparse(node.func).split(".")[-1]
             kwargs = {k.arg: scalar(k.value, env) for k in node.keywords}
-            if fn == "zero_grad":
+            if fn == "TransformerConfig":
+                if any(k.arg == "cp_comm_type" and isinstance(k.value, (ast.List, ast.Tuple))
+                       for k in node.keywords):
+                    raise ValueError("Only one cp_comm_type shared by all layers is supported")
+                for key in ("context_parallel_size", "cp_comm_type"):
+                    if key in kwargs:
+                        put(_ALIASES.get(key, key), kwargs[key], node.lineno)
+            elif fn == "zero_grad":
                 value = scalar(node.args[0], env) if node.args else kwargs.get("set_to_none", _UNKNOWN)
                 if not node.args and "set_to_none" not in kwargs and None not in kwargs and len(zero_defaults) == 1:
                     value, source = zero_defaults[0]
@@ -234,6 +244,12 @@ def _local_imports(root, seeds, read, manifest, review, limit=128):
             else:
                 continue
             if not getattr(stmt, "level", 0) and parent.parts:
+                # Vendored packages can be nested below a version directory.
+                # Resolve absolute imports within the current package, never via sys.path.
+                for path in list(paths):
+                    if path.parts and path.parts[0] in parent.parts:
+                        depth = parent.parts.index(path.parts[0])
+                        paths.append(Path(*parent.parts[:depth]) / path)
                 paths += [parent / path for path in paths]
             for path in paths:
                 for candidate in (path.with_suffix(".py"), path / "__init__.py"):
@@ -266,7 +282,7 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
     defaults, selectors, sites, zero_defaults = {}, [], [], []
 
     def read(name):
-        data = _file(root, name).read_bytes()
+        data = read_complete(_file(root, name))
         files[name] = hashlib.sha256(data).hexdigest()
         if manifest is not None and manifest.get(Path(name).as_posix()) != files[name]:
             raise ValueError(f"Missing or modified original input: {name}")
@@ -278,8 +294,11 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
             return
         if key.endswith("_dtype"):
             value = normalize_dtype(value)
+        elif key == "cp_comm_type":
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"Expected one cp_comm_type for all layers at {source}")
         elif key != "sharding_strategy":
-            kind = int if key.endswith(("_size", "_steps")) else bool
+            kind = int if key.endswith(("_size", "_steps", "_ndim")) else bool
             if type(value) is not kind:
                 raise ValueError(f"{key}: expected {kind.__name__} at {source}")
         if key in locked and locked[key]["value"] != value:
@@ -341,6 +360,24 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
             derived[f"graph:{field}"] = {"value": cfg[field], "source": f"{config}:{field}"}
     if "embedding_backward_accum_dtype" in cfg and cfg["embedding_backward_accum_dtype"] not in ("none", "fp32"):
         raise ValueError("Expected embedding_backward_accum_dtype fp32 or none")
+    args = cfg.get("args")
+    if isinstance(args, list) and all(isinstance(arg, str) for arg in args):
+        for i, arg in enumerate(args):
+            flag, sep, value = arg.partition("=")
+            if flag not in ("--cp-comm-type", "--context-parallel-algo", "--context-parallel-size"):
+                continue
+            if not sep:
+                if i + 1 >= len(args) or args[i+1].startswith("--"):
+                    raise ValueError(f"Missing {flag} value")
+                value = args[i+1]
+                if flag == "--cp-comm-type" and i + 2 < len(args) and not args[i+2].startswith("--"):
+                    raise ValueError("Only one cp_comm_type shared by all layers is supported")
+            # Preserve vendor algorithm names. Unmodeled CP must never fall
+            # back to the full K/V gather of an unspecified policy.
+            if flag == "--context-parallel-size":
+                lock("cp_size", int(value), f"{config}:args[{i}]")
+            else:
+                lock("cp_comm_type", value, f"{config}:args[{i}]")
     cli_mb = _cli_num_microbatches(cfg)
     if cli_mb is not None:
         cli_num, meta = cli_mb
@@ -419,7 +456,12 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
             if fn in ("fully_shard", "release", "all_gather", "reduce_scatter", "all_reduce", "wait_event",
                       "zero_grad", "add_sub_device_mesh", "finalize_backward", "reshard"):
                 sites.append({"file": name, "line": node.lineno, "call": fn})
+            if (fn == "fully_shard_parallel_modules" and any(
+                    isinstance(a, ast.Call) and ast.unparse(a.func).endswith(".get_device_mesh")
+                    and a.args and scalar(a.args[0], {}) == "dp_fsdp" for a in node.args)):
+                sites.append({"file": name, "line": node.lineno, "call": fn + ".dp_fsdp"})
             if fn == "add_sub_device_mesh" and any(scalar(a, {}) == "dp_fsdp" for a in node.args):
+                sites.append({"file": name, "line": node.lineno, "call": fn + ".dp_fsdp"})
                 expr = next((a.value for a in node.keywords if a.arg == "flatten"), None)
                 value = scalar(expr, env)
                 if type(value) is bool and "dp_fsdp.flatten" not in derived:
@@ -428,7 +470,8 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
                     review.append(f"{name}:{node.lineno}: resolve active dp_fsdp.flatten branch")
                 review.append("Trace dp_fsdp mesh to active collective and check last reference to its output")
     if trainer:
-        body = ast.parse(read(trainer)).body
+        trainer_tree = ast.parse(read(trainer))
+        body = trainer_tree.body
         if entry:
             if "." in entry:
                 cls_name, meth_name = entry.split(".", 1)
@@ -447,6 +490,7 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
                 if len(funcs) != 1:
                     raise ValueError(f"Expected one top-level function {entry!r} in {trainer}")
                 body = funcs[0].body
+        infer_mesh(trainer, body, sites, derived, review)
         _trainer(body, dict(env), lambda k, v, line: lock(k, v, f"{trainer}:{line}"), review, zero_defaults)
     _zero_precision(cfg, defaults, selectors, lock, review, derived)
     if cli_mb and "grad_accum_steps" not in locked and not any(q.startswith("grad_accum_steps:") for q in review):

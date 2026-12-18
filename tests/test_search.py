@@ -186,3 +186,105 @@ def test_cli_and_round_trip(tmp_path):
     with pytest.raises(SystemExit):
         main(args)
     assert main([*args[:-1], str(tmp_path / "no-fit.json"), "--capacity-gib", "0.01"]) == 1
+
+
+def test_pruning_preserves_three_objectives_and_top_k(model):
+    # Large weights with tiny activations make the unsharded resident storage alone
+    # more expensive than a fully sharded, simulated update.
+    for i, p in enumerate(model["manifest"]["parameters"]):
+        p["shape"] = [2048, 7 if i == 0 else 2048]
+    space = dict(fsdp_size=[4, 1, 2], cpu_offload_params=[False, True], checkpoint=["none", "all"])
+    plan = replace(base(), fsdp_size=4, sharding_strategy="fsdp2")
+    full = search_configurations(model, plan, space=space, top_k=1, prune=False)
+    result = search_configurations(model, plan, space=space, top_k=1)
+    assert result["pruned"] > 0 and result["complete"]
+    assert result["evaluated"] + result["pruned"] == result["space_size"]
+    for row in full["history"]:
+        assert row["lower_bound_bytes"] <= row["peak_bytes"]
+    def selections(report):
+        return {name: report["history"][i]["choice"] for name, i in report["recommendations"].items()}
+    assert selections(full) == selections(result)
+    assert not selections(result)["no_offload"]["cpu_offload_params"]
+    assert selections(result)["minimum"]["cpu_offload_params"]
+    limit = full["balanced_limit_bytes"]
+    cost = lambda row: sum(row["cost_proxy"].values())
+    assert cost(full["history"][full["recommendations"]["balanced"]]) == min(
+        cost(row) for row in full["history"] if row["peak_bytes"] <= limit)
+
+
+def test_host_budget_and_target_capabilities(model):
+    space = {"cpu_offload_params": [False, True], "async_reduce_scatter_overlap": [True, False]}
+    result = search_configurations(model, base(), space=space, host_capacity_bytes=1,
+                                   capabilities={"async_reduce_scatter_overlap": [True]})
+    assert result["evaluated"] == 1 and result["rejected"] == 3
+    assert result["recommendations"] == {"minimum": 0, "no_offload": 0, "balanced": 0}
+    assert any("Host budget" in x.get("rejected", "") for x in result["history"])
+    host = search_configurations(model, base(), space={"activation_offload": [True], "checkpoint": [2]})
+    assert host["recommendations"]["no_offload"] is None
+    assert host["best"]["host_budget_used_bytes"] > 0
+    assert sum(b["checkpoint"] for b in host["best"]["graph"]["blocks"]) == 2
+
+
+def test_attention_and_tile_search_preserve_tied_manifest():
+    raw = json.loads((EX / "qwen25_0.5b_graph.json").read_bytes())
+    r = search_configurations(raw, cards=4, space={"loss_tile_tokens": [0, 128], "flash_attention": [False, True]})
+    assert r["evaluated"] == 4
+    assert r["history"][1]["changed_axis"] == "loss_tile_tokens"
+    assert r["history"][1]["targeted_bytes"] > 0
+    tiled = search_configurations(raw, cards=4, space={"loss_tile_tokens": [128], "flash_attention": [True]})
+    graph = ModelGraphSpec.from_dict(tiled["best"]["graph"])
+    assert graph.manifest == ModelGraphSpec.from_dict(raw).manifest
+    assert graph.blocks[-1].ops[0].op == "chunked_cross_entropy"
+    assert any(n.op == "flash_attention" for n in graph.blocks[1].ops)
+    assert tiled["best"]["peak_bytes"] <= r["history"][0]["peak_bytes"]
+
+
+def test_topology_cut_wrap_and_parallel_guard(model):
+    wrapped = search_configurations(model, base(), space={"wrap_blocks": [2]})
+    assert len(wrapped["best"]["graph"]["blocks"]) == 3
+    assert len({p["module_group"] for p in wrapped["best"]["graph"]["manifest"]["parameters"]}) == 2
+    pp = search_configurations(model, base(), space={"pp_size": [2], "pp_schedule": ["1f1b", "fill_drain"],
+                                                      "pp_cuts": [[1], [0]]})
+    assert pp["evaluated"] == pp["rejected"] == 2
+    assert pp["best"]["plan"]["pp_stage_groups"]["0"] == ["layer0"]
+    model["dims"].update(S=1, NH=3)
+    for axis, message in (("tp_size", "NH"), ("cp_size", "Sequence")):
+        r = search_configurations(model, base(), space={axis: [2]})
+        assert message in r["history"][0]["rejected"]
+
+
+def test_config_and_export_cli(tmp_path, model):
+    cfg = {"seq_len": 1, "micro_batch_size": 1, "world_size": 4, "optimizer": "sgd",
+           "trainable_scope": "head_only", "global_batch_size": 8}
+    for t in model["inputs"]:
+        t["shape"][1] = "S"
+    model["dims"]["S"] = 2
+    (tmp_path / "input.json").write_text(json.dumps(model))
+    (tmp_path / "train.json").write_text(json.dumps(cfg))
+    (tmp_path / "space.json").write_text("{}")
+    out = tmp_path / "run"
+    args = ["search", "--model-graph", str(tmp_path / "input.json"), "--config", "train.json",
+            "--space", str(tmp_path / "space.json"), "--evidence-root", str(tmp_path),
+            "--out", str(tmp_path / "result.json"), "--export-dir", str(out)]
+    assert main(args) == 0
+    plan = json.loads((out / "minimum/plan.json").read_bytes())
+    assert plan["optimizer"] == "sgd" and plan["trainable_scope"] == "head_only"
+    assert plan["grad_accum_steps"] == 2
+    assert json.loads((out / "balanced/graph.json").read_bytes())["dims"] == {"S": 1, "B": 1}
+
+
+def test_literal_trainer_workload_without_execution(model, tmp_path):
+    from mempred.search_inputs import resolve_workload
+    for t in model["inputs"]:
+        t["shape"][1] = "S"
+    model["dims"]["S"] = 1
+    (tmp_path / "trainer.py").write_text(
+        "def train():\n"
+        "    seq_length = 12\n"
+        "    opts = TrainingArguments(per_device_train_batch_size=1, gradient_accumulation_steps=3, fp16=True)\n"
+        "    raise RuntimeError('must never run')\n")
+    graph, plan, _, _ = resolve_workload(model, None, 4, None, tmp_path, None, "trainer.py", "train")
+    assert graph["dims"] == {"B": 1, "S": 12}
+    assert plan.compute_dtype == "fp16" and plan.grad_accum_steps == 3
+    with pytest.raises(ValueError, match="Conflicting training precision"):
+        resolve_workload(model, {"compute_dtype": "bf16"}, 4, None, tmp_path, None, "trainer.py", "train")

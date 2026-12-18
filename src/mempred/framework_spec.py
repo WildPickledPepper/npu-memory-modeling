@@ -13,6 +13,7 @@ from typing import Any
 from .config import TrainingPlan
 from .schema import STORAGE_CATEGORIES, eval_dim_expr, normalize_dtype
 from .source_audit import CallIndex
+from .source_integrity import read_complete
 
 
 PHASES = (
@@ -71,7 +72,7 @@ def inspect_framework(plan: TrainingPlan, root: Path, sources: list[str]) -> dic
     files = {}
     for name in sources:
         path = _file(root, name)
-        data = path.read_bytes()
+        data = read_complete(path)
         entry = {"sha256": hashlib.sha256(data).hexdigest(), "lines": len(data.splitlines())}
         if path.suffix == ".py":
             nodes = ast.walk(ast.parse(data))
@@ -372,7 +373,7 @@ class FrameworkSpec:
         assumptions = []
         checked = {}
         for name, info in d["files"].items():
-            content = _file(self.evidence_root, name).read_bytes()
+            content = read_complete(_file(self.evidence_root, name))
             if not isinstance(info, dict) or hashlib.sha256(content).hexdigest() != info.get("sha256"):
                 raise ValueError(f"Evidence changed: {name}; inspect and review again")
             checked[name] = content

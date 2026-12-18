@@ -81,6 +81,12 @@ Joint interaction helper: `compute_interaction(manifest, p00, p10, p01, p11) = F
 | **Explicit Runtime** | `base_runtime_bytes = 0`, `init_workspace_bytes = 0`, `op_workspace_bytes = 0` (must remain `0` unless verified from driver/kernel source) |
 | **Backend** | Optional `backend` object for device, dispatch, tied gradients and event workspaces. See below. |
 
+### Mesh and communication groups
+
+`TrainingPlan.fsdp_mesh_ndim` defaults to null. For native PyTorch FSDP2, use 1 for a flat shard mesh and 2 for a replica-by-shard mesh. Even a size-one replica dimension creates a group. `dp_replicas` counts replicas and cannot establish group existence by itself. Check `framework_profile.audit.mesh` for the inference source or strategy fallback. Conflicting explicit and inferred dimensions need reconciliation. If units use different meshes or lifetimes, declare their events separately in a framework program.
+
+On the immediate reduction path, a group can retain the original device shard until its wait or final callback, including across conversion, accumulation or host transfer. An alias to the same live gradient costs no extra storage. Delaying the collective itself is a separate scheduling decision.
+
 ### Backend allocations
 
 Example plan fragment, conditional on confirmed deployment details:

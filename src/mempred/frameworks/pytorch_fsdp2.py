@@ -14,6 +14,7 @@ class FSDP2Runtime(LedgerRuntime):
         self.eager_sharded_reduction = eager_sharded_reduction
         self.pending_hsdp_shards: Dict[str, int] = {}
         self._pending_async_reduce: List[int] = []
+        self._all_reduce_refs: Dict[str, List[int]] = {}
         self._unsharded_state: Dict[str, Tuple[List[int], List[int]]] = {}
 
     def finish_step(self):
@@ -216,6 +217,8 @@ class FSDP2Runtime(LedgerRuntime):
     ) -> None:
         """Handle gradient accumulation for persistent Y4 buckets or standard dynamic accum_grads."""
         res_y4 = self.resident_grad_by_unit.get(uname, [])
+        held = self._all_reduce_refs.get(uname, ())
+        consumed = [bid for bid in grad_ids if bid not in held]
         if self.persistent_grad and res_y4:
             if self.rs.separate_param_grad_copy:
                 # Copy into persistent bucket AND retain separate autograd param.grad (e.g. Accelerate / DDP view=False)
@@ -236,7 +239,7 @@ class FSDP2Runtime(LedgerRuntime):
                         dtype=self.p.grad_dtype,
                         external=True,
                         pinned=True,
-                        free_ids=grad_ids,
+                        free_ids=consumed,
                     )
                     target_grads = [cast_g] if cast_g is not None else []
                 else:
@@ -248,7 +251,7 @@ class FSDP2Runtime(LedgerRuntime):
                         f"grad.accumulate.{uname}",
                         module=uname,
                         inputs=[*target_grads, *self.accum_grads[uname]],
-                        free_ids=target_grads,
+                        free_ids=[bid for bid in target_grads if bid not in held],
                         external=True,
                     )
                 elif target_grads:
@@ -258,7 +261,7 @@ class FSDP2Runtime(LedgerRuntime):
                     f"grad.accumulate_resident.{uname}",
                     module=uname,
                     inputs=[*grad_ids, *res_y4],
-                    free_ids=grad_ids,
+                    free_ids=consumed,
                     external=True,
                 )
             return
@@ -269,7 +272,7 @@ class FSDP2Runtime(LedgerRuntime):
                 f"grad.accumulate.{uname}",
                 module=uname,
                 inputs=[*grad_ids, *self.accum_grads[uname]],
-                free_ids=grad_ids,
+                free_ids=consumed,
                 external=True,
             )
             return
@@ -285,7 +288,7 @@ class FSDP2Runtime(LedgerRuntime):
                 dtype=self.p.grad_dtype,
                 external=True,
                 pinned=True,
-                free_ids=grad_ids,
+                free_ids=consumed,
             )
             if cast_g is not None:
                 self.accum_grads[uname] = [cast_g]
@@ -374,6 +377,7 @@ class FSDP2Runtime(LedgerRuntime):
             eager_fsdp = self.eager_sharded_reduction and grad_shards > 1
             if eager_fsdp:
                 self._complete_async_reduce(uname)
+                self._drop_all_reduce_ref(uname)
 
             rs_buf: Optional[int] = None
             need_staging = (
@@ -464,8 +468,19 @@ class FSDP2Runtime(LedgerRuntime):
                 return
 
             # 6. Immediate DP AllReduce
-            if self.p.dp_replicas > 1 and shard_outs:
+            if (self.p.dp_replicas > 1 or (eager_fsdp and self.p.has_replica_group)) and shard_outs:
                 self.g.emit(f"dp.all_reduce.{uname}", module=uname, inputs=shard_outs, external=True)
+
+            # foreach_reduce returns all_reduce_input as an alias of the *pre-cast*
+            # shard. AllReduceState keeps it until the group waits, even for 1 x N.
+            # If the same device storage becomes .grad it already has a longer owner.
+            into_bucket = (self.persistent_grad and bool(self.resident_grad_by_unit.get(uname))
+                           and not self.rs.separate_param_grad_copy)
+            hold = eager_fsdp and self.p.has_replica_group and (
+                self.p.grad_dtype != self.p.reduce_dtype or self.p.cpu_offload_params
+                or uname in self.accum_grads or into_bucket)
+            if hold:
+                self._all_reduce_refs[uname] = list(shard_outs)
 
             # foreach_reduce converts the RS output on device *before* D2H
             # or accumulation. Both shards and the RS input overlap here.
@@ -479,7 +494,7 @@ class FSDP2Runtime(LedgerRuntime):
                     dtype=self.p.grad_dtype,
                     external=True,
                     pinned=True,
-                    free_ids=shard_outs,
+                    free_ids=[] if hold else shard_outs,
                 )
                 shard_outs = [cast] if cast is not None else []
 
@@ -489,7 +504,7 @@ class FSDP2Runtime(LedgerRuntime):
                         f"fsdp.d2h_grad_shard.{uname}",
                         module=uname,
                         inputs=shard_outs,
-                        free_ids=shard_outs,
+                        free_ids=[] if hold and self.p.grad_dtype == self.p.reduce_dtype else shard_outs,
                         external=True,
                     )
                 _enqueue_or_release_rs_buf()
@@ -504,6 +519,10 @@ class FSDP2Runtime(LedgerRuntime):
                 self.g.release(f"fsdp.release_last_grad.{uname}", [retained_grad], module=uname)
             if self.hooks is not None:
                 self.hooks.release("post_backward", module=uname)
+
+    def _drop_all_reduce_ref(self, uname: str) -> None:
+        self.g.release(f"fsdp.drop_all_reduce_state.{uname}", self._all_reduce_refs.pop(uname, []),
+                       module=uname, external=True)
 
     def _complete_async_reduce(self, uname: str) -> None:
         if self._pending_async_reduce:
@@ -526,6 +545,8 @@ class FSDP2Runtime(LedgerRuntime):
             self.flush_async_reduce()
         if self.hooks is not None:
             self.hooks.run("final_callback", module="runtime")
+        for uname in list(self._all_reduce_refs):
+            self._drop_all_reduce_ref(uname)
         if self.pending_hsdp_shards:
             cb_prefix = "hsdp" if self.p.dp_replicas > 1 else "fsdp"
             self.g.emit(

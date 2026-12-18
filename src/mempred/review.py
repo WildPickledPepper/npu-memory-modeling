@@ -1,20 +1,18 @@
 """One evidence pass for preset, custom and program-based training plans."""
-import hashlib
 from pathlib import Path
 
 from .facts import apply_facts, audit_graph, pending_questions, verify_facts
 from .framework_spec import PHASES, _file, _find_implicit_temp_ops
 from .source_audit import CallIndex
+from .source_integrity import read_complete
+from .mesh import resolve_mesh
 from .source_lookup import verify_lookup
 
 
 def indexed_inputs(facts, root):
     files = {}
     for name, digest in facts.get("files", {}).items():
-        data = _file(root, name).read_bytes()
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError(f"Indexed source changed: {name}")
-        files[name] = data
+        files[name] = read_complete(_file(root, name), digest)
     return files
 
 
@@ -39,6 +37,15 @@ def review_framework(plan, spec, facts, root):
                  "semantic_proof": False, "warnings": [], "evidence": {},
                  "assumptions": [schedule]}
     info = audit["source_analysis"]
+    if spec is None and plan.framework_profile == "pytorch_2.10_fsdp2":
+        plan = resolve_mesh(plan, facts)
+        inferred = facts.get("derived", {}).get("fsdp_mesh_ndim")
+        source = inferred["source"] if inferred else "plan" if plan.fsdp_mesh_ndim else "strategy fallback"
+        audit["mesh"] = dict(ndim=plan.fsdp_mesh_ndim, replica_group=plan.has_replica_group,
+                             replicas=plan.dp_replicas, source=source)
+        audit["assumptions"].append(f"Replica group present={plan.has_replica_group} "
+                                    f"with {plan.dp_replicas} replica(s), from {source}. "
+                                    "Check aliases retained across dtype conversion and callback waits.")
     if info["unresolved_calls"]:
         audit["warnings"].append(f"{len(info['unresolved_calls'])} calls not followed; see source_analysis.unresolved_calls")
     missing = [p for p, v in info["coverage"].items() if not v["roots"]]

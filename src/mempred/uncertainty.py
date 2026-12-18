@@ -5,6 +5,8 @@ from dataclasses import replace
 
 from .engine import _graph_with_contract, _simulate, _simulate_events
 from .framework_spec import FrameworkSpec, _digest
+from .lifetime_review import joint_impacts, preset_variants
+from .mesh import resolve_mesh
 
 
 def _candidates(plan, facts, program):
@@ -83,13 +85,16 @@ def analyze_uncertainty(graph, plan, alternatives=None, *, framework_spec=None, 
 
 
 def prioritize_reviews(result, graph, plan, program, facts, root):
-    """Screen single changes without modifying the baseline or silently dropping failed trials."""
+    """Review release, allocation and overlapping alternatives without changing the baseline."""
     audit = result.framework_profile["audit"]
     options = dict(facts=facts, evidence_root=root, baseline_result=result)
-    releases = []
-    if program and not plan.inference_only:
-        releases = check_release_sensitivity(graph, plan, program, **options)["checks"]
+    releases, joint = [], []
+    if not plan.inference_only:
+        report = check_release_sensitivity(graph, plan, program, **options)
+        releases, joint = report["checks"], report["joint_checks"]
+        audit["release_review"] = report["schedule"]
     audit["release_impact"] = releases
+    audit["joint_impact"] = joint
     trials = []
     if not plan.inference_only:
         for variant in _candidates(plan, facts, program):
@@ -100,16 +105,18 @@ def prioritize_reviews(result, graph, plan, program, facts, root):
                 trials.append({**variant, "skipped": str(exc)})
     audit["plan_impact"] = trials
     queue = []
-    for kind, items in (("allocation", audit["peak_impact"]), ("release", releases), ("plan", trials)):
+    for kind, items in (("allocation", audit["peak_impact"]), ("release", releases),
+                        ("joint", joint), ("plan", trials)):
         for i, row in enumerate(items):
             delta = None if row.get("skipped") else row.get("peak_delta_bytes", row.get("delta_bytes"))
             if delta == 0 and not row.get("trigger_changed"):
                 continue
             queue.append(dict(kind=kind, index=i, name=row["name"], delta_bytes=delta,
+                              stress_test=row.get("stress_test", False),
                               window=row.get("window", "steady"), headroom_bytes=row.get("headroom_bytes")))
     for i, note in enumerate(audit["source_analysis"]["pending"]):
         queue.append(dict(kind="source", index=i, name=note, delta_bytes=None))
-    queue.sort(key=lambda row: (row["delta_bytes"] is None, -abs(row["delta_bytes"] or 0),
+    queue.sort(key=lambda row: (row.get("stress_test", False), row["delta_bytes"] is None, -abs(row["delta_bytes"] or 0),
                                 row.get("headroom_bytes") or 0))
     audit["review_queue"] = queue
 
@@ -117,17 +124,14 @@ def prioritize_reviews(result, graph, plan, program, facts, root):
 def check_release_sensitivity(
     graph,
     plan,
-    framework_spec,
+    framework_spec=None,
     *,
     facts=None,
     evidence_root=None,
     warn_threshold_pct: float = 5.0,
     baseline_result=None,
 ):
-    """Test deferring each FrameworkSpec release and flag high-risk early releases."""
-    if framework_spec is None:
-        raise ValueError("check_release_sensitivity requires a FrameworkSpec")
-
+    """Review preset lifetimes or change one explicit event rule per replay."""
     result = baseline_result or _simulate(graph, plan, framework_spec=framework_spec, facts=facts,
                                           evidence_root=evidence_root)
     backend = result.framework_profile["audit"]["backend"]
@@ -138,8 +142,24 @@ def check_release_sensitivity(
 
     baseline = summary(result.steady_peak)
     base_peak = baseline["peak_bytes"]
-    rules = framework_spec.data["rules"]
-    checks = []
+    rules = framework_spec.data["rules"] if framework_spec else {}
+    checks, joint = [], []
+    base_sites = result.framework_profile["audit"]["peak_impact"]
+    if framework_spec is None:
+        plan = resolve_mesh(plan, facts)
+        memory, _, sweep = _simulate_events(graph, plan, None, backend)
+        for name, count, variant in preset_variants(memory, sweep.rows):
+            peak = max((r for r in variant if r["step"] == result.steady_peak["step"]),
+                       key=lambda r: r["peak_bytes"])
+            delta = peak["peak_bytes"] - base_peak
+            pct = delta / base_peak * 100 if base_peak else 0
+            checks.append(dict(name=name, storage=name.split(".")[-1], mutation=name,
+                               stress_test=name.startswith("retain_through_next_allocation."),
+                               **summary(peak), blocks=count, delta_bytes=delta, delta_pct=round(pct, 2),
+                               trigger_changed=(peak["phase"], peak["op"]) !=
+                                               (baseline["phase"], baseline["op"]),
+                               high_risk=delta > 0 and pct >= warn_threshold_pct))
+            joint.extend(joint_impacts(result, variant, memory.backend.sites.values(), name, base_sites))
 
     def run_variant(name: str, phase: str, idx: int, ev: dict, mutation: str, new_rules: dict):
         # Only the release timing changes. Reuse the checked graph and exact backend
@@ -148,8 +168,9 @@ def check_release_sensitivity(
         storage = ev["name"]
         unit = ev.get("unit", "*")
         try:
-            _, _, sweep = _simulate_events(graph, plan, program, backend)
+            memory, _, sweep = _simulate_events(graph, plan, program, backend)
             pk = summary(sweep.steady_peak)
+            joint.extend(joint_impacts(result, sweep.rows, memory.backend.sites.values(), name, base_sites))
         except ValueError as exc:
             checks.append({
                 "name": name,
@@ -219,13 +240,21 @@ def check_release_sensitivity(
         key=lambda r: (not bool(r.get("skipped")), r.get("high_risk", False), r.get("delta_bytes", 0)),
         reverse=True,
     )
+    joint.sort(key=lambda r: abs(r["delta_bytes"]), reverse=True)
+    for row in joint:
+        denominator = result.steady_peak if row["window"] == "steady" else result.cold_peak
+        row["high_risk"] = (row["delta_bytes"] > 0 and
+                            row["delta_bytes"] * 100 >= warn_threshold_pct * denominator["peak_bytes"])
     return {
         "mode": "release_sensitivity",
+        "schedule": "program" if framework_spec else "preset",
         "metric": "logical_device_allocated_bytes",
         "rank": plan.rank,
         "device_id": plan.device_id,
         "warn_threshold_pct": warn_threshold_pct,
         "baseline": baseline,
         "high_risk_count": sum(1 for r in checks if r.get("high_risk")),
+        "joint_high_risk_count": sum(1 for r in joint if r["high_risk"]),
+        "joint_checks": joint,
         "checks": checks,
     }

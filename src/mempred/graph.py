@@ -56,6 +56,7 @@ class MemoryGraph:
 
     def __init__(self, backend=None) -> None:
         self.backend = BackendAllocations(backend)
+        self.auto_cp = False
         self.events: List[Event] = []
         self.blocks: List[StorageBlock] = []
         self.step: int = 0
@@ -246,6 +247,8 @@ class MemoryGraph:
                 "note": ev.note,
             }
 
+            if ev.op.startswith("act_offload.d2h."):
+                row["offloaded_bytes"] = sum(self.blocks[i].nbytes for i in ev.reads)
             pkey = f"step{ev.step}:{ev.phase}"
             if pkey not in phase_peaks or phase_peaks[pkey]["peak_bytes"] < peak_here:
                 phase_peaks[pkey] = dict(row)

@@ -42,6 +42,7 @@ class TrainingPlan:
     # Parallel topology
     world_size: int = 1
     fsdp_size: int = 1
+    fsdp_mesh_ndim: Optional[int] = None  # A 1 x N mesh still creates a replica process group.
     tp_size: int = 1
     pp_size: int = 1
     pp_stage: int = 0
@@ -98,8 +99,12 @@ class TrainingPlan:
     op_workspace_bytes: int = 0
     backend: Optional[Dict[str, Any]] = None
     inference_only: bool = False
+    cp_comm_type: Optional[str] = None
 
     def __post_init__(self) -> None:
+        if self.cp_comm_type is not None and (
+                not isinstance(self.cp_comm_type, str) or not self.cp_comm_type.strip()):
+            raise ValueError("cp_comm_type must be one nonempty communication policy shared by all layers")
         if self.backend is not None:
             from .backend import validate_backend
             validate_backend(self.backend)
@@ -173,6 +178,11 @@ class TrainingPlan:
         dp_world = self.world_size // model_parallel
         if dp_world % self.fsdp_size != 0:
             raise ValueError("DP world (world_size // (tp*pp*cp)) must be divisible by fsdp_size")
+        if self.fsdp_mesh_ndim is not None:
+            if type(self.fsdp_mesh_ndim) is not int or self.fsdp_mesh_ndim not in (1, 2):
+                raise ValueError("fsdp_mesh_ndim must be 1 or 2")
+            if self.fsdp_mesh_ndim == 1 and self.dp_replicas > 1:
+                raise ValueError("A replicated FSDP mesh needs two dimensions")
         if self.world_size % self.ep_size != 0:
             raise ValueError("world_size must be divisible by ep_size")
 
@@ -210,6 +220,12 @@ class TrainingPlan:
         return dp_world // self.fsdp_size
 
     @property
+    def has_replica_group(self) -> bool:
+        if self.fsdp_mesh_ndim is not None:
+            return self.fsdp_mesh_ndim == 2
+        return self.dp_replicas > 1 or self.sharding_strategy == "hsdp"
+
+    @property
     def effective_bwd_prefetch(self) -> int:
         if self.bwd_prefetch is not None:
             return self.bwd_prefetch
@@ -224,6 +240,9 @@ class TrainingPlan:
         rs = self.resolved_runtime_spec()
         if rs.defer_dp_allreduce_to_root is not None:
             return rs.defer_dp_allreduce_to_root
+        if self.framework_profile == "pytorch_2.10_fsdp2" and self.fsdp_mesh_ndim is not None:
+            # Having a replica group retains a reference, not necessarily a deferred collective.
+            return False
         return (not self.framework_profile.startswith("custom")
                 and self.sharding_strategy in ("fsdp2", "hsdp") and self.dp_replicas > 1)
 
@@ -240,6 +259,10 @@ class TrainingPlan:
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
+        if self.fsdp_mesh_ndim is None:
+            d.pop("fsdp_mesh_ndim")  # Keep existing reviewed program digests valid.
+        if self.cp_comm_type is None:
+            d.pop("cp_comm_type")
         if self.backend is None:
             d.pop("backend")  # Existing source bindings have no hardware key.
         if self.runtime_spec is not None:

@@ -1,27 +1,17 @@
 """Peak-guided search over counterfactual training configurations."""
 from __future__ import annotations
 
-import heapq
 import math
 from dataclasses import replace
-from itertools import count
+from .optimizer import DeferredPeak, InvalidConfiguration, UnmodeledConfiguration, optimize_configurations
 
 from .config import TrainingPlan
-from .engine import _simulate, _stage_blocks
+from .engine import _simulate
+from .configuration import (_AXES, _BOOL, _SIZES, _PREFETCH, _data_parallel,
+                            _positive, checkpoint_names, prepare_configuration)
 from .ir import ModelGraphSpec
-from .static_model import compute_static_ledger, group_pp_stage_map
-
-
-_BOOL = {"reshard_after_forward", "cpu_offload_params", "activation_offload"}
-_SIZES = {"fsdp_size", "micro_batch", "ep_size", "pp_size"}
-_PREFETCH = {"fwd_prefetch", "bwd_prefetch"}
-_AXES = _BOOL | _SIZES | _PREFETCH | {"checkpoint"}
-
-
-def _positive(name, n):
-    if type(n) is not int or n < 1:
-        raise ValueError(f"{name} must be a positive integer")
-    return n
+from .parallel import cp_policy
+from .static_model import compute_static_ledger
 
 
 def _divisors(n):
@@ -33,28 +23,94 @@ def _plan_dict(plan):
     return {k: v for k, v in plan.to_dict().items() if k in TrainingPlan.__dataclass_fields__}
 
 
-def _data_parallel(plan):
-    return plan.world_size // (plan.tp_size * plan.cp_size * plan.pp_size)
+def _automatic_space(graph, plan, total, symbolic, allow_offload):
+    """Discover transformations from graph operations, never from model names."""
+    from .configuration import _fuse_attention, _tile_loss
+    from .parallel import _attention_sites, sequence_length
+
+    nodes = [n for block in graph.blocks for n in block.ops]
+    divisors = _divisors(plan.world_size)
+    space = {}
+    eligible = checkpoint_names(graph, "all")
+    if eligible:
+        space["checkpoint"] = ["original", "none", len(eligible) // 2, "all"]
+        if allow_offload or plan.activation_offload:
+            space["activation_offload"] = [False, True]
+    if plan.sharding_strategy in ("fsdp2", "hsdp"):
+        space.update(fsdp_size=divisors, reshard_after_forward=[True, False],
+                     fwd_prefetch=[plan.fwd_prefetch, 0, 1], bwd_prefetch=[plan.effective_bwd_prefetch, 0, 1],
+                     async_reduce_scatter_overlap=[True, False])
+        if len(eligible) > 1 and not plan.wrap_units and not plan.pp_stage_groups and plan.trainable_scope == "full":
+            space["wrap_blocks"] = [1, 2]
+        if allow_offload or plan.cpu_offload_params:
+            space["cpu_offload_params"] = [False, True]
+    if symbolic:
+        space["micro_batch"] = _divisors(total)
+    if any(p.tp_axis for p in graph.manifest.parameters):
+        heads = [graph.dims.get(k, 0) for k in ("NH", "KV_H", "num_attention_heads", "num_key_value_heads")]
+        space["tp_size"] = [
+            d for d in divisors if all(h % d == 0 for h in heads)
+            and all(p.shape[(1 if p.is_expert else 0) if p.tp_axis == "col" else -1] % d == 0
+                    for p in graph.manifest.parameters if p.tp_axis)]
+    seq = sequence_length(graph)
+    if seq and _attention_sites(nodes):
+        space["cp_size"] = [d for d in divisors if seq % d == 0]
+    if any(p.is_expert for p in graph.manifest.parameters) and any(n.op == "ep_all_to_all" for n in nodes):
+        space["ep_size"] = [d for d in divisors if all(p.shape[0] % d == 0 for p in graph.manifest.parameters if p.is_expert)]
+    groups = graph.manifest.module_groups()
+    if not plan.pp_stage_groups and len(groups) > 1 and not any(p.tied_to for p in graph.manifest.parameters):
+        space["pp_size"] = [d for d in divisors if d <= len(groups)]
+        if len(space["pp_size"]) > 1:
+            space["pp_schedule"] = ["none", "1f1b", "fill_drain"]
+            # Use relative cuts so edits to wrapping or stage count do not
+            # silently reuse cuts from a different topology.
+            space["pp_cuts"] = ["auto", "earlier", "later"]
+    try:
+        _fuse_attention(graph)
+    except ValueError:
+        pass
+    else:
+        space["flash_attention"] = [False, True]
+    try:
+        _tile_loss(graph, 128)
+    except ValueError:
+        pass
+    else:
+        space["loss_tile_tokens"] = [0, 128, 64]
+    return space
 
 
-def _checkpointable(block):
-    # Do not invent checkpoint boundaries for input embeddings, output heads or loss.
-    if block.checkpoint:
-        return True
-    if block.is_loss_block or not block.inputs or not block.outputs or len(block.ops) < 2:
-        return False
-    available = set(block.inputs)
-    for node in block.ops:
-        if node.op in {"embedding", "cross_entropy"} or not available.issuperset(node.inputs):
-            return False
-        available.update(node.outputs)
-    return available.issuperset(block.outputs)
+def _linked_neighbors(axes, keys, choice, plan, total):
+    """Seed compatible topology changes that cannot be reached by one legal edit."""
+    for axis in ("tp_size", "cp_size", "pp_size", "ep_size", "micro_batch"):
+        for value in axes.get(axis, ()):
+            if value == choice[axis]:
+                continue
+            candidate = {**choice, axis: value}
+            width = math.prod(candidate.get(k, getattr(plan, k)) for k in ("tp_size", "cp_size", "pp_size"))
+            if plan.world_size % width:
+                continue
+            dp = plan.world_size // width
+            if total % dp:
+                continue
+            if "fsdp_size" in axes:
+                compatible = [v for v in axes["fsdp_size"] if dp % v == 0]
+                if not compatible:
+                    continue
+                candidate["fsdp_size"] = max(compatible)
+            if "pp_schedule" in axes:
+                candidate["pp_schedule"] = "none" if candidate["pp_size"] == 1 else "1f1b"
+            if "micro_batch" in axes and (total // dp) % candidate["micro_batch"]:
+                candidate["micro_batch"] = 1
+            if "ep_size" in axes and dp % candidate["ep_size"]:
+                continue
+            if all(v in axes[k] for k, v in candidate.items()):
+                yield axis, tuple(axes[k].index(candidate[k]) for k in keys)
 
 
 def _axes(graph, plan, space, batch, total, symbolic):
     dp = _data_parallel(plan)
     original = tuple(b.name for b in graph.blocks if b.checkpoint)
-    eligible = tuple(b.name for b in graph.blocks if _checkpointable(b))
     fsdp = plan.sharding_strategy in ("fsdp2", "hsdp")
     if space is None:
         space = {"checkpoint": ["original", "all", "none"]}
@@ -67,7 +123,7 @@ def _axes(graph, plan, space, batch, total, symbolic):
         raise ValueError(f"Search space must be a mapping of these axes: {sorted(_AXES)}")
     if not fsdp and set(space) & {"fsdp_size", "reshard_after_forward", *_PREFETCH}:
         raise ValueError("Sharding and prefetch axes require an FSDP2/HSDP plan")
-    if "pp_size" in space and plan.pp_stage_groups is not None:
+    if ("pp_size" in space or "pp_cuts" in space) and plan.pp_stage_groups is not None:
         raise ValueError("Changing pp_size requires automatic stage placement")
     if "ep_size" in space and (not any(p.is_expert for p in graph.manifest.parameters)
                                or not any(n.op == "ep_all_to_all" for b in graph.blocks for n in b.ops)):
@@ -79,7 +135,7 @@ def _axes(graph, plan, space, batch, total, symbolic):
             raise ValueError(f"{key} requires a non-empty list")
         normalized = []
         for v in values:
-            if key in _BOOL and type(v) is not bool:
+            if (key in _BOOL or key == "flash_attention") and type(v) is not bool:
                 raise ValueError(f"{key} requires booleans")
             if key in _SIZES:
                 _positive(key, v)
@@ -87,91 +143,76 @@ def _axes(graph, plan, space, batch, total, symbolic):
                 raise ValueError(f"{key} requires non-negative integers")
             if key == "micro_batch" and v != batch and not symbolic:
                 raise ValueError("Changing micro_batch requires symbolic B in the original graph inputs")
+            if key == "loss_tile_tokens" and (type(v) is not int or v < 0):
+                raise ValueError("loss_tile_tokens requires zero (original) or positive tile sizes")
+            if key == "cp_comm_type" and (not isinstance(v, str) or not v.strip()):
+                raise ValueError("cp_comm_type requires nonempty strings")
+            if key == "pp_schedule" and v not in ("none", "1f1b", "fill_drain"):
+                raise ValueError("Invalid pipeline schedule")
+            if key == "pp_cuts" and v not in ("auto", "earlier", "later"):
+                if not isinstance(v, list) or any(type(x) is not int for x in v):
+                    raise ValueError("pp_cuts requires lists of module group offsets")
+                v = tuple(v)
+            if key == "wrap_blocks":
+                _positive(key, v)
             if key == "checkpoint":
-                if isinstance(v, list) and all(isinstance(name, str) and name in eligible for name in v):
-                    v = tuple(name for name in eligible if name in v)
-                elif v in ("original", "all", "none"):
-                    v = {"original": original, "all": eligible, "none": ()}[v]
-                else:
-                    raise ValueError("checkpoint requires original, all, none or eligible block names")
+                v = checkpoint_names(graph, v)
             if v not in normalized:
                 normalized.append(v)
-        initial = {"checkpoint": original, "micro_batch": batch, "bwd_prefetch": plan.effective_bwd_prefetch}
+        initial = {"flash_attention": False, "loss_tile_tokens": 0, "pp_cuts": "auto", "wrap_blocks": 1, "checkpoint": original, "micro_batch": batch, "bwd_prefetch": plan.effective_bwd_prefetch}
         preferred = initial[key] if key in initial else getattr(plan, key)
         axes[key] = sorted(normalized, key=lambda v: v != preferred)
     return axes
 
 
-def _check_stages(graph, plan):
-    if plan.pp_size == 1:
-        return
-    mapping = group_pp_stage_map(graph.manifest, plan)
-    order = []
-    for stage in range(plan.pp_size):
-        blocks, _ = _stage_blocks(graph, replace(plan, pp_stage=stage))
-        if not blocks:
-            raise ValueError(f"Empty pipeline stage {stage}")
-        for block in blocks:
-            for node in block.ops:
-                for name in node.params:
-                    owner = graph.manifest.resolve_owner_param(name)
-                    if mapping.get(owner.module_group) != stage:
-                        raise ValueError(f"Cross-stage parameter {name} needs an explicit placement model")
-        order.extend(blocks)
-    if tuple(order) != graph.blocks:
-        raise ValueError("Pipeline stages must be contiguous in graph order")
+def _placements(graph, plan):
+    """Compute per-rank bounds from storage still live after the first optimizer step."""
+    placements = {}
+    ranks = []
+    stride = plan.tp_size * plan.cp_size
+    for rank in range(plan.world_size):
+        stage = rank // stride % plan.pp_size
+        position = stage, rank // (stride * plan.pp_size) % plan.fsdp_size
+        if position not in placements:
+            local = replace(plan, rank=rank, pp_stage=stage)
+            ledger = compute_static_ledger(graph.manifest, local)
+            # OptimizerRuntime.step emits Y3 once and marks it resident. Every
+            # search simulates at least two complete training updates.
+            bound = ledger.resident_steady_bytes
+            host = ledger.cpu_resident_bytes
+            if local.cpu_offload_params:
+                # emit_init skips parameter storage on this path.
+                bound = ledger.y4_grad_buffer + ledger.y5_model_buffer + ledger.y6_other_buffer
+                host += ledger.model_state_capacity_bytes["gradient"]
+            key = (stage, tuple((e.name, e.nbytes, e.device) for e in ledger.entries),
+                   tuple((name, tuple(group.items())) for name, group in ledger.group_bytes.items()))
+            placements[position] = (key, bound, host)
+        ranks.append(placements[position])
+    return ranks
 
 
-def _candidate(graph, plan, choice, total, batch):
-    micro = choice.get("micro_batch", batch)
-    pp = choice.get("pp_size", plan.pp_size)
-    model_parallel = plan.tp_size * plan.cp_size * pp
-    if plan.world_size % model_parallel:
-        raise ValueError("Model parallel size must divide card count")
-    dp = plan.world_size // model_parallel
-    accum, rem = divmod(total, dp * micro)
-    if rem or not accum:
-        raise ValueError("Global batch must be divisible by DP size times micro_batch")
-    shard = choice.get("fsdp_size", plan.fsdp_size)
-    ep = choice.get("ep_size", plan.ep_size)
-    if dp % shard or dp % ep or (ep > 1 and shard > 1 and shard % ep):
-        raise ValueError("DP must divide into whole shard and expert groups; EP must fit within sharded groups")
-    if ep > 1 and any(p.is_expert and p.shape[0] % ep for p in graph.manifest.parameters):
-        raise ValueError("Expert tensor counts must be divisible by ep_size")
-    changes = {k: v for k, v in choice.items() if k not in ("checkpoint", "micro_batch")}
-    if plan.sharding_strategy in ("fsdp2", "hsdp"):
-        changes["sharding_strategy"] = "fsdp2" if shard == dp else "hsdp"
-    schedule = "none" if pp == 1 else ("1f1b" if plan.pp_schedule == "none" else plan.pp_schedule)
-    current = replace(plan, **changes, pp_schedule=schedule, pp_stage=0, grad_accum_steps=accum, rank=0)
-    if "checkpoint" in choice:
-        names = set(choice["checkpoint"])
-        graph = replace(graph, blocks=tuple(replace(b, checkpoint=b.name in names) for b in graph.blocks))
-    if current.activation_offload and not any(b.checkpoint for b in graph.blocks):
-        raise ValueError("Activation offload requires checkpointed blocks")
-    _check_stages(graph, current)
-    return graph, current
+def _cost(result, plan):
+    # Count actual simulated operations in one update. No latency coefficients.
+    steady = [e for e in result.event_table if e["step"] == plan.num_steps]
+    communication = ("fsdp.all_gather.", "fsdp.prefetch.", "fsdp.reduce_scatter.", "hsdp.all_reduce",
+                     "h2d.staging.", "fsdp.d2h", "act_offload.d2h.", "act_offload.h2d", "ep.all_to_all", "pp.send", "pp.recv", "tp.all_reduce", "tp.all_gather", "cp.")
+    return {
+        "communication_events": sum(e["op"].removeprefix("recompute.").startswith(communication)
+                                    for e in steady),
+        "recompute_events": sum(e["op"].startswith("recompute.") for e in steady),
+        "activation_host_bytes": sum(e.get("offloaded_bytes", 0) for e in steady),
+    }
 
 
-def _evaluate(graph, plan, framework_factory):
-    # The built-in runtime only reads rank via shard placement and pipeline stage.
-    # Compare actual storage entries as well as group shapes before sharing a sweep.
+def _evaluate(graph, plan, framework_factory, placements):
     cache = {}
-    representatives = {}
     peaks = []
     unknown = {}
     stride = plan.tp_size * plan.cp_size
-    for rank in range(plan.world_size):
+    for rank, (signature, bound, _) in enumerate(placements):
         stage = (rank // stride) % plan.pp_size
-        placement = (stage, rank // (stride * plan.pp_size) % plan.fsdp_size)
-        if framework_factory is None and placement in representatives:
-            peaks.append(representatives[placement])
-            continue
+        key = rank if framework_factory else signature
         local = replace(plan, rank=rank, pp_stage=stage)
-        key = rank
-        if framework_factory is None:
-            ledger = compute_static_ledger(graph.manifest, local)
-            key = (stage, tuple((e.name, e.nbytes, e.device) for e in ledger.entries),
-                   tuple((name, tuple(group.items())) for name, group in ledger.group_bytes.items()))
         if key not in cache:
             spec = framework_factory(graph, local) if framework_factory else None
             if framework_factory and spec is None:
@@ -179,13 +220,14 @@ def _evaluate(graph, plan, framework_factory):
             result = _simulate(graph, local, framework_spec=spec)
             peak = max(result.event_table, key=lambda row: row["peak_bytes"])
             cache[key] = {
-                "rank": rank, "stage": stage, "peak_bytes": peak["peak_bytes"],
+                **_cost(result, local), "rank": rank, "stage": stage, "peak_bytes": peak["peak_bytes"],
                 "cold_bytes": result.cold_peak["peak_bytes"], "steady_bytes": result.steady_peak["peak_bytes"],
                 "cpu_resident_bytes": result.static_ledger.cpu_resident_bytes,
                 "trigger": {k: peak[k] for k in ("step", "event_id", "phase", "module", "op", "by_category_bytes")},
             }
             unknown.update(dict.fromkeys(result.unknown_items))
-        representatives[placement] = cache[key]
+        if cache[key]["peak_bytes"] < bound:
+            raise AssertionError("Resident bound exceeds simulated peak")
         peaks.append(cache[key])
     worst = max(peaks, key=lambda p: p["peak_bytes"])
     return {
@@ -193,6 +235,8 @@ def _evaluate(graph, plan, framework_factory):
         "cold_bytes": max(p["cold_bytes"] for p in peaks), "steady_bytes": max(p["steady_bytes"] for p in peaks),
         "cpu_resident_bytes_per_rank_max": max(p["cpu_resident_bytes"] for p in peaks),
         "rank_peaks_bytes": [p["peak_bytes"] for p in peaks], "rank_sweeps": len(cache),
+        "host_budget_used_bytes": sum(pos[2] + p["activation_host_bytes"] for pos, p in zip(placements, peaks)),
+        "cost_proxy": {k: max(p[k] for p in peaks) for k in ("communication_events", "recompute_events")},
         "unknown_items": list(unknown),
     }
 
@@ -205,6 +249,16 @@ def _priority(row, key, old, new):
     gathered = ("comm_buffer", "gathered_weight", "staging")
     targets = {
         "checkpoint": ("activation",),
+        "loss_tile_tokens": ("logits", "loss_buf"),
+        "flash_attention": ("activation", "workspace"),
+        "cp_size": active,
+        "cp_comm_type": active + gathered,
+        "tp_size": state + active + gathered,
+        "async_reduce_scatter_overlap": ("comm_buffer", "gradient", "full_grad"),
+        "cpu_offload_optimizer": ("master", "moment", "optimizer_temp"),
+        "pp_schedule": active,
+        "pp_cuts": active + state,
+        "wrap_blocks": gathered,
         "activation_offload": ("checkpoint",),
         "cpu_offload_params": state,
         "micro_batch": active,
@@ -217,7 +271,11 @@ def _priority(row, key, old, new):
     }
     if key == "checkpoint":
         direction = len(new) > len(old)
-    elif key in _PREFETCH or key == "micro_batch":
+    elif key == "loss_tile_tokens":
+        direction = new > 0 and (old == 0 or new < old)
+    elif key in ("pp_cuts", "pp_schedule", "cp_comm_type"):
+        direction = True
+    elif key in _PREFETCH or key in ("micro_batch", "async_reduce_scatter_overlap", "wrap_blocks"):
         direction = new < old
     else:
         direction = new > old
@@ -226,9 +284,17 @@ def _priority(row, key, old, new):
 
 
 def search_configurations(model_graph, plan=None, *, cards=None, global_batch=None, space=None,
-                          capacity_bytes=None, budget=None, top_k=5, framework_factory=None):
+                          capacity_bytes=None, budget=None, top_k=5, framework_factory=None,
+                          host_capacity_bytes=None, prune=True, capabilities=None, allow_offload=False):
     """Minimize the largest per-rank allocated peak in a finite space, without training."""
     _positive("top_k", top_k)
+    if host_capacity_bytes is not None:
+        _positive("host_capacity_bytes", host_capacity_bytes)
+    if capabilities is None:
+        capabilities = {}
+    if not isinstance(capabilities, dict) or set(capabilities) - _AXES or any(
+            not isinstance(v, list) or not v for v in capabilities.values()):
+        raise ValueError("Capabilities must map search axes to nonempty lists of supported values")
     for key, value in (("budget", budget), ("capacity_bytes", capacity_bytes), ("cards", cards)):
         if value is not None:
             _positive(key, value)
@@ -259,96 +325,147 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
         assumptions.append(f"Microbatch inferred from the first input (fallback 1): {batch}")
     dp = _data_parallel(plan)
     total = batch * dp * plan.grad_accum_steps if global_batch is None else _positive("global_batch", global_batch)
-    if total % dp and (space is None or "pp_size" not in space):
+    if total % dp and space != "auto" and (space is None or not set(space).intersection({"tp_size", "cp_size", "pp_size"})):
         raise ValueError("Global batch must be divisible by data parallel size")
+    automatic = space == "auto"
+    if automatic:
+        if budget is None:
+            budget = 32
+            assumptions.append("Automatic search defaults to 32 successful simulations. Set budget explicitly to change it.")
+        space = _automatic_space(graph, plan, total, symbolic, allow_offload)
+        assumptions.append("Automatic exploration uses graph structure and assumed implementation variants. "
+                           "Only a completed run ranks the entire declared space.")
+        for key, allowed in capabilities.items():
+            if key in space and key != "checkpoint":
+                space[key] = [v for v in space[key] if v in allowed]
+    elif allow_offload:
+        raise ValueError("allow_offload requires automatic search. For explicit spaces list the offload axes.")
     axes = _axes(graph, plan, space, batch, total, symbolic)
     if plan.op_workspace_bytes == 0:
         assumptions.append("No extra plan-level op_workspace_bytes. Operator-specific graph allocations still apply.")
     if "ep_size" in axes or plan.ep_size > 1:
         assumptions.append("Expert parallelism uses an evenly partitioned expert dimension within DP.")
-    if "pp_size" in axes and plan.pp_schedule == "none":
+    if "pp_size" in axes and "pp_schedule" not in axes and plan.pp_schedule == "none":
         assumptions.append("New pipeline stages use 1F1B with contiguous placement.")
     if "micro_batch" in axes and len(axes["micro_batch"]) > 1:
         assumptions.append("Batch-dependent graph dimensions use symbolic B; fixed numeric shapes stay fixed.")
-    if any(axes.get("cpu_offload_params", [plan.cpu_offload_params])) or any(
-            axes.get("activation_offload", [plan.activation_offload])):
+    if any(any(axes.get(k, [getattr(plan, k)])) for k in
+           ("cpu_offload_params", "cpu_offload_optimizer", "activation_offload")):
         assumptions.append("CPU offload is permitted. Host capacity, transfer time and throughput are not optimized.")
     if capacity_bytes is not None:
         assumptions.append("Capacity is an allocated budget. Allow separately for reserved memory and external allocations.")
-    graph_cache = {batch: graph}
-    keys = list(axes)
-    size = math.prod(map(len, axes.values()))
-    queue = []
-    serial = count()
-    seen = set()
-    queued = {}
+    assumptions.extend([
+        "Balanced minimizes recomputation, tiled projection replay and communication event count within capacity or 110% of minimum. "
+        "This proxy does not estimate throughput, overlap or link bandwidth.",
+        "Host budget covers all ranks on one host, resident states, offloaded gradients and a full update of "
+        "checkpoint transfers. Excludes loading, transient optimizer scratch and OS overhead.",
+        "Only declared axes and supplied capability restrictions are checked. Validate target kernel support.",
+    ])
+    if "flash_attention" in axes:
+        assumptions.append("Flash attention assumes equivalent masking, scale, dropout and target support. "
+                           "Only explicit private QK-softmax-cast-PV chains are transformed.")
+    if "loss_tile_tokens" in axes:
+        assumptions.append("Positive loss tiles require equivalent fused linear cross entropy with FP32 loss tiles.")
+    if global_batch is None:
+        assumptions.append(f"Global batch inferred from starting microbatch, DP and accumulation: {total}.")
+    if set(axes) & {"tp_size", "cp_size", "pp_size"}:
+        assumptions.append("Changing model parallelism also changes DP and accumulation. When omitted, "
+                           "the FSDP shard size is the GCD of the original group size and new DP.")
+    graph_cache = {"original": graph}
+    plan = replace(plan, rank=0, pp_stage=0)
 
-    def enqueue(point, priority, parent=None, axis=None, exposed=0):
-        if point in seen or (point in queued and priority >= queued[point]):
-            return
-        queued[point] = priority
-        heapq.heappush(queue, (priority, next(serial), point, parent, axis, exposed))
+    def materialize(choice):
+        return prepare_configuration(raw, plan, choice, total, cache=graph_cache)
 
-    enqueue((0,) * len(keys), 0)
-    history = []
-    winners = []
-    best = None
-    evaluated = 0
-    while queue and (budget is None or evaluated < budget):
-        _, _, point, parent, axis, exposed = heapq.heappop(queue)
-        if point in seen:
-            continue
-        seen.add(point)
-        choice = {key: axes[key][i] for key, i in zip(keys, point)}
+    def predict(choice):
         micro = choice.get("micro_batch", batch)
-        row = dict(id=len(history), choice=choice, parent=parent, changed_axis=axis, targeted_bytes=exposed)
         try:
-            if micro not in graph_cache:
-                scaled = ModelGraphSpec.from_dict({**raw, "dims": {**graph.dims, "B": micro}})
-                if scaled.manifest != graph.manifest:
-                    raise ValueError("Batch change would alter model parameters or buffers")
-                graph_cache[micro] = scaled
-            candidate, local = _candidate(graph_cache[micro], plan, choice, total, batch)
-            row.update(_evaluate(candidate, local, framework_factory))
-        except ValueError as exc:
-            row["rejected"] = str(exc)
-        else:
-            evaluated += 1
-            row.update(micro_batch=micro, grad_accum_steps=local.grad_accum_steps, dp_size=_data_parallel(local))
-            if parent is not None and "peak_bytes" in history[parent]:
-                row["peak_delta_from_parent_bytes"] = row["peak_bytes"] - history[parent]["peak_bytes"]
-            row["within_capacity"] = capacity_bytes is None or row["peak_bytes"] <= capacity_bytes
-            score = (row["peak_bytes"], row["cpu_resident_bytes_per_rank_max"], local.grad_accum_steps, point)
-            if best is None or score < best[0]:
-                best = score, row, local, candidate
-            if row["within_capacity"]:
-                winners.append((score, row["id"]))
-                winners.sort()
-                del winners[top_k:]
-        history.append(row)
-        # Expand rejected points too: coupled axes can require more than one change.
-        for j, key in enumerate(keys):
-            for i, value in enumerate(axes[key]):
-                if i == point[j]:
+            candidate, local = materialize(choice)
+            policy = cp_policy(candidate, local)
+            settings = {**_plan_dict(local), **choice, "micro_batch": micro,
+                        "checkpoint": [b.name for b in candidate.blocks if b.checkpoint],
+                        "cpu_offload_optimizer": local.effective_cpu_offload_optimizer,
+                        "bwd_prefetch": local.effective_bwd_prefetch}
+            settings["cp_comm_type"] = policy["cp_comm_type"]
+            for k, allowed in capabilities.items():
+                if k == "cp_comm_type" and local.cp_size == 1:
                     continue
-                neighbor = point[:j] + (i,) + point[j + 1:]
-                if "rejected" in row:
-                    priority, weight = math.inf, 0
-                else:
-                    priority, weight = _priority(row, key, choice[key], value)
-                enqueue(neighbor, priority, row["id"], key, weight)
-    report = {
-        "objective": "minimize maximum logical allocated bytes across all ranks and events",
+                value = settings.get(k, {"loss_tile_tokens": 0, "wrap_blocks": 1, "pp_cuts": (), "flash_attention": False}.get(k))
+                if isinstance(value, tuple):
+                    value = list(value)
+                if not any(type(a) is type(value) and a == value for a in allowed):
+                    raise ValueError(f"Unsupported by target: {k}={value}")
+            offload = local.effective_cpu_offload_optimizer or local.activation_offload
+            placements = _placements(candidate, local)
+            bound = max(r[1] for r in placements)
+            host = sum(r[2] for r in placements)
+            metadata = dict(micro_batch=micro, grad_accum_steps=local.grad_accum_steps,
+                            dp_size=_data_parallel(local), uses_offload=offload, host_static_budget_bytes=host)
+            metadata["cp_policy"] = policy
+            if not framework_factory:
+                metadata["lower_bound_bytes"] = bound
+            if host_capacity_bytes is not None and host > host_capacity_bytes:
+                raise ValueError("Host budget exceeded by states and offloaded gradients")
+        except UnmodeledConfiguration:
+            raise
+        except ValueError as exc:
+            raise InvalidConfiguration(str(exc)) from exc
+
+        def simulate():
+            try:
+                row = _evaluate(candidate, local, framework_factory, placements)
+                tile = choice.get("loss_tile_tokens")
+                if tile and "S" in graph.dims:
+                    row["cost_proxy"]["tile_projection_replays"] = (
+                        math.ceil(micro * graph.dims["S"] / local.cp_size / tile) * local.grad_accum_steps)
+                if host_capacity_bytes is not None and row["host_budget_used_bytes"] > host_capacity_bytes:
+                    raise ValueError("Host budget exceeded including offloaded activation boundaries")
+                return row
+            except UnmodeledConfiguration:
+                raise
+            except ValueError as exc:
+                raise InvalidConfiguration(str(exc)) from exc
+
+        return DeferredPeak(metadata, simulate)
+
+    keys = list(axes)
+    initial = (0,) * len(keys)
+    seeds = []
+    linked = None
+    if automatic:
+        def linked(choice):
+            return _linked_neighbors(axes, keys, choice, plan, total)
+
+        origin = {k: axes[k][0] for k in keys}
+        # Seed alternative operator implementations even when the starting
+        # peak occurs outside the loss / attention region.
+        for key in ("cpu_offload_params", "flash_attention", "loss_tile_tokens"):
+            if len(axes.get(key, ())) > 1:
+                j = keys.index(key)
+                seeds.append((key, initial[:j] + (1,) + initial[j+1:], 2))
+        seeded = set()
+        for axis, neighbor in linked(origin):
+            # Give each family an early trial under a limited budget. The
+            # unchanged baseline runs first. Remaining trials use peak feedback.
+            if axis in ("tp_size", "cp_size", "pp_size", "ep_size") and axis not in seeded:
+                seeds.append((axis, neighbor, 1))
+                # One seed per family. Avoid filling the budget with large groups.
+                seeded.add(axis)
+
+    report = optimize_configurations(
+        {}, axes, predict, budget=budget, capacity_bytes=capacity_bytes, top_k=top_k, prune=prune,
+        attempt_limit=max(128, 16 * budget) if automatic else None, priority_fn=_priority, linked=linked, seeds=seeds)
+    report.update({
+        "workload": {"sequence_length": graph.dims.get("S"), "trainable_scope": plan.trainable_scope,
+                     "optimizer": plan.optimizer, "compute_dtype": plan.compute_dtype,
+                     "loss_ops": [n.op for b in graph.blocks for n in b.ops
+                                  if n.op in ("cross_entropy", "chunked_cross_entropy", "square_mean_loss")],
+                     "parameter_elements": graph.manifest.summary()["device_parameter_elements"]},
         "model": graph.manifest.name, "cards": plan.world_size, "global_batch": total, "base_plan": _plan_dict(plan),
-        "capacity_bytes": capacity_bytes, "budget": budget, "axes": axes, "space_size": size, "evaluated": evaluated,
-        "rejected": len(history) - evaluated, "remaining": size - len(history), "complete": len(history) == size,
-        "assumptions": assumptions, "top_ids": [i for _, i in winners], "history": history,
-        "best": None, "minimum_evaluated_id": None,
-    }
-    if best:
-        _, row, local, candidate = best
-        report["minimum_evaluated_id"] = row["id"]
-        report["minimum_evaluated_peak_bytes"] = row["peak_bytes"]
-        if row["within_capacity"]:
-            report["best"] = {**row, "plan": _plan_dict(local), "graph": candidate.to_dict()}
+        "automatic": automatic, "host_capacity_bytes": host_capacity_bytes, "capabilities": capabilities,
+        "assumptions": assumptions,
+    })
+    for solution in report["solutions"].values():
+        candidate, local = materialize(solution["choice"])
+        solution.update(plan=_plan_dict(local), graph=candidate.to_dict())
     return report

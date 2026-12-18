@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .config import TrainingPlan
+from .mesh import resolve_mesh
+from .parallel import lower_parallel
 from .review import review_inputs
 from .framework_spec import FrameworkSpec
 from .frameworks import (
@@ -389,6 +391,8 @@ def _run_micro_backward(
             is_final_u = last_bwd_pos_for_unit.get(u) == pos
             grad_map = ctx.unit_full_grads.pop(u, {}) if is_final_u else {}
             grad_ids = [grad_map[name] for name in sorted(grad_map, key=lambda n: param_order.get(n, len(param_order)))]
+            if g.auto_cp and grad_ids:
+                g.emit(f"cp.all_reduce.grad.{u}", module=u, inputs=grad_ids, external=True)
             unit_rt.post_backward(u, grad_ids, final_use=is_final_u, hold_async_reduce=b_idx < len(bwd_positions) - 1)
             ctx.unit_weight_ids[u] = list(unit_rt.resident_weights.get(u, ()))
 
@@ -409,15 +413,23 @@ def _run_micro_backward(
 
 
 def run_prediction(
-    graph_spec: ModelGraphSpec, plan: TrainingPlan, *,
+    graph_spec: ModelGraphSpec | dict, plan: TrainingPlan, *,
+    options: dict | None = None, global_batch: int | None = None,
     framework_spec: FrameworkSpec | None = None, facts: dict | None = None,
     evidence_root: Path | None = None, source_lookup: dict | None = None,
 ) -> PredictionResult:
     """Predict once, keeping all assumptions and failed lookups visible."""
+    if options is not None or global_batch is not None:
+        from .configuration import prepare_configuration
+        graph_spec, plan = prepare_configuration(graph_spec, plan, {} if options is None else options, global_batch)
+    elif isinstance(graph_spec, dict):
+        graph_spec = ModelGraphSpec.from_dict(graph_spec)
     result = _simulate(graph_spec, plan, framework_spec=framework_spec, facts=facts,
                        evidence_root=evidence_root, source_lookup=source_lookup)
     audit = result.framework_profile["audit"]
     audit["purpose"] = "prediction"
+    if options is not None:
+        audit["configuration_options"] = dict(options)
     from .uncertainty import prioritize_reviews
     prioritize_reviews(result, graph_spec, plan, framework_spec, facts, evidence_root)
     return result
@@ -443,6 +455,8 @@ def _simulate(
     evidence_root: Path | None = None, source_lookup: dict | None = None,
 ) -> PredictionResult:
     """Shared simulator. Internal sweeps alone are not sealed predictions."""
+    if framework_spec is None:
+        plan = resolve_mesh(plan, facts)
     profile = get_framework_profile(plan.framework_profile, plan.runtime_spec)
     report_profile = profile.to_dict()
     framework_spec = deepcopy(framework_spec)
@@ -516,8 +530,12 @@ def _simulate_events(graph_spec, plan, framework_spec, backend):
     if plan.activation_offload and not any(b.checkpoint for b in graph_spec.blocks):
         raise ValueError("activation_offload=True requires at least one checkpoint=True ModuleBlock in ModelGraphSpec")
 
+    graph_spec, parallel_notes, auto_cp = lower_parallel(graph_spec, plan)
     ledger = compute_static_ledger(graph_spec.manifest, plan)
     g = MemoryGraph(backend)
+    for note in parallel_notes:
+        g.backend.assumptions[note] = None
+    g.auto_cp = auto_cp
     units = build_wrap_units(graph_spec.manifest, plan, ledger)
     hooks = RuntimeHookExecutor(g, plan, ledger, rs, units)
     args = (g, graph_spec.manifest, plan, ledger, units)

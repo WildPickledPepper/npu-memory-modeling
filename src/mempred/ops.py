@@ -61,7 +61,7 @@ class GraphExecContext:
             self.plan,
             param_blocks=self.param_blocks,
             buffer_blocks=self.buffer_blocks,
-            ep_runtime=None,  # EP All-to-All buffers are only emitted on non-recompute forward/backward
+            ep_runtime=self.ep_runtime,  # Replay expert dispatch and combine at checkpoint boundaries.
         )
         sub.unit_weight_ids = self.unit_weight_ids
         sub.tensors = dict(self.tensors)
@@ -190,6 +190,8 @@ class GraphExecContext:
 
 
 def _broadcast_matmul_shape(sa: Tuple[int, ...], sb: Tuple[int, ...], ta: bool, tb: bool) -> Tuple[int, ...]:
+    if min(len(sa), len(sb)) < 2:
+        raise ValueError(f"Matmul needs two matrices, got {sa}, {sb}")
     a_m, a_k = (sa[-1], sa[-2]) if ta else (sa[-2], sa[-1])
     b_k, b_n = (sb[-1], sb[-2]) if tb else (sb[-2], sb[-1])
     if a_k != b_k:
@@ -198,6 +200,8 @@ def _broadcast_matmul_shape(sa: Tuple[int, ...], sb: Tuple[int, ...], ta: bool, 
     mlen = max(len(ba), len(bb))
     ba_pad = (1,) * (mlen - len(ba)) + ba
     bb_pad = (1,) * (mlen - len(bb)) + bb
+    if any(x != y and x != 1 and y != 1 for x, y in zip(ba_pad, bb_pad)):
+        raise ValueError(f"Matmul batch mismatch: {sa} vs {sb}")
     batch = tuple(max(x, y) for x, y in zip(ba_pad, bb_pad))
     return (*batch, a_m, b_n)
 
@@ -249,6 +253,8 @@ def _emit_param_grads_for_node(
     if scratch is not None:
         _matrix_scratch(ctx, node, "backward", len(ctx.g.events) - 1, scratch, replaced_bytes)
     for dx_idx, tname in enumerate(dx_tnames):
+        if node.attrs.get("_tp_axis") == "col":
+            ctx.g.emit(f"tp.all_reduce.dx.{pfx}", module=module, inputs=[emitted[dx_idx]], external=True)
         ctx.accumulate_tensor_grad(tname, emitted[dx_idx], module)
 
     for idx_g, (owner_name, unit_name) in enumerate(dw_targets):
@@ -288,7 +294,19 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
         w_ids = ctx.active_weight_inputs(node.params)
         b_ids = ctx.active_buffer_inputs(node.buffers)
 
-        if op == "embedding":
+        if op == "parallel_gather":
+            x = ctx.tensors[node.inputs[0]]
+            shape = list(x.shape)
+            axis = -2 if node.attrs["group"] == "cp" else -1
+            if axis == -2 and (len(shape) < 3 or shape[axis] * node.attrs["size"] != node.attrs["seq"]):
+                raise ValueError(f"{pfx}: unexpected local KV shape {shape}")
+            shape[axis] *= node.attrs["size"]
+            shape = tuple(shape)
+            bid = ctx.g.temp(pfx, ctx.nbytes(shape, x.dtype), module=module, inputs=[x.block_id],
+                             category="comm_buffer", shape=shape, dtype=x.dtype, external=True)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, shape, x.dtype, requires_grad=x.requires_grad)
+
+        elif op == "embedding":
             x_name = node.inputs[0]
             x = ctx.tensors[x_name]
             w_shape = ctx.effective_param_shape(node.params[0])
@@ -301,6 +319,10 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             x_name = node.inputs[0]
             x = ctx.tensors[x_name]
             w_shape = ctx.effective_param_shape(node.params[0])
+            if len(w_shape) != 2 or not x.shape or x.shape[-1] != w_shape[1]:
+                raise ValueError(f"{pfx}: linear input {x.shape} incompatible with weight {w_shape}")
+            if len(node.params) > 1 and ctx.effective_param_shape(node.params[1]) != (w_shape[0],):
+                raise ValueError(f"{pfx}: linear bias does not match output width {w_shape[0]}")
             out_shape = (*x.shape[:-1], w_shape[0])
             bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, c_dt), module=module, inputs=[x.block_id, *w_ids], shape=out_shape, dtype=c_dt)
             ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, c_dt, requires_grad=True)
@@ -311,7 +333,10 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             b = ctx.tensors[node.inputs[1]]
             ta = bool(node.attrs.get("transpose_a", False))
             tb = bool(node.attrs.get("transpose_b", False))
-            out_shape = _broadcast_matmul_shape(a.shape, b.shape, ta, tb)
+            try:
+                out_shape = _broadcast_matmul_shape(a.shape, b.shape, ta, tb)
+            except ValueError as exc:
+                raise ValueError(f"{pfx}: {exc}") from exc
             bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, a.dtype), module=module, inputs=[a.block_id, b.block_id], shape=out_shape, dtype=a.dtype)
             ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, a.dtype, requires_grad=a.requires_grad or b.requires_grad)
             saved = [x for x in (a.block_id, b.block_id) if x is not None]
@@ -392,9 +417,18 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, c_dt, requires_grad=x.requires_grad)
             saved = [x.block_id] if x.block_id is not None else []
 
-        elif op in ("flatten", "view", "reshape", "transpose", "permute", "slice"):
+        elif op in ("flatten", "view", "reshape", "transpose", "permute", "slice", "expand"):
             x = ctx.tensors[node.inputs[0]]
-            if op == "flatten":
+            if op == "expand":
+                target = tuple(int(d) for d in node.attrs["shape"])
+                extra_dims = len(target) - len(x.shape)
+                if extra_dims < 0 or -1 in target[:extra_dims]:
+                    raise ValueError(f"{pfx}: invalid expand dimensions {x.shape} -> {target}")
+                padded = (1,) * extra_dims + x.shape
+                out_shape = tuple(a if b == -1 else b for a, b in zip(padded, target))
+                if any(b <= 0 or a not in (1, b) for a, b in zip(padded, out_shape)):
+                    raise ValueError(f"{pfx}: cannot expand {x.shape} -> {target}")
+            elif op == "flatten":
                 sd = int(node.attrs.get("start_dim", 1))
                 ed = int(node.attrs.get("end_dim", -1))
                 if ed < 0:
@@ -405,14 +439,18 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
                 out_shape = (*x.shape[:sd], flat_d, *x.shape[ed + 1 :])
             elif op in ("view", "reshape"):
                 raw_s = [int(d) for d in node.attrs["shape"]]
-                neg = [idx for idx, d in enumerate(raw_s) if d == -1]
-                if neg:
-                    known = 1
-                    for d in raw_s:
-                        if d != -1:
-                            known *= d
-                    raw_s[neg[0]] = ctx.numel(x.shape) // max(1, known)
+                if node.attrs.get("_local_view"):
+                    from .parallel import local_view
+                    raw_s = local_view(x.shape, raw_s, node.attrs["_local_view"])
+                size = ctx.numel(x.shape)
+                if raw_s.count(-1) > 1 or any(d == 0 or d < -1 for d in raw_s):
+                    raise ValueError(f"{pfx}: invalid {op} target {raw_s}")
+                if -1 in raw_s:
+                    known = math.prod(d for d in raw_s if d != -1)
+                    raw_s[raw_s.index(-1)] = size // known
                 out_shape = tuple(raw_s)
+                if math.prod(out_shape) != size:
+                    raise ValueError(f"{pfx}: {op} changes element count {x.shape} -> {out_shape}")
             elif op == "transpose":
                 d0 = int(node.attrs["dim0"])
                 d1 = int(node.attrs["dim1"])
@@ -442,6 +480,8 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             x = ctx.tensors[node.inputs[0]]
             n_heads = int(node.attrs["num_heads"])
             n_kv = int(node.attrs["num_kv_heads"])
+            if n_kv <= 0 or n_heads % n_kv or (len(x.shape) == 4 and x.shape[1] != n_kv):
+                raise ValueError(f"{pfx}: invalid attention heads {n_heads}/{n_kv} for {x.shape}")
             if n_heads == n_kv:
                 ctx.g.emit(f"{pfx}(noop)", module=module, inputs=[x.block_id])
                 ctx.tensors[node.outputs[0]] = TensorState(x.block_id, x.shape, x.dtype, requires_grad=x.requires_grad)
@@ -527,6 +567,8 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
         elif op == "silu_mul":
             gate = ctx.tensors[node.inputs[0]]
             up = ctx.tensors[node.inputs[1]]
+            if gate.shape != up.shape:
+                raise ValueError(f"{pfx}: incompatible gated projections {gate.shape}, {up.shape}")
             s_gate = ctx.g.temp(f"{pfx}.silu", ctx.nbytes(gate.shape, gate.dtype), module=module, inputs=[gate.block_id], shape=gate.shape, dtype=gate.dtype)
             out = ctx.g.temp(f"{pfx}.mul", ctx.nbytes(gate.shape, gate.dtype), module=module, inputs=[s_gate, up.block_id], shape=gate.shape, dtype=gate.dtype)
             ctx.tensors[node.outputs[0]] = TensorState(out, gate.shape, gate.dtype, requires_grad=gate.requires_grad or up.requires_grad)
@@ -535,6 +577,8 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
         elif op == "add":
             a = ctx.tensors[node.inputs[0]]
             b = ctx.tensors[node.inputs[1]]
+            if a.shape != b.shape and (ctx.plan.tp_size > 1 or ctx.plan.cp_size > 1):
+                raise ValueError(f"{pfx}: inconsistent local residual shapes {a.shape}, {b.shape}")
             inplace = bool(node.attrs.get("inplace", False))
             if inplace:
                 ctx.g.emit(f"{pfx}(inplace)", module=module, inputs=[a.block_id, b.block_id])
@@ -567,10 +611,22 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             v = ctx.tensors[node.inputs[2]]
             if len(q.shape) == 4:
                 b_sz, nh, s_len, _ = q.shape
+                if (len(k.shape) != 4 or len(v.shape) != 4 or k.shape[:3] != v.shape[:3]
+                        or b_sz != k.shape[0] or nh % k.shape[1] or q.shape[-1] != k.shape[-1]):
+                    raise ValueError(f"{pfx}: incompatible attention shapes {q.shape}, {k.shape}, {v.shape}")
+            elif len(q.shape) == 3:
+                b_sz, s_len, _ = q.shape
+                nh = int(node.attrs.get("num_heads", 1))
+                if (nh <= 0 or len(k.shape) != 3 or len(v.shape) != 3 or k.shape[:2] != v.shape[:2]
+                        or k.shape[0] != b_sz or any(t.shape[-1] % nh for t in (q, k, v))):
+                    raise ValueError(f"{pfx}: inconsistent packed attention shapes for {nh} heads")
             else:
                 b_sz = 1
                 s_len = q.shape[0]
                 nh = int(node.attrs.get("num_heads", 1))
+            # Attention produces one value vector per query head. Packed MLA
+            # can have a different value width from the query/key width.
+            out_shape = (*q.shape[:-1], v.shape[-1])
             lse_shape = (b_sz, nh, s_len)
             lse_id, out_id = ctx.g.emit(
                 f"{pfx}.flash",
@@ -578,15 +634,17 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
                 inputs=[q.block_id, k.block_id, v.block_id],
                 outputs=[
                     (f"{pfx}.softmax_lse", "activation", ctx.nbytes(lse_shape, "fp32"), lse_shape, "fp32"),
-                    (f"{pfx}.out", "activation", ctx.nbytes(q.shape, c_dt), q.shape, c_dt),
+                    (f"{pfx}.out", "activation", ctx.nbytes(out_shape, c_dt), out_shape, c_dt),
                 ],
             )
-            ctx.tensors[node.outputs[0]] = TensorState(out_id, q.shape, c_dt, requires_grad=True)
+            ctx.tensors[node.outputs[0]] = TensorState(out_id, out_shape, c_dt, requires_grad=True)
             saved = [tid for tid in (q.block_id, k.block_id, v.block_id, out_id, lse_id) if tid is not None]
 
         elif op == "cross_entropy":
             logits = ctx.tensors[node.inputs[0]]
             labels = ctx.tensors[node.inputs[1]]
+            if logits.shape[:-1] != labels.shape and logits.shape != labels.shape:
+                raise ValueError(f"{pfx}: logits and labels do not align: {logits.shape}, {labels.shape}")
             up_dt = ctx.resolve_dtype(str(node.attrs.get("upcast_dtype", "fp32")))
             rel_logits = bool(node.attrs.get("release_logits_before_backward", False))
             if rel_logits and logits.block_id is not None and logits.dtype != up_dt:
@@ -609,9 +667,13 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             hidden = ctx.tensors[node.inputs[0]]
             labels = ctx.tensors[node.inputs[1]]
             w_shape = ctx.effective_param_shape(node.params[0])
+            if hidden.shape[-1] != w_shape[1] or hidden.shape[:-1] != labels.shape:
+                raise ValueError(f"{pfx}: incompatible chunked loss inputs")
             tokens = max(1, ctx.numel(hidden.shape[:-1]))
             vocab = w_shape[0]
             tile_tokens = int(node.attrs.get("tile_tokens", 128))
+            if tile_tokens <= 0:
+                raise ValueError("tile_tokens must be positive")
             tile_n = min(tokens, tile_tokens)
             loss_id, tile_id = ctx.g.emit(
                 f"{pfx}.chunked_cce.forward",
@@ -624,6 +686,11 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             )
             ctx.tensors[node.outputs[0]] = TensorState(loss_id, (1,), "fp32", requires_grad=False)
             saved = [tid for tid in (hidden.block_id, labels.block_id, loss_id, tile_id) if tid is not None]
+            if node.attrs.get("_vocab_parallel"):
+                # Each token tile reduces the maximum, exponential sum and target logit.
+                for statistic in ("max", "sum", "target"):
+                    ctx.g.temp(f"tp.all_reduce.ce.{statistic}", tile_n * 4, module=module, inputs=[tile_id],
+                               category="comm_buffer", shape=(tile_n,), dtype="fp32", external=True)
             extra = {"tile_shape": (tile_n, vocab), "loss_id": loss_id}
 
         elif op == "square_mean_loss":
@@ -683,10 +750,16 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
         else:
             raise ValueError(f"Unsupported built-in op {op!r} in node {node.id!r}")
 
+        if ctx.g.auto_cp and op in ("cross_entropy", "chunked_cross_entropy", "square_mean_loss"):
+            ctx.g.emit(f"cp.all_reduce.loss.{pfx}", module=module, inputs=[ctx.tensors[node.outputs[0]].block_id],
+                       external=True)
         if op in MATRIX_OPS:
             bid = ctx.tensors[node.outputs[0]].block_id
             if bid is not None:
                 _matrix_scratch(ctx, node, "forward", ctx.g.blocks[bid].born_event)
+        if node.attrs.get("_tp_axis") == "row" or (op == "embedding" and node.attrs.get("_tp_axis") == "col"):
+            ctx.g.emit(f"tp.all_reduce.{pfx}", module=module, inputs=[ctx.tensors[node.outputs[0]].block_id],
+                       external=True)
         for rname in node.release_inputs_after_forward:
             t = ctx.tensors.get(rname)
             if t is not None and t.block_id is not None and not ctx.g.blocks[t.block_id].resident:
@@ -773,6 +846,8 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
                 inputs=[*state.saved_ids, *w_ids],
                 outputs=outs,
             )
+            if node.attrs.get("_vocab_parallel"):
+                ctx.g.emit("tp.all_reduce.ce.dx", module=module, inputs=[emitted[0]], external=True)
             ctx.accumulate_tensor_grad(node.inputs[0], emitted[0], module)
             step_g = 2 if dual_dw else 1
             for idx_g, (owner_name, unit_name, _, _) in enumerate(targets):
@@ -813,6 +888,27 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
     out_name = node.outputs[0]
     d_out = ctx.grads.pop(out_name, None)
     if d_out is None:
+        return
+
+    if op == "parallel_gather":
+        x = ctx.tensors[node.inputs[0]]
+        if x.requires_grad:
+            # CP consumes distinct queries on each rank. Replicated full-vocabulary
+            # losses in TP only need to select their own logit gradient shard.
+            action = "cp.reduce_scatter" if node.attrs["group"] == "cp" else "tp.split"
+            dx = ctx.g.temp(f"{action}.{node.id}", ctx.nbytes(x.shape, x.dtype), module=module,
+                            inputs=[d_out], category="comm_buffer", shape=x.shape, dtype=x.dtype, external=True)
+            ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+        return
+
+    if op == "expand":
+        x = ctx.tensors[node.inputs[0]]
+        if x.requires_grad:
+            dx = d_out
+            if ctx.numel(x.shape) != ctx.numel(ctx.tensors[out_name].shape):
+                dx = ctx.g.temp(f"{pfx}.sum_to_size", ctx.nbytes(x.shape, x.dtype), module=module,
+                                inputs=[d_out], shape=x.shape, dtype=x.dtype)
+            ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
         return
 
     if op in ("flatten", "view", "reshape", "transpose", "permute", "slice"):

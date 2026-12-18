@@ -590,6 +590,9 @@ class ModelGraphBuilder:
     def view(self, x: str, shape: Sequence[int], *, id: Optional[str] = None, out: Optional[str] = None) -> str:
         return self.op("view", id=id, inputs=(x,), attrs={"shape": list(shape)}, outputs=((out,) if out else ()))  # type: ignore[return-value]
 
+    def expand(self, x: str, shape: Sequence[int], *, id: Optional[str] = None, out: Optional[str] = None) -> str:
+        return self.op("expand", id=id, inputs=(x,), attrs={"shape": list(shape)}, outputs=((out,) if out else ()))  # type: ignore[return-value]
+
     def transpose(self, x: str, dim0: int, dim1: int, *, id: Optional[str] = None, out: Optional[str] = None) -> str:
         return self.op("transpose", id=id, inputs=(x,), attrs={"dim0": dim0, "dim1": dim1}, outputs=((out,) if out else ()))  # type: ignore[return-value]
 

@@ -46,7 +46,8 @@ def effective_shape_after_tp_ep(p: ParameterSpec, plan: TrainingPlan) -> Tuple[T
     eff_tp = rs.effective_tp_for_param(p, plan.tp_size)
     if eff_tp > 1 and p.tp_axis is not None:
         if p.tp_axis == "col":
-            shape[0] = math.ceil(shape[0] / eff_tp)
+            axis = 1 if p.is_expert else 0
+            shape[axis] = math.ceil(shape[axis] / eff_tp)
             rule_parts.append(f"TP_col/{eff_tp}")
         elif p.tp_axis == "row":
             axis = 1 if not p.is_expert else 2
@@ -533,7 +534,7 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
         unknowns.append("Vendor BLAS/CANN persistent context workspace not modeled unless base_runtime_bytes is configured.")
     unknowns.append("Allocator reserved caching/fragmentation overhead is not empirically fitted; only physical lower bound (>= allocated) is reported.")
     if plan.cp_size > 1:
-        unknowns.append("CP ring-attention communication buffers require explicit graph comm nodes if non-negligible.")
+        unknowns.append("CP dynamic communication is excluded from the static ledger. Check the simulated attention schedule.")
 
     return StaticLedger(
         rank=plan.rank,

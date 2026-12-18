@@ -1,8 +1,24 @@
 # 更新记录
 
+## 2026-12-18（存储引用与峰值复核）
+
+- [源码核验](docs/显存建模.md#动态存储的源码核验)增加缺行补读、跨函数引用追踪和网格维数检查。原生 FSDP2 按通信组持有关系释放分片，支持广播视图与反向求和。
+- 预设与事件程序都复核生命周期，单列与算子临时量重叠时的联合影响。[封存后回放](experiments/2026-12-18-high-peak-blind/README.md#修复后回放)与原盲测分开记录。
+
+## 2026-12-18（统一配置预测与自动寻优）
+
+- 提取[只接收训练配置的搜索接口](src/mempred/optimizer.py)，复用不变的图变换，区分约束冲突和暂时无法预测的候选。单次预测和搜索共同解析 `cp_comm_type`，记录 K/V 交换规则来源。识别 MindSpeed 的 `--context-parallel-algo`，将尚未建模的算法列入待处理项。
+- 单次预测与搜索共用[配置变换](src/mempred/configuration.py)和[并行推导](src/mempred/parallel.py)。移除搜索器专有的 TP、CP 通信节点前置检查，补充本地视图、通信生命周期、专家投影分片及形状校验。
+- 通用入口支持自动搜索、源码与签名输入、单个候选重放。增加[逐卡事件与峰值一致性测试](tests/test_parallel_prediction.py)。模型训练入口兼容性单独标记，未做多卡真机验证。
+
+## 2026-12-18（训练配置搜索与导出）
+
+- [配置搜索](docs/显存建模.md#按峰值归因搜索训练配置)加入目标能力约束、主机预算、逐卡常驻下界剪枝、并行与算子候选、三种推荐和可复核配置导出。
+- 新增[稠密 Qwen3 规划入口](skills/npu-memory-modeling/scripts/search_qwen3.py)与[单机训练入口](skills/npu-memory-modeling/scripts/train_qwen3.py)。已做离线搜索与配置检查，未做目标 NPU 训练或性能验证。
+
 ## 2026-12-18（预测、源码覆盖和算子分配）
 
-- 增加[高峰值盲测逐例对账](evidence/2026-12-18-high-peak-blind/report.md)，核验预测包、封存摘要和实测配置，记录 [MiniMax-M2.5 归约分片与嵌入反向的重叠](experiments/2026-12-18-high-peak-blind/README.md)。
+- 完成 [33 例高峰值盲测逐例对账](evidence/2026-12-18-high-peak-blind/report.md)，核验预测包、封存摘要和实测配置，记录 [Kimi-K2 临时量与 MiniMax-M2.5 归约分片的生命周期](experiments/2026-12-18-high-peak-blind/README.md)。
 
 - 将[历史验证记录](evidence/2026-12-18-validation-archive/validation_matrix.md)移出预测 Skill，断开历史基准入口和间接答案链接。旧验证记录仅供封存后对账。增加预测包文件清单、内容摘要、链接范围和命令隔离测试。
 - 修正工作区回退量比较、批量推导、符号精度和示例脚本工作目录。区分仅依赖函数名的候选与有来源的调用入口，明确自定义放置方案采用的调度。
