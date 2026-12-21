@@ -158,6 +158,8 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     search.add_argument("--entry", help="Training function to inspect")
     search.add_argument("--evidence-root", type=Path, default=Path("."))
     search.add_argument("--budget", type=int, help="Stop after this many successful candidate evaluations")
+    search.add_argument("--resume-from", type=Path, help="Reuse a matching search report, with cumulative budget")
+    search.add_argument("--stop-on-unresolved", action="store_true", help="Save and pause at the first missing rule")
     search.add_argument("--top-k", type=int, default=5)
     search.add_argument("--out", type=Path, required=True, help="New JSON report, including the winning graph and plan")
 
@@ -243,7 +245,8 @@ def main(argv=None, *, include_benchmarks=True) -> int:
                 host_capacity_bytes=int(args.host_capacity_gib * GIB) if args.host_capacity_gib is not None else None,
                 capabilities=_read(args.capabilities) if args.capabilities else None, prune=not args.no_prune,
                 capacity_bytes=int(args.capacity_gib * GIB) if args.capacity_gib is not None else None,
-                budget=args.budget, top_k=args.top_k,
+                budget=args.budget, top_k=args.top_k, stop_on_unresolved=args.stop_on_unresolved,
+                resume_from=_read(args.resume_from) if args.resume_from else None,
             )
             report["assumptions"].extend(notes)
             if args.export_dir:
@@ -254,6 +257,10 @@ def main(argv=None, *, include_benchmarks=True) -> int:
             parser.error(str(exc))
         print(f"Evaluated {report['evaluated']}, rejected {report['rejected']}, pruned {report['pruned']}, unresolved {report['unresolved']}, remaining {report['remaining']}")
         print(f"Search report: {args.out} ({report['stop_reason']})")
+        if report["stop_reason"] == "unresolved_pause":
+            pending = report["history"][report["unresolved_ids"][0]]
+            print(f"Paused at #{pending['id']}: {pending['unresolved']}", file=sys.stderr)
+            return 2
         best = report["best"]
         if best is None:
             print("No feasible configuration among evaluated candidates.", file=sys.stderr)

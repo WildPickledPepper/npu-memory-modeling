@@ -288,3 +288,53 @@ def test_literal_trainer_workload_without_execution(model, tmp_path):
     assert plan.compute_dtype == "fp16" and plan.grad_accum_steps == 3
     with pytest.raises(ValueError, match="Conflicting training precision"):
         resolve_workload(model, {"compute_dtype": "bf16"}, 4, None, tmp_path, None, "trainer.py", "train")
+
+
+def test_gradient_and_change_size_in_priorities():
+    from mempred.search import _priority
+    row = {"peak_bytes": 1024, "trigger": {"by_category_bytes": {
+        "gradient": 128, "full_grad": 256, "activation": 512}}}
+    assert _priority(row, "fsdp_size", 2, 8)[0] < _priority(row, "fsdp_size", 2, 4)[0] < 1024
+    assert _priority(row, "micro_batch", 4, 1)[0] < _priority(row, "micro_batch", 4, 2)[0]
+    assert (_priority(row, "checkpoint", (), ("a", "b"), layers=2)[0]
+            < _priority(row, "checkpoint", (), ("a",), layers=2)[0])
+
+
+def test_auto_resume_checks_workload_and_recovers_order(model):
+    start = search_configurations(model, base(), space="auto", budget=3)
+    saved = json.loads(json.dumps(start))
+    result = search_configurations(model, base(), space="auto", budget=10, resume_from=saved)
+    fresh = search_configurations(model, base(), space="auto", budget=10)
+    assert result["reused"] == 3 and result["screened"] > 0
+    assert result["history"] == fresh["history"]
+    assert result["recommendations"] == fresh["recommendations"]
+    with pytest.raises(ValueError, match="same workload"):
+        search_configurations(model, replace(base(), optimizer="sgd"), space="auto", resume_from=saved)
+
+
+def test_resume_cli_preserves_report_and_simulation_budget(tmp_path, model):
+    path = tmp_path / "model.json"
+    path.write_text(json.dumps(model))
+    first, second = tmp_path / "first.json", tmp_path / "second.json"
+    args = ["search", "--model-graph", str(path), "--cards", "4", "--auto"]
+    assert main([*args, "--budget", "2", "--out", str(first)]) == 0
+    before = first.read_bytes()
+    assert main([*args, "--budget", "4", "--resume-from", str(first), "--out", str(second)]) == 0
+    report = json.loads(second.read_bytes())
+    assert report["evaluated"] == 4 and report["reused"] == 2 and before == first.read_bytes()
+
+
+def test_cli_pause_on_unresolved(tmp_path, model):
+    for tensor in model["inputs"]:
+        tensor["shape"][1] = 2
+    graph = tmp_path / "graph.json"
+    graph.write_text(json.dumps(model))
+    space = tmp_path / "space.json"
+    space.write_text(json.dumps({"cp_size": [2], "cp_comm_type": ["p2p"]}))
+    out = tmp_path / "paused.json"
+    code = main(["search", "--model-graph", str(graph), "--cards", "4", "--space", str(space),
+                 "--stop-on-unresolved", "--out", str(out)])
+    assert code == 2
+    report = json.loads(out.read_bytes())
+    assert report["stop_reason"] == "unresolved_pause" and report["unresolved_ids"] == [0]
+    assert report["history"][0]["choice"]["cp_comm_type"] == "p2p"

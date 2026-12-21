@@ -1,5 +1,6 @@
 """Search is independent of model, hardware and graph representation."""
 from itertools import product
+import json
 
 import pytest
 
@@ -71,3 +72,140 @@ def test_predictor_errors_propagate():
         optimize_configurations({}, {}, lambda _: -1)
     with pytest.raises(TypeError, match="new prediction fields"):
         optimize_configurations({}, {}, lambda _: {"peak_bytes": 1, "choice": {}})
+
+
+def test_prefilter_uses_fixed_fields_and_keeps_disconnected_islands():
+    calls = []
+
+    def predict(config):
+        calls.append(config)
+        return 100 - config["x"]
+
+    report = optimize_configurations(
+        {"total": 2}, {"x": [0, 1, 2], "y": [0, 1, 2]}, predict,
+        is_valid=lambda c: c["x"] + c["y"] == c["total"] or "bad sum")
+    assert report["complete"] and report["best"]["choice"] == {"x": 2, "y": 0}
+    assert len(calls) == report["predict_calls"] == 3
+    assert report["screened"] == report["prefiltered"] == report["rejected"] == 6
+    assert all(x.get("rejected", "bad sum") == "bad sum" for x in report["history"])
+
+
+@pytest.mark.parametrize("greybox", [False, True])
+def test_feedback_deprioritizes_a_failed_change_in_another_context(greybox):
+    def predict(c):
+        return 1000 - 200 * c["b"] - 100 * c["c"]
+
+    def priority(row, key, old, new):
+        saving = {"a": 120, "b": 110, "c": 100}[key] if new else 0
+        return row["peak_bytes"] - saving, saving
+
+    report = optimize_configurations({}, dict.fromkeys("abc", [0, 1]), predict, budget=4,
+                                     priority_fn=priority if greybox else None)
+    assert [r["changed_axis"] for r in report["history"]] == [None, "a", "b", "c"]
+    assert report["best"]["peak_bytes"] == 700
+    assert {f["axis"]: f["mean_saving_bytes"] for f in report["feedback"]} == {"a": 0, "b": 200, "c": 100}
+
+
+def test_reusable_resolution_is_scoped_and_recomputes_every_point():
+    calls = []
+    resolutions = []
+
+    def predict(config):
+        def simulate():
+            raise UnmodeledConfiguration("missing decomposition")
+        return DeferredPeak({"source": "old"}, simulate)
+
+    def resolve(config, error):
+        family = config["family"]
+        resolutions.append(family)
+        assert str(error) == "missing decomposition"
+
+        def replacement(c):
+            assert c["family"] == family
+            calls.append(c)
+            return {"source": family, "peak_bytes": family * 100 + c["width"]}
+        return replacement
+
+    r = optimize_configurations({}, {"family": [2, 1], "width": [3, 1, 2]}, predict,
+                                resolve=resolve, mechanism_key=lambda c: c["family"])
+    assert sorted(resolutions) == [1, 2] and len(calls) == r["evaluated"] == 6
+    assert r["best"]["peak_bytes"] == 101 and r["predict_calls"] == 8
+    assert all(row["source"] == row["choice"]["family"] for row in r["history"])
+
+
+def test_resume_after_external_resolution_retries_only_missing_points():
+    fixed = {"cards": 4}
+    space = {"runtime": ["known", "custom"], "layers": [(), ("a",)]}
+    calls = []
+
+    def first(config):
+        if config["runtime"] == "custom":
+            raise UnmodeledConfiguration("unknown runtime")
+        return 100
+
+    pause = optimize_configurations(fixed, space, first, stop_on_unresolved=True)
+    assert pause["stop_reason"] == "unresolved_pause" and pause["unresolved_ids"] == [1]
+    saved = json.loads(json.dumps(pause))
+
+    def predict(config):
+        calls.append(config)
+        return 100 if config["runtime"] == "known" else 50 + len(config["layers"])
+
+    resumed = optimize_configurations(fixed, space, predict, resume_from=saved)
+    assert resumed["complete"] and resumed["reused"] == 1 and len(calls) == 3
+    assert calls[0]["runtime"] == "custom" and calls[0]["layers"] == ()
+    assert resumed["best"]["peak_bytes"] == 50
+    assert saved == json.loads(json.dumps(pause))
+    with pytest.raises(ValueError, match="same workload"):
+        optimize_configurations({"cards": 8}, space, predict, resume_from=saved)
+    saved["history"][0]["peak_bytes"] = 1
+    with pytest.raises(ValueError, match="modified"):
+        optimize_configurations(fixed, space, predict, resume_from=saved)
+
+
+def test_resolution_failure_pauses_without_retry_loop():
+    def missing(config):
+        raise UnmodeledConfiguration("need rule")
+
+    result = optimize_configurations({}, {}, missing, stop_on_unresolved=True, resolve=lambda c, e: missing)
+    assert result["predict_calls"] == 2 and result["unresolved"] == 1 and not result["complete"]
+
+
+def test_resume_budget_is_cumulative_and_reconstructs_feedback():
+    space = dict.fromkeys("abcd", [1, 0, 2])
+
+    def predict(config):
+        return 100 + sum(i * v for i, v in enumerate(config.values()))
+
+    partial = optimize_configurations({}, space, predict, budget=9)
+    resumed = optimize_configurations({}, space, predict, resume_from=partial, budget=17)
+    fresh = optimize_configurations({}, space, predict, budget=17)
+    assert resumed["history"] == fresh["history"]
+    assert resumed["reused"] == 9 and resumed["predict_calls"] == 8
+    with pytest.raises(ValueError, match="cumulative"):
+        optimize_configurations({}, space, predict, resume_from=partial, budget=8)
+
+
+def test_linked_changes_are_not_credited_to_one_axis():
+    result = optimize_configurations({}, {"a": [0, 1], "b": [0, 1]}, lambda c: 100 - 50 * c["a"] * c["b"],
+                                     linked=lambda c: [("a", (1, 1))], budget=2)
+    assert result["best"]["peak_bytes"] == 50
+    assert result["feedback"] == []
+
+
+def test_resume_across_unresolved_and_filtered_points():
+    def predict(config):
+        if config["x"] == config["y"] == 0:
+            raise UnmodeledConfiguration("needs support")
+        return 100
+
+    def valid(c):
+        return c["x"] == c["y"]
+
+    space = {"x": [0, 1], "y": [0, 1]}
+    partial = optimize_configurations({}, space, predict, is_valid=valid)
+    result = optimize_configurations({}, space, lambda c: 90, is_valid=valid, resume_from=partial)
+    assert result["complete"] and result["reused"] == 1 and result["predict_calls"] == 1
+    assert result["best"]["peak_bytes"] == 90 and result["prefiltered"] == 2
+    with pytest.raises(ValueError, match="Feasibility"):
+        optimize_configurations({}, space, predict, is_valid=lambda c: True, resume_from=partial)

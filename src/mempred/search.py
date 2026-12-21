@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
-from .optimizer import DeferredPeak, InvalidConfiguration, UnmodeledConfiguration, optimize_configurations
 
 from .config import TrainingPlan
 from .engine import _simulate
 from .configuration import (_AXES, _BOOL, _SIZES, _PREFETCH, _data_parallel,
                             _positive, checkpoint_names, prepare_configuration)
 from .ir import ModelGraphSpec
+from .optimizer import DeferredPeak, InvalidConfiguration, UnmodeledConfiguration, optimize_configurations
 from .parallel import cp_policy
 from .static_model import compute_static_ledger
 
@@ -241,10 +241,35 @@ def _evaluate(graph, plan, framework_factory, placements):
     }
 
 
-def _priority(row, key, old, new):
+def _topology_check(choice, plan, total, batch):
+    """Cheap necessary conditions only. The predictor still validates every survivor."""
+    pp = choice.get("pp_size", plan.pp_size)
+    width = pp * choice.get("tp_size", plan.tp_size) * choice.get("cp_size", plan.cp_size)
+    dp, remainder = divmod(plan.world_size, width)
+    if remainder:
+        return "Model parallel size must divide card count"
+    if total % (dp * choice.get("micro_batch", batch)):
+        return "Global batch must be divisible by DP size times micro_batch"
+    shard = choice.get("fsdp_size", plan.fsdp_size)
+    if "fsdp_size" not in choice and plan.sharding_strategy in ("fsdp2", "hsdp") and dp != _data_parallel(plan):
+        shard = math.gcd(dp, shard)
+    ep = choice.get("ep_size", plan.ep_size)
+    if dp % shard or dp % ep or (ep > 1 and shard > 1 and shard % ep):
+        return "DP must divide into whole shard and expert groups; EP must fit within sharded groups"
+    if "pp_schedule" in choice and (pp == 1) != (choice["pp_schedule"] == "none"):
+        return "Pipeline schedule must match pp_size"
+    if pp == 1 and choice.get("pp_cuts") in ("earlier", "later"):
+        return "Relative stage cuts require multiple pipeline stages"
+    if choice.get("activation_offload", plan.activation_offload) and choice.get("checkpoint") == ():
+        return "Activation offload requires checkpointed blocks"
+    return True
+
+
+def _priority(row, key, old, new, *, layers=None):
     """Use bytes exposed to a change for scheduling only. Never prune on this estimate."""
     cats = row["trigger"]["by_category_bytes"]
-    state = ("weight", "master", "moment", "grad_shard", "grad_buffer", "optimizer_temp")
+    state = ("weight", "master", "moment", "grad_shard", "grad_buffer", "optimizer_temp",
+             "gradient", "full_grad")
     active = ("activation", "checkpoint", "input", "workspace", "logits", "loss_buf")
     gathered = ("comm_buffer", "gathered_weight", "staging")
     targets = {
@@ -280,12 +305,21 @@ def _priority(row, key, old, new):
     else:
         direction = new > old
     exposed = sum(cats.get(c, 0) for c in targets[key]) if direction else 0
-    return row["peak_bytes"] - exposed, exposed
+    saving = exposed
+    if exposed and key in ("tp_size", "cp_size", "pp_size", "ep_size", "fsdp_size"):
+        saving = exposed * (new - old) // new
+    elif exposed and key == "checkpoint" and layers:
+        # Allow one block of live activations during recomputation.
+        saving = exposed * (len(new) - len(old)) // (layers - len(old) + 1)
+    elif exposed and old and key in (*_PREFETCH, "micro_batch", "wrap_blocks", "loss_tile_tokens"):
+        saving = exposed * (old - new) // old
+    return row["peak_bytes"] - saving, exposed
 
 
 def search_configurations(model_graph, plan=None, *, cards=None, global_batch=None, space=None,
                           capacity_bytes=None, budget=None, top_k=5, framework_factory=None,
-                          host_capacity_bytes=None, prune=True, capabilities=None, allow_offload=False):
+                          host_capacity_bytes=None, prune=True, capabilities=None, allow_offload=False,
+                          resume_from=None, stop_on_unresolved=False, context_id=None):
     """Minimize the largest per-rank allocated peak in a finite space, without training."""
     _positive("top_k", top_k)
     if host_capacity_bytes is not None:
@@ -452,9 +486,20 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                 # One seed per family. Avoid filling the budget with large groups.
                 seeded.add(axis)
 
+    layers = len(checkpoint_names(graph, "all"))
+
+    def priority(row, key, old, new):
+        return _priority(row, key, old, new, layers=layers)
+
+    if resume_from is not None and framework_factory and context_id is None:
+        raise ValueError("Supply a stable context_id when resuming with a custom framework_factory")
+    context = [raw, _plan_dict(plan), total, host_capacity_bytes, capabilities, automatic,
+               framework_factory is not None, context_id]
     report = optimize_configurations(
         {}, axes, predict, budget=budget, capacity_bytes=capacity_bytes, top_k=top_k, prune=prune,
-        attempt_limit=max(128, 16 * budget) if automatic else None, priority_fn=_priority, linked=linked, seeds=seeds)
+        attempt_limit=max(128, 16 * budget) if automatic else None, priority_fn=priority, linked=linked, seeds=seeds,
+        is_valid=lambda choice: _topology_check(choice, plan, total, batch),
+        resume_from=resume_from, stop_on_unresolved=stop_on_unresolved, context_id=context)
     report.update({
         "workload": {"sequence_length": graph.dims.get("S"), "trainable_scope": plan.trainable_scope,
                      "optimizer": plan.optimizer, "compute_dtype": plan.compute_dtype,
