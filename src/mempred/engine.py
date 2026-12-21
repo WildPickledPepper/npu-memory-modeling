@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .config import TrainingPlan
+from .execution_policy import resolve_execution
 from .mesh import resolve_mesh
 from .parallel import lower_parallel
 from .review import review_inputs
@@ -22,6 +23,7 @@ from .frameworks import (
     get_framework_profile,
 )
 from .frameworks.program import ProgramRuntime
+from .frameworks.pytorch_fsdp1 import FSDP1Runtime
 from .graph import MemoryGraph
 from .ir import ModelGraphSpec, ModuleBlock
 from .ops import GraphExecContext, OpSavedState, TensorState, emit_backward, emit_forward
@@ -463,6 +465,13 @@ def _simulate(
     graph_spec = _graph_with_contract(graph_spec, plan, facts)
     audit = review_inputs(graph_spec, plan, framework_spec, facts, evidence_root, source_lookup, report_profile)
     audit["purpose"] = "diagnostic"
+    plan = resolve_execution(plan, graph_spec.manifest, facts, evidence_root, audit["assumptions"])
+    report_profile["runtime_spec"] = plan.resolved_runtime_spec().to_dict()
+    if framework_spec and plan.effective_persistent_grad_buffer and plan.main_grad_dtype == "fp32":
+        for event in framework_spec.data["rules"].get("before_optimizer", []):
+            if event["action"] == "allocate" and event["category"] == "gradient" and event["dtype"] == "fp32":
+                audit["warnings"].append(f"{event['name']}: explicit FP32 allocation alongside FP32 main_grad. "
+                                         "Verify .float() creates new storage or alias main_grad instead.")
     backend = dict(plan.backend or {})
     for key, fact in (facts or {}).get("derived", {}).items():
         if key.startswith("backend:"):
@@ -526,7 +535,7 @@ def _simulate(
 def _simulate_events(graph_spec, plan, framework_spec, backend):
     """Execute a checked baseline or an internal change to its release schedule."""
     profile = get_framework_profile(plan.framework_profile, plan.runtime_spec)
-    rs = profile.default_runtime_spec
+    rs = plan.resolved_runtime_spec()
     if plan.activation_offload and not any(b.checkpoint for b in graph_spec.blocks):
         raise ValueError("activation_offload=True requires at least one checkpoint=True ModuleBlock in ModelGraphSpec")
 
@@ -541,6 +550,12 @@ def _simulate_events(graph_spec, plan, framework_spec, backend):
     args = (g, graph_spec.manifest, plan, ledger, units)
     if framework_spec is not None:
         unit_rt = ProgramRuntime(*args, spec=framework_spec, hooks=hooks)
+    elif plan.framework_profile == "pytorch_2.10_fsdp1":
+        if plan.fsdp_root_unit is not None and plan.fsdp_root_unit not in units:
+            raise ValueError("fsdp_root_unit must name an active FlatParameter group")
+        g.backend.assumptions["FSDP1: one flat handle per module group, per-parameter shard padding "
+                              "approximates flat alignment. Root=" + str(plan.fsdp_root_unit)] = None
+        unit_rt = FSDP1Runtime(*args, hooks=hooks)
     else:
         unit_rt = FSDP2Runtime(*args, hooks=hooks, eager_sharded_reduction=profile.eager_sharded_reduction)
     opt_rt = OptimizerRuntime(g, graph_spec.manifest, plan, ledger, hooks=hooks)

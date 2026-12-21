@@ -426,6 +426,9 @@ def main(argv=None, *, include_benchmarks=True) -> int:
 
     if args.cmd == "static":
         manifest = ModelManifest.from_json(args.model_graph)
+        from .execution_policy import resolve_execution
+        notes = []
+        plan = resolve_execution(plan, manifest, facts, root, notes)
         ledger = compute_static_ledger(manifest, plan)
         msum = manifest.summary()
         raw_out = ledger.to_dict()
@@ -440,7 +443,7 @@ def main(argv=None, *, include_benchmarks=True) -> int:
             "resident_steady_gib": round(ledger.resident_steady_bytes / GIB, 4),
             "cpu_resident_gib": round(ledger.cpu_resident_bytes / GIB, 4),
         }
-        payload = {"summary": summary, **raw_out}
+        payload = {"summary": summary, "assumptions": notes, **raw_out}
         if facts is not None:
             payload["facts"] = facts
         if args.compact:

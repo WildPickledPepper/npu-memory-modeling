@@ -7,6 +7,7 @@ from .engine import _graph_with_contract, _simulate, _simulate_events
 from .framework_spec import FrameworkSpec, _digest
 from .lifetime_review import joint_impacts, preset_variants
 from .mesh import resolve_mesh
+from .execution_policy import resolve_execution
 
 
 def _candidates(plan, facts, program):
@@ -136,6 +137,7 @@ def check_release_sensitivity(
                                           evidence_root=evidence_root)
     backend = result.framework_profile["audit"]["backend"]
     graph = _graph_with_contract(graph, plan, facts)
+    plan = resolve_execution(plan, graph.manifest, facts, evidence_root, [])
 
     def summary(pk):
         return {"peak_bytes": pk["peak_bytes"], "phase": pk["phase"], "op": pk["op"]}

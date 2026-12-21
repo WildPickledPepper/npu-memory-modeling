@@ -1,4 +1,5 @@
 """One evidence pass for preset, custom and program-based training plans."""
+import json
 from pathlib import Path
 
 from .facts import apply_facts, audit_graph, pending_questions, verify_facts
@@ -36,6 +37,8 @@ def review_framework(plan, spec, facts, root):
         audit = {"source_analysis": info, "source_hashes": facts.get("files", {}),
                  "semantic_proof": False, "warnings": [], "evidence": {},
                  "assumptions": [schedule]}
+    audit["comparison_inputs"] = comparison_inputs(plan, facts, root)
+    audit["warnings"].extend(audit["comparison_inputs"]["issues"])
     info = audit["source_analysis"]
     if spec is None and plan.framework_profile == "pytorch_2.10_fsdp2":
         plan = resolve_mesh(plan, facts)
@@ -61,6 +64,36 @@ def review_framework(plan, spec, facts, root):
                                 for q in audit["pending_questions"])
     audit["assumptions"].extend(f"No automatic extra allocation for unbound candidate: {q}" for q in info["pending"])
     return audit
+
+
+def comparison_inputs(plan, facts, root):
+    """Flag incomplete or contradictory workload evidence before running the simulator."""
+    request = facts.get("request", {})
+    index, config = request.get("case_index"), request.get("config")
+    issues = []
+    if index:
+        rows = json.loads(read_complete(_file(root, index), facts["files"][index]))
+        case = next(row for row in rows if str(row["id"]) == str(request["case_id"]))
+        for key in ("grad_accum_steps", "world_size"):
+            if key in case and case[key] != getattr(plan, key):
+                issues.append(f"{key}={getattr(plan, key)} differs from index {case[key]}")
+        devices = case.get("physical_device_ids")
+        ranks = case.get("ranks")
+        if isinstance(ranks, list) and plan.rank not in ranks:
+            issues.append(f"rank {plan.rank} missing from index")
+        elif isinstance(devices, list) and isinstance(ranks, list):
+            i = ranks.index(plan.rank)
+            if i >= len(devices) or devices[i] != plan.device_id:
+                issues.append(f"rank {plan.rank} / device {plan.device_id} differs from index")
+    elif config:
+        cfg = json.loads(read_complete(_file(root, config), facts["files"][config]))
+        if "case_id" in cfg:
+            issues.append("Case configuration supplied without --case-index and --case-id")
+    micro = facts.get("derived", {}).get("cli:num_microbatches")
+    if micro and not plan.inference_only and micro["value"] != plan.grad_accum_steps:
+        issues.append(f"grad_accum_steps={plan.grad_accum_steps} differs from CLI {micro['value']}")
+    return {"index": index, "case_id": request.get("case_id"), "issues": issues,
+            "indexed_workload_consistent": bool(index) and not issues}
 
 
 def review_inputs(graph, plan, spec, facts, root, lookup, profile):

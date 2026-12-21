@@ -18,7 +18,7 @@ _FIELDS = {
     "world_size", "fsdp_size", "fsdp_mesh_ndim", "tp_size", "pp_size", "cp_size", "cp_comm_type", "ep_size",
     "grad_accum_steps", "zero_grad_set_to_none", "reshard_after_forward",
     "weight_dtype", "compute_dtype", "master_dtype", "moment_dtype", "grad_dtype",
-    "reduce_dtype", "cpu_offload_params", "cpu_offload_optimizer", "amsgrad",
+    "main_grad_dtype", "gradient_as_bucket_view", "reduce_dtype", "cpu_offload_params", "cpu_offload_optimizer", "amsgrad",
     "async_reduce_scatter_overlap",
 }
 _OBSERVED_CONFIG_KEYS = ("fwd_prefetch", "bwd_prefetch", "micro_batches_fill_drain")

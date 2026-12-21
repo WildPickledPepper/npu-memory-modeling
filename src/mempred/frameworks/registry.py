@@ -33,6 +33,15 @@ class FrameworkProfile:
 
 
 _PROFILES: Dict[str, FrameworkProfile] = {
+    "pytorch_2.10_fsdp1": FrameworkProfile(
+        profile_id="pytorch_2.10_fsdp1", framework="PyTorch", version="2.10",
+        implicit_backward_window=1,
+        source_references=("torch/distributed/fsdp/_flat_param.py", "torch/distributed/fsdp/_runtime_utils.py"),
+        semantics_notes="One FlatParameter per unit. Root retains gathered storage. "
+                        "reshard_after_forward selects FULL_SHARD or SHARD_GRAD_OP.",
+        default_runtime_spec=RuntimeSpec(profile_id="pytorch_2.10_fsdp1", framework="PyTorch", version="2.10",
+                                         persistent_grad_buffer=False, release_backward_ag_after_copy=False),
+    ),
     "pytorch_2.10_fsdp2": FrameworkProfile(
         profile_id="pytorch_2.10_fsdp2",
         implicit_backward_window=1,
@@ -94,8 +103,8 @@ _PROFILES: Dict[str, FrameworkProfile] = {
             "torch/optim/adamw.py",
         ),
         semantics_notes=(
-            "Replicated parameters with persistent Reducer gradient buckets (gradient_as_bucket_view=True by default); "
-            "set runtime_spec.separate_param_grad_copy=True when gradient_as_bucket_view=False."
+            "Replicated parameters with persistent Reducer gradient buckets (preset assumes gradient_as_bucket_view=True); "
+            "set gradient_as_bucket_view=False for separate param.grad copies."
         ),
         default_runtime_spec=RuntimeSpec(
             profile_id="pytorch_2.x_ddp",

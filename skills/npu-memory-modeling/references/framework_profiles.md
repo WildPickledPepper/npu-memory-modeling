@@ -10,9 +10,10 @@ Use these profiles for explicit baselines. For a different lifecycle, read the t
 
 | `profile_id` | Open-Source Basis | Exact Default `RuntimeSpec` Primitives |
 |---|---|---|
+| `pytorch_2.10_fsdp1` | `torch/distributed/fsdp/_flat_param.py`, `_runtime_utils.py` | One module group per FlatParameter, single gathered storage. Set `fsdp_root_unit` for the outer handle. |
 | `pytorch_2.10_fsdp2` | `torch/distributed/fsdp/_fully_shard/_fsdp_param_group.py`, `_fsdp_collectives.py` | `persistent_grad_buffer=false`, `keep_comm_buffer_on_noreshard=false`, `defer_dp_allreduce_to_root=null` (auto-True for HSDP `dp_replicas > 1` on both pure-NPU and CPU offload). |
 | `pytorch_2.x_single` | `torch/autograd/graph.py`, `torch/optim/adamw.py` | Single-card eager execution (`persistent_grad_buffer=null` -> obeys `zero_grad_set_to_none`); `foreach_1x` per-param `_foreach_sqrt` temps. |
-| `pytorch_2.x_ddp` | `torch/nn/parallel/distributed.py`, `c10d/reducer.cpp` | `persistent_grad_buffer=true`, `separate_param_grad_copy=false` (matches default `DDP(gradient_as_bucket_view=True)`). |
+| `pytorch_2.x_ddp` | `torch/nn/parallel/distributed.py`, `c10d/reducer.cpp` | `persistent_grad_buffer=true`, `separate_param_grad_copy=false` (preset assumes bucket views unless overridden or inferred). |
 | `deepspeed_zero1` | `deepspeed/runtime/zero/stage_1_and_2.py` | `opt_shard` via `sharding_strategy="zero1"`, `persistent_grad_buffer=false`, `optimizer_temp_mode="flat_single_2x_plus_fp32_grad"`. |
 | `deepspeed_zero2` | `deepspeed/runtime/zero/stage_1_and_2.py` | `grad+opt` sharded via `sharding_strategy="zero2"`, `persistent_grad_buffer=false`, `optimizer_temp_mode="flat_single_2x_plus_fp32_grad"`. |
 | `deepspeed_zero3` | `deepspeed/runtime/zero/partition_parameters.py`, `stage3.py` | `weight+grad+opt` sharded, `persistent_grad_buffer=true`, `optimizer_temp_mode="flat_single_2x_plus_fp32_grad"` (declare `reduce_bucket_size * 2` in `resident_buffers`). |
@@ -21,7 +22,7 @@ Use these profiles for explicit baselines. For a different lifecycle, read the t
 
 ## 2. How to Compose `RuntimeSpec` for Unseen Frameworks & Custom Scripts
 
-When encountering a framework not in the table above (e.g., **PyTorch FSDP1**, **HuggingFace Accelerate**, **Megatron-LM / MindSpeed-LLM**, **Partial FFN-Only TP**, or a custom internal runtime), inspect the trainer's source code and answer the 6 questions below to build a `RuntimeSpec` JSON:
+When encountering a framework not in the table above (e.g., **HuggingFace Accelerate**, **Megatron-LM / MindSpeed-LLM**, **Partial FFN-Only TP**, or a custom internal runtime), inspect the trainer's source code and answer the 6 questions below to build a `RuntimeSpec` JSON:
 
 ### Q1. Which tensors are sharded (`weight` / `grad` / `opt` / partial `TP`)?
 - Global sharding overrides: `param_shard_mode`, `grad_shard_mode`, `opt_shard_mode` (`"auto" | "replicated" | "fsdp"`).
@@ -34,7 +35,7 @@ When encountering a framework not in the table above (e.g., **PyTorch FSDP1**, *
   ```
 
 ### Q2. Which gradient buffers or communication pools stay resident (`Y4` / `Y6`)?
-- `persistent_grad_buffer: true` puts local gradient buffers into `Y4_grad_buffer` across steps even when `zero_grad(set_to_none=True)` runs (e.g. DDP Reducer buckets, FSDP1 `FlatParameter` sharded grad, DeepSpeed ZeRO-3 partitioned grad, Megatron FP32 `main_grad`).
+- `persistent_grad_buffer: true` puts local gradient buffers into `Y4_grad_buffer` across steps even when `zero_grad(set_to_none=True)` runs (e.g. DDP Reducer buckets, DeepSpeed ZeRO-3 partitioned grad, Megatron FP32 `main_grad`).
 - `resident_buffers`: declare fixed-size framework buffers from trainer config into `Y6_other_buffer`:
   ```json
   "resident_buffers": [
@@ -79,11 +80,11 @@ When encountering a framework not in the table above (e.g., **PyTorch FSDP1**, *
 
 | Scenario | Declarative `TrainingPlan` + `RuntimeSpec` Settings |
 |---|---|
-| **PyTorch FSDP1 (`FULL_SHARD`)** | `framework_profile="custom:fsdp1_full"`, `sharding_strategy="fsdp2"`, `reshard_after_forward=true`, `reduce_dtype="bf16"`, `runtime_spec={"param_shard_mode": "fsdp", "grad_shard_mode": "fsdp", "opt_shard_mode": "fsdp", "persistent_grad_buffer": true}` |
+| **PyTorch FSDP1 (`FULL_SHARD`)** | `framework_profile="pytorch_2.10_fsdp1"`, `sharding_strategy="fsdp1"`, `reshard_after_forward=true`. Group all parameters owned by the outer wrapper under the same `fsdp_root_unit`. Use actual reduction precision. |
 | **PyTorch FSDP1 (`SHARD_GRAD_OP`)** | Same as `FULL_SHARD` except `reshard_after_forward=false` (`param_shard_mode="fsdp"`, weights remain sharded at steady step base!) |
 | **HuggingFace Accelerate (DDP)** | `framework_profile="custom:accelerate_ddp"`, `sharding_strategy="ddp"`, `runtime_spec={"persistent_grad_buffer": true, "separate_param_grad_copy": true}` |
 | **Partial FFN-Only TP=4** | `tp_size=4`, `sharding_strategy="none"`, `runtime_spec={"tp_default_all_params": false, "tp_rules": [{"pattern": "mlp", "match_field": "role", "tp_size": 4}]}` |
-| **Megatron / MindSpeed BF16 + DistOpt** | `framework_profile="custom:megatron_distopt"`, `fsdp_size=dp`, `tp_size=tp`, `grad_dtype="fp32"`, `master_dtype="fp32"`, `moment_dtype="fp32"`, `zero_grad_set_to_none=false`, `optimizer="adamw_fused"`, `runtime_spec={"param_shard_mode": "replicated", "grad_shard_mode": "replicated", "opt_shard_mode": "fsdp", "persistent_grad_buffer": true, "optimizer_temp_mode": "fused_0x"}` |
+| **Megatron / MindSpeed BF16 + DistOpt** | `framework_profile="custom:megatron_distopt"`, `fsdp_size=dp`, `tp_size=tp`, `grad_dtype="bf16"`, `main_grad_dtype="fp32"`, `master_dtype="fp32"`, `moment_dtype="fp32"`, `zero_grad_set_to_none=false`, `optimizer="adamw_fused"`, `runtime_spec={"param_shard_mode": "replicated", "grad_shard_mode": "replicated", "opt_shard_mode": "fsdp", "persistent_grad_buffer": true, "optimizer_temp_mode": "fused_0x"}` |
 
 ---
 
@@ -91,3 +92,11 @@ When encountering a framework not in the table above (e.g., **PyTorch FSDP1**, *
 
 - `base_runtime_bytes`, `init_workspace_bytes`, `op_workspace_bytes` default strictly to `0`.
 - Persistent BLAS/CANN driver context workspaces and allocator caching-pool fragmentation (`reserved - allocated`) are never estimated with heuristic multipliers; `PredictionResult` reports `reserved_lower_bound.lower_bound_bytes = steady_peak.peak_bytes` and documents unmodeled items in `unknown_items`.
+
+### Storage and precision checks
+
+- FSDP1 keeps the outer gathered storage through forward. Inner handles release after forward under FULL_SHARD and retain under SHARD_GRAD_OP. The preset assumes one sharding group, synchronization every microbatch and approximate per-parameter padding. Check flat alignment and mixed frozen/trainable handles separately.
+- For DDP set `gradient_as_bucket_view` from the actual wrapper. A simple unambiguous trainer call can supply it. Separate gradients overlap reducer buckets when false. Check custom communication hooks separately.
+- DeepSpeed ZeRO-1/2 flat optimizer preparation releases transient gradients before Adam even with outer in-place zeroing. Declare independently retained buckets explicitly.
+- With a Megatron Core 0.12.1 RuntimeSpec and BF16 MCore CLI, review the inferred main gradient precision and any local patches. When the optimizer reads a view or a same-dtype cast, use a program alias with `source="main_grad"` and release the alias after use. Allocate a copy only if it owns separate storage.
+- For FSDPTurbo expert sharding, index the expert wrapper, set EP size and mark expert parameters. Verify the inferred policy against active module selectors. Split mixed groups. Use symbolic `reduce`, `reduce_bytes` and `reduce_shard_bytes` consistently, including `copy_temp`.

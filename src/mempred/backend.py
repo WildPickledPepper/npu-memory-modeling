@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 
 # Public ops-nn releases, index/embedding_dense_grad_v2/op_api/aclnn_embedding_dense_backward.cpp.
 # The branch selects the intermediate dtype. It does not give the full workspace size.
@@ -63,6 +64,19 @@ def embedding_rule(config, rows, shape, scale):
                 rows=rows, small=small, scale_grad_by_freq=scale, dtype="fp32" if cast_fp32 else "none")
 
 
+def assumed_embedding_rule(config, rows, shape, scale):
+    """Use only the common branch of supported releases. Never complete a workspace signature."""
+    if (config.get("hardware") not in _ARCH or config.get("dispatch", "aclnn") != "aclnn"
+            or not re.fullmatch(r"2\.10(?:\.\d+)?(?:\.post\d+)?", config.get("torch_npu", ""))):
+        return None
+    versions = [config["cann"]] if "cann" in config else list(_CANN)
+    rules = [embedding_rule(dict(config, cann=v, dispatch="aclnn"), rows, shape, scale) for v in versions]
+    if not all(rules) or len({r["dtype"] for r in rules}) != 1:
+        return None
+    return dict(assumed=True, dtype=rules[0]["dtype"], candidates=rules,
+                missing=[k for k in ("cann", "dispatch") if k not in config])
+
+
 class BackendAllocations:
     def __init__(self, config):
         self.config = config or {}
@@ -113,6 +127,8 @@ class BackendAllocations:
         rule = None if attrs.get("sparse") else embedding_rule(self.config, rows, shape, scale)
         if rule and value is not None and value != rule["dtype"]:
             raise ValueError(f"{node.id}: backward_accum_dtype conflicts with selected CANN rule")
+        if rule is None and value is None and not attrs.get("sparse") and ctx.plan.compute_dtype in ("fp16", "bf16"):
+            rule = assumed_embedding_rule(self.config, rows, shape, scale)
         full = math.prod(shape) * 4
         size, source, signature = self.workspace(ctx, node, "backward")
         dtype = rule["dtype"] if rule else value
@@ -123,6 +139,10 @@ class BackendAllocations:
             alternative = 0 if size else full
             if rule:
                 source = "ACLNN full-table intermediate only; other workspace and allocator reuse unknown"
+                if rule.get("assumed"):
+                    source = (f"Assumed ACLNN backward_accum_dtype={dtype} from compatible rules "
+                              f"{[r['cann'] for r in rule['candidates']]}, missing {rule['missing']}. "
+                              "Dispatch/version unverified, other workspace unknown.")
                 if "scale_grad_by_freq" not in attrs:
                     self.assumptions[f"{node.id}: scale_grad_by_freq=False by default"] = None
             elif value is not None:

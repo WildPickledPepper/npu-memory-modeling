@@ -11,6 +11,7 @@ from .runtime_spec import RuntimeSpec
 from .schema import normalize_dtype
 
 SUPPORTED_FRAMEWORK_PROFILES: Tuple[str, ...] = (
+    "pytorch_2.10_fsdp1",
     "pytorch_2.10_fsdp2",
     "pytorch_2.x_single",
     "pytorch_2.x_ddp",
@@ -42,6 +43,7 @@ class TrainingPlan:
     # Parallel topology
     world_size: int = 1
     fsdp_size: int = 1
+    fsdp_root_unit: Optional[str] = None
     fsdp_mesh_ndim: Optional[int] = None  # A 1 x N mesh still creates a replica process group.
     tp_size: int = 1
     pp_size: int = 1
@@ -54,7 +56,7 @@ class TrainingPlan:
     device_id: int = 0
 
     # Sharding & wrapping
-    sharding_strategy: str = "fsdp2"  # none | ddp | zero1 | zero2 | zero3 | fsdp2 | hsdp | custom
+    sharding_strategy: str = "fsdp2"  # none | ddp | zero1 | zero2 | zero3 | fsdp1 | fsdp2 | hsdp | custom
     wrap_units: Optional[Tuple[str, ...]] = None
 
     # Precision & quantization
@@ -62,6 +64,9 @@ class TrainingPlan:
     compute_dtype: str = "bf16"
     reduce_dtype: str = "fp32"
     grad_dtype: str = "bf16"
+    main_grad_dtype: Optional[str] = None
+    unit_reduce_dtypes: Optional[Dict[str, str]] = None
+    gradient_as_bucket_view: Optional[bool] = None
     master_dtype: str = "none"  # none | fp32
     moment_dtype: str = "bf16"
     quant_bits: Optional[int] = None
@@ -127,6 +132,22 @@ class TrainingPlan:
         ):
             object.__setattr__(self, field_name, normalize_dtype(getattr(self, field_name)))
 
+        if self.main_grad_dtype is not None:
+            object.__setattr__(self, "main_grad_dtype", normalize_dtype(self.main_grad_dtype))
+            if self.main_grad_dtype not in ("fp32", "bf16", "fp16"):
+                raise ValueError("Invalid main_grad_dtype")
+        if self.unit_reduce_dtypes is not None:
+            if not isinstance(self.unit_reduce_dtypes, dict):
+                raise ValueError("Expected unit_reduce_dtypes mapping")
+            mapping = {name: normalize_dtype(dt) for name, dt in self.unit_reduce_dtypes.items()}
+            if any(not isinstance(k, str) or not k or v not in ("fp32", "bf16", "fp16")
+                   for k, v in mapping.items()):
+                raise ValueError("Invalid unit_reduce_dtypes")
+            object.__setattr__(self, "unit_reduce_dtypes", mapping)
+        if self.gradient_as_bucket_view is not None and (
+                type(self.gradient_as_bucket_view) is not bool or self.framework_profile != "pytorch_2.x_ddp"):
+            raise ValueError("gradient_as_bucket_view requires a boolean and a PyTorch DDP profile")
+
         if self.master_dtype not in ("none", "fp32"):
             raise ValueError(f"master_dtype must be 'none' or 'fp32', got {self.master_dtype!r}")
 
@@ -186,7 +207,18 @@ class TrainingPlan:
         if self.world_size % self.ep_size != 0:
             raise ValueError("world_size must be divisible by ep_size")
 
-        if self.sharding_strategy not in ("none", "ddp", "zero1", "zero2", "zero3", "fsdp2", "hsdp", "custom"):
+        if self.fsdp_root_unit is not None and (
+                not isinstance(self.fsdp_root_unit, str) or not self.fsdp_root_unit.strip()
+                or self.framework_profile != "pytorch_2.10_fsdp1"):
+            raise ValueError("fsdp_root_unit requires an FSDP1 root group name")
+        if self.framework_profile == "pytorch_2.10_fsdp1":
+            if self.sharding_strategy not in ("fsdp1", "fsdp2", "zero3") or self.dp_replicas != 1:
+                raise ValueError("FSDP1 preset requires fully sharded placement without replicas")
+            if self.grad_sync_mode != "every_microbatch":
+                raise ValueError("FSDP1 preset does not support no_sync")
+        elif self.sharding_strategy == "fsdp1" and not self.framework_profile.startswith("custom"):
+            raise ValueError("fsdp1 requires a matching profile")
+        if self.sharding_strategy not in ("fsdp1", "none", "ddp", "zero1", "zero2", "zero3", "fsdp2", "hsdp", "custom"):
             raise ValueError(f"Unsupported sharding_strategy: {self.sharding_strategy!r}")
         if self.grad_sync_mode not in ("every_microbatch", "last_microbatch"):
             raise ValueError(
@@ -209,10 +241,17 @@ class TrainingPlan:
         object.__setattr__(self, "lora_target_patterns", tuple(str(x) for x in self.lora_target_patterns))
         object.__setattr__(self, "head_roles", tuple(str(x) for x in self.head_roles))
 
+    def reduction_dtype(self, unit: str) -> str:
+        return (self.unit_reduce_dtypes or {}).get(unit, self.reduce_dtype)
+
     def resolved_runtime_spec(self) -> RuntimeSpec:
         from .frameworks.registry import get_framework_profile
 
-        return get_framework_profile(self.framework_profile, self.runtime_spec).default_runtime_spec
+        rs = get_framework_profile(self.framework_profile, self.runtime_spec).default_runtime_spec
+        if self.gradient_as_bucket_view is not None:
+            from dataclasses import replace
+            rs = replace(rs, separate_param_grad_copy=not self.gradient_as_bucket_view)
+        return rs
 
     @property
     def dp_replicas(self) -> int:
@@ -252,6 +291,10 @@ class TrainingPlan:
 
     @property
     def effective_persistent_grad_buffer(self) -> bool:
+        if (self.framework_profile, self.sharding_strategy) in (
+                ("deepspeed_zero1", "zero1"), ("deepspeed_zero2", "zero2")):
+            # stage_1_and_2.step clears averaged gradients after preparing the FP32 partition.
+            return bool(self.resolved_runtime_spec().persistent_grad_buffer) and not self.cpu_offload_params
         return self.resolved_runtime_spec().effective_persistent_grad_buffer(
             self.cpu_offload_params,
             self.zero_grad_set_to_none,
@@ -259,6 +302,9 @@ class TrainingPlan:
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
+        for key in ("main_grad_dtype", "unit_reduce_dtypes", "gradient_as_bucket_view", "fsdp_root_unit"):
+            if d[key] is None:
+                d.pop(key)
         if self.fsdp_mesh_ndim is None:
             d.pop("fsdp_mesh_ndim")  # Keep existing reviewed program digests valid.
         if self.cp_comm_type is None:

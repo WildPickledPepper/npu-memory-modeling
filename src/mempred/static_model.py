@@ -237,13 +237,14 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
     w_bytes_default = dtype_width(plan.weight_dtype)
     m_bytes_default = dtype_width(plan.moment_dtype)
     g_bytes_default = dtype_width(plan.grad_dtype)
+    main_width = dtype_width(plan.main_grad_dtype or plan.grad_dtype)
     scale_bytes = dtype_width(plan.quant_scale_dtype)
 
     dp_world = plan.world_size // (plan.tp_size * plan.pp_size * plan.cp_size)
     dp_rank = (plan.rank // (plan.tp_size * plan.pp_size * plan.cp_size)) % max(1, dp_world)
     fsdp_idx = dp_rank % max(1, plan.fsdp_size)
 
-    greedy_res_grads = _greedy_resident_grad_names(params, plan.resident_grad_budget_bytes, g_bytes_default)
+    greedy_res_grads = _greedy_resident_grad_names(params, plan.resident_grad_budget_bytes, main_width)
 
     entries: List[StaticStorageEntry] = []
     group_bytes: Dict[str, Dict[str, int]] = {}
@@ -446,6 +447,7 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
             or (p.name in greedy_res_grads)
         )
         if is_res_grad:
+            g_bytes = padded_g_numel * main_width
             y4 += g_bytes
             add_group(p.module_group, "gradient", g_bytes)
             entries.append(
@@ -455,7 +457,7 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
                     aliases=(f"{p.name}.grad_buf",),
                     category_y="Y4_grad_buffer",
                     shape=eff_shape,
-                    dtype=plan.grad_dtype,
+                    dtype=plan.main_grad_dtype or plan.grad_dtype,
                     nbytes=g_bytes,
                     device="device",
                     shard_rule=f"{tp_ep_rule};shard/{grad_div}",

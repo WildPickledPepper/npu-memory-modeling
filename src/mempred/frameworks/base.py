@@ -90,7 +90,7 @@ class RuntimeHookExecutor:
         if u is not None:
             env["unit_compute_bytes"] = u.compute_bytes(self.p.compute_dtype)
             env["unit_shard_bytes"] = u.weight_bytes
-            env["unit_reduce_bytes"] = u.reduce_bytes(self.p.reduce_dtype)
+            env["unit_reduce_bytes"] = u.reduce_bytes(self.p.reduction_dtype(uname))
             env["unit_grad_bytes"] = u.shard_grad_bytes(self.p.grad_dtype)
         else:
             env["unit_compute_bytes"] = 0

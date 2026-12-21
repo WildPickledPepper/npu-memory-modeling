@@ -308,16 +308,18 @@ class FSDP2Runtime(LedgerRuntime):
     ) -> None:
         """Execute uniform parameter-group post_backward: reshard -> reduce/scatter -> accumulate/offload."""
         if not final_use:
-            self.reshard(uname)
+            # A shared unit retained after forward still has later backward consumers.
+            if self.p.reshard_after_forward or not self.eager_sharded_reduction:
+                self.reshard(uname)
             return
         if uname not in self.units:
             return
         unit = self.units[uname]
         shards = self._effective_shards_for_unit(uname)
         grad_shards = self._effective_grad_shards_for_unit(uname)
-        reduce_bytes = unit.reduce_bytes(self.p.reduce_dtype)
+        reduce_bytes = unit.reduce_bytes(self.p.reduction_dtype(uname))
         shard_red_bytes = (
-            unit.shard_reduce_bytes(self.p.reduce_dtype)
+            unit.shard_reduce_bytes(self.p.reduction_dtype(uname))
             if shards > 1
             else max(1, reduce_bytes // max(1, grad_shards))
         )
@@ -357,7 +359,7 @@ class FSDP2Runtime(LedgerRuntime):
                 shards <= 1
                 and grad_shards <= 1
                 and self.p.sharding_strategy == "none"
-                and self.p.compute_dtype == self.p.reduce_dtype
+                and self.p.compute_dtype == self.p.reduction_dtype(uname)
                 and not self.p.cpu_offload_params
                 and self.p.dp_replicas <= 1
             )
@@ -382,7 +384,7 @@ class FSDP2Runtime(LedgerRuntime):
             rs_buf: Optional[int] = None
             need_staging = (
                 grad_shards > 1
-                or self.p.compute_dtype != self.p.reduce_dtype
+                or self.p.compute_dtype != self.p.reduction_dtype(uname)
                 or self.p.world_size > grad_shards
                 or self.p.sharding_strategy in ("ddp", "zero1", "zero2")
             )
@@ -393,7 +395,7 @@ class FSDP2Runtime(LedgerRuntime):
                     module=uname,
                     inputs=full_grad_ids,
                     category="comm_buffer",
-                    dtype=self.p.reduce_dtype,
+                    dtype=self.p.reduction_dtype(uname),
                     external=True,
                     pinned=True,
                 )
@@ -415,7 +417,7 @@ class FSDP2Runtime(LedgerRuntime):
                     module=uname,
                     inputs=[rs_buf] if rs_buf is not None else full_grad_ids,
                     category="grad_shard",
-                    dtype=self.p.reduce_dtype,
+                    dtype=self.p.reduction_dtype(uname),
                     external=True,
                     pinned=True,
                     free_ids=[] if eager_fsdp else full_grad_ids,
@@ -451,7 +453,7 @@ class FSDP2Runtime(LedgerRuntime):
                         )
                     else:
                         self.pending_hsdp_shards[uname] = shard_out
-                        if not self.p.cpu_offload_params and self.p.grad_dtype != self.p.reduce_dtype:
+                        if not self.p.cpu_offload_params and self.p.grad_dtype != self.p.reduction_dtype(uname):
                             # PyTorch 2.10 HSDP _to_dtype_if_needed creates BF16 .grad shard alongside pending FP32 RS shard
                             cast_g = self.g.temp(
                                 f"grad.to_dtype.{uname}",
@@ -477,14 +479,14 @@ class FSDP2Runtime(LedgerRuntime):
             into_bucket = (self.persistent_grad and bool(self.resident_grad_by_unit.get(uname))
                            and not self.rs.separate_param_grad_copy)
             hold = eager_fsdp and self.p.has_replica_group and (
-                self.p.grad_dtype != self.p.reduce_dtype or self.p.cpu_offload_params
+                self.p.grad_dtype != self.p.reduction_dtype(uname) or self.p.cpu_offload_params
                 or uname in self.accum_grads or into_bucket)
             if hold:
                 self._all_reduce_refs[uname] = list(shard_outs)
 
             # foreach_reduce converts the RS output on device *before* D2H
             # or accumulation. Both shards and the RS input overlap here.
-            if eager_fsdp and shard_outs and self.p.reduce_dtype != self.p.grad_dtype:
+            if eager_fsdp and shard_outs and self.p.reduction_dtype(uname) != self.p.grad_dtype:
                 cast = self.g.temp(
                     f"fsdp.foreach_reduce.{uname}.to_dtype",
                     shard_grad_bytes,
@@ -504,7 +506,7 @@ class FSDP2Runtime(LedgerRuntime):
                         f"fsdp.d2h_grad_shard.{uname}",
                         module=uname,
                         inputs=shard_outs,
-                        free_ids=[] if hold and self.p.grad_dtype == self.p.reduce_dtype else shard_outs,
+                        free_ids=[] if hold and self.p.grad_dtype == self.p.reduction_dtype(uname) else shard_outs,
                         external=True,
                     )
                 _enqueue_or_release_rs_buf()
@@ -557,7 +559,7 @@ class FSDP2Runtime(LedgerRuntime):
             )
             for uname, bid in list(self.pending_hsdp_shards.items()):
                 # With matching dtypes the RS output itself becomes the gradient.
-                free_after = self.p.cpu_offload_params or self.p.grad_dtype != self.p.reduce_dtype
+                free_after = self.p.cpu_offload_params or self.p.grad_dtype != self.p.reduction_dtype(uname)
                 if self.p.dp_replicas > 1:
                     op_name = f"hsdp.all_reduce_and_d2h.{uname}" if self.p.cpu_offload_params else f"hsdp.all_reduce.{uname}"
                 else:

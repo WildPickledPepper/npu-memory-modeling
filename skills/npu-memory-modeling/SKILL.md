@@ -111,7 +111,7 @@ Use `sensitivity` for additional or joint alternatives. Report each unresolved b
 Answer these **6 Framework Source Audit Questions** by reading the training script and framework code, then compose a `TrainingPlan` (+ inline `runtime_spec` or standalone `--runtime-spec <spec.json>`):
 
 1. **Per-Tensor Sharding Scope**: Are `weight`, `grad`, `optimizer` globally sharded, partially TP-sharded (e.g. FFN-only via `tp_default_all_params=false` + `tp_rules`), or independently sharded (`param_shard_mode`, `grad_shard_mode`, `opt_shard_mode`, `ep_size`)?
-2. **Resident Static State (`Y1..Y7`)**: Which gradient buffers persist across steps even if `zero_grad(set_to_none=True)` is called (`persistent_grad_buffer`: DDP Reducer buckets, FSDP1 `FlatParameter`, ZeRO-3 partitioned grads, Megatron `main_grad`)? Are there fixed communication buckets (`resident_buffers` like DeepSpeed `reduce_bucket_size * 2`)?
+2. **Resident Static State (`Y1..Y7`)**: Which gradient buffers persist across steps even if `zero_grad(set_to_none=True)` is called (`persistent_grad_buffer`: DDP Reducer buckets, ZeRO-3 partitioned grads, Megatron `main_grad`)? Are there fixed communication buckets (`resident_buffers` like DeepSpeed `reduce_bucket_size * 2`)?
 3. **Separate Autograd `.grad` Copy**: Does DDP/Accelerate allocate a separate `param.grad` alongside persistent buckets (`gradient_as_bucket_view=False` -> `separate_param_grad_copy=true`)?
 4. **Forward / Backward Collectives Retention**. How many distinct wrap units are prefetched in each direction (`fwd_prefetch`, `bwd_prefetch`)? When are `all_gather` buffers freed? Does a group retain the pre-cast `reduce_scatter` output after immediate communication? Independently check whether communication itself waits for the root callback (`defer_dp_allreduce_to_root`).
 5. **Optimizer Scratch Allocation Mode**: How does `optimizer.step()` allocate temporaries (`foreach_1x` for PyTorch foreach AdamW, `single_per_param`, `flat_single_2x_plus_fp32_grad` for DeepSpeed ZeRO flattened sub-groups, or `fused_0x`)?
@@ -141,6 +141,10 @@ python ./scripts/predict_memory.py predict \
   [--weights-dir <path/to/weights>] \
   --out <output_dir>
 ```
+
+For indexed workloads, keep `--case-index`, `--case-id` and environment metadata in the facts. Compare `framework_profile.audit.comparison_inputs` against the trainer, including rank, device and actual microbatch count. Resolve discrepancies before calling the run a matched comparison. Report unresolved assumptions even when a numerical prediction is available.
+
+Check the actual wrapper for each group. Use [framework profiles](./references/framework_profiles.md) for flattened root handles, DDP bucket views, gradient cleanup and module-local precision. Keep `grad_dtype`, `main_grad_dtype` and `unit_reduce_dtypes` separate. Verify any assumed ACLNN branch against the installed runtime.
 
 Presets omit `--framework-spec`. Supply `--facts` or pass the original `--config`, `--trainer`, `--source` or `--case-index` with `--case-id` and optional `--env-profiles` directly. In `prediction_summary.json`, open `framework_profile.audit`. Inspect its `source_analysis`, `review_queue`, `unverified_plan_values`, `peak_impact` and `assumptions`. Check [backend signatures](./references/schema_and_fields.md#backend-allocations) before adding workspace data. Resolve high-impact gaps against matching sources and rerun. If a plausible alternative changes the peak, report the baseline and conditional impact separately. Unknown scratch included as zero leaves the total uncertain. Check the output files below.
 1. `prediction_summary.json` — static ledger (`Y1..Y7` + CPU), cold/steady peaks, phase peaks, live blocks, `framework_profile` (with resolved `runtime_spec`), `reserved_lower_bound`, and `unknown_items`.

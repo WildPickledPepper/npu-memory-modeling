@@ -30,6 +30,8 @@ class ProgramRuntime(LedgerRuntime):
         def read(name):
             if name == "resident":
                 ids = self.resident_weights.get(unit)
+            elif name == "main_grad":
+                ids = self.resident_grad_by_unit.get(unit)
             else:
                 ids = self.live.get(key(name))
             if not ids:
@@ -38,8 +40,8 @@ class ProgramRuntime(LedgerRuntime):
 
         def drop(name):
             ids = read(name)
-            if name == "resident":
-                raise ValueError("Cannot release resident weights")
+            if name in ("resident", "main_grad"):
+                raise ValueError("Cannot release resident storage")
             del self.live[key(name)]
             return [bid for bid in ids if not self.g.blocks[bid].resident and bid not in self.deferred and bid not in retained
                     and not any(bid in other for other in self.live.values())]
@@ -49,8 +51,8 @@ class ProgramRuntime(LedgerRuntime):
             "weight_bytes": u.compute_bytes(self.p.compute_dtype),
             "local_weight_bytes": u.weight_bytes,
             "compute_shard_bytes": u.shard_elements * dtype_width(self.p.compute_dtype),
-            "reduce_bytes": u.reduce_bytes(self.p.reduce_dtype),
-            "reduce_shard_bytes": u.shard_reduce_bytes(self.p.reduce_dtype),
+            "reduce_bytes": u.reduce_bytes(self.p.reduction_dtype(unit)),
+            "reduce_shard_bytes": u.shard_reduce_bytes(self.p.reduction_dtype(unit)),
             "grad_shard_bytes": u.grad_bytes,
             "full_grad_bytes": sum(self.g.blocks[i].nbytes for i in grads),
             "world_size": self.p.world_size, "fsdp_size": self.p.fsdp_size,
@@ -75,11 +77,11 @@ class ProgramRuntime(LedgerRuntime):
             if action in ("allocate", "copy_temp"):
                 dtype = event["dtype"]
                 if dtype in ("compute", "weight", "grad", "reduce"):
-                    dtype = getattr(self.p, dtype + "_dtype")
+                    dtype = self.p.reduction_dtype(unit) if dtype == "reduce" else getattr(self.p, dtype + "_dtype")
             name = event.get("name", event.get("target"))
             op = f"{event.get('label', action + '.' + name)}.{unit}"
             if action in ("allocate", "alias"):
-                if key(name) in self.live or name in ("full_grad", "resident", "none"):
+                if key(name) in self.live or name in ("full_grad", "resident", "main_grad", "none"):
                     raise ValueError(f"{phase}.{unit}: duplicate or reserved storage {name}")
                 if action == "alias":
                     self.live[key(name)] = read(event["source"])

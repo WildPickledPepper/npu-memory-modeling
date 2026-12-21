@@ -54,7 +54,7 @@ Computed per rank in `src/mempred/static_model.py`:
 | `y1_weight_bytes` | $Y_1$ Weights | Un-offloaded local parameter shards (`chunk_dim0_numel` along dim 0, tied weights deduplicated). `0` when `cpu_offload_params=true`. |
 | `y2_master_bytes` | $Y_2$ FP32 Master | Independent FP32 master shards when `master_dtype="fp32"` and `weight_dtype != "fp32"`. |
 | `y3_optimizer_bytes` | $Y_3$ Optimizer State | Cold init = `0`; steady = AdamW `m,v` (`+max` if `amsgrad`) in `moment_dtype`, SGD momentum, or Adafactor factored tensors. |
-| `y4_grad_buffer_bytes` | $Y_4$ Persistent Grad Buffer | Non-zero when `RuntimeSpec.persistent_grad_buffer=true` (e.g. DDP buckets, FSDP1 `FlatParameter`, ZeRO-3 grads, Megatron `main_grad`), `zero_grad_set_to_none=false` (and not CPU-offloaded), or bounded `resident_grad_budget_bytes`. |
+| `y4_grad_buffer_bytes` | $Y_4$ Persistent Grad Buffer | Non-zero when `RuntimeSpec.persistent_grad_buffer=true` (e.g. DDP buckets, ZeRO-3 grads, Megatron `main_grad`), `zero_grad_set_to_none=false` when the framework retains gradients after the optimizer step, or bounded `resident_grad_budget_bytes`. |
 | `y5_model_buffer_bytes` | $Y_5$ Model Buffers | Replicated persistent device buffers (e.g. RoPE `inv_freq`, BatchNorm stats). |
 | `y6_other_buffer_bytes` | $Y_6$ Other Resident Buffers | Explicit runtime context (`base_runtime_bytes`, default `0`) plus declarative `RuntimeSpec.resident_buffers`. |
 | `y7_padding_meta_bytes` | $Y_7$ Shard Padding & Quant Meta | Uneven dim-0 chunk tail padding + quantization group scales (`ceil(n/g) * scale_width`). |
@@ -79,6 +79,7 @@ Joint interaction helper: `compute_interaction(manifest, p00, p10, p01, p11) = F
 | **Optimizer** | `optimizer = "adamw_fused"` (`adamw_foreach \| adamw_fused \| adamw_single \| sgd \| adafactor`), `amsgrad = false`, `sgd_momentum = 0.9`, `zero_grad_set_to_none = true`, `resident_grad_budget_bytes = 0` |
 | **FSDP2 / Overlap / Offload** | `cpu_offload_params = false`, `cpu_offload_optimizer = false`, `reshard_after_forward = true`, `all_gather_dual_buffer = true`, `fwd_prefetch = 0`, `bwd_prefetch = null`, `async_reduce_scatter_overlap = true`, `hsdp_defer_replica_sync = null` (`bool \| null`), `activation_offload = false`, `activation_offload_prefetch_window = 2` |
 | **Explicit Runtime** | `base_runtime_bytes = 0`, `init_workspace_bytes = 0`, `op_workspace_bytes = 0` (must remain `0` unless verified from driver/kernel source) |
+| **Local policies** | `main_grad_dtype` sizes persistent gradient storage. `unit_reduce_dtypes` maps exact module group names to communication precision. `gradient_as_bucket_view` controls PyTorch DDP storage. `fsdp_root_unit` names the FSDP1 root group. All are optional. |
 | **Backend** | Optional `backend` object for device, dispatch, tied gradients and event workspaces. See below. |
 
 ### Mesh and communication groups
@@ -95,7 +96,7 @@ Example plan fragment, conditional on confirmed deployment details:
 {"backend":{"hardware":"910B2","cann":"9.3.0","torch_npu":"2.10.0.post7","dispatch":"aclnn","tied_grad_add":"out_of_place"}}
 ```
 
-Alternatively use `--config train.json --env-profiles env.json --evidence-root inputs`. The resolved training JSON can contain `{"env_profile":"lab","dispatch":"aclnn"}` and the environment file `{"lab":{"hardware":"910B2","cann":"9.3.0","torch_npu":"2.10.0.post7"}}`. Conflicting known values fail. The current embedding rules recognize 910B, 910B2 and 910B4 as DAV_2201 and 950PR and 950DT as regbase. Require matching CANN 9.2.0 or 9.3.0 and a confirmed ACLNN path. An unknown dispatch does not establish the absence of an accumulator.
+Alternatively use `--config train.json --env-profiles env.json --evidence-root inputs`. The resolved training JSON can contain `{"env_profile":"lab","dispatch":"aclnn"}` and the environment file `{"lab":{"hardware":"910B2","cann":"9.3.0","torch_npu":"2.10.0.post7"}}`. Conflicting known values fail. The current embedding rules recognize 910B, 910B2 and 910B4 as DAV_2201 and 950PR and 950DT as regbase. A confirmed rule requires matching CANN 9.2.0 or 9.3.0 and ACLNN. For a recognized device with torch_npu 2.10.x and a missing dispatch or version, the engine can assume the common dense low-precision branch of the compatible releases. Verify `rule.assumed`, `rule.missing` and the alternative impact. Explicit unsupported versions or other dispatches prevent this inference. Workspace signatures retain missing fields. An unknown dispatch does not establish the absence of an accumulator.
 
 1. Set the graph operator's `attrs.layout` to the verified layout before prediction. Leave it unknown if the evidence is missing.
 2. In `framework_profile.audit.peak_impact` select the target operator and phase. Only reuse a `signature` when `missing_signature_fields` is empty. Fill missing fields in the original graph or backend and regenerate the signature. Editing just the signature breaks the match.
