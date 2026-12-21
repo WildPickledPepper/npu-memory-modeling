@@ -83,8 +83,10 @@ def test_strategy_peaks_match_independent_plans_and_option_replay(model):
 def test_strategy_seeds_from_ddp_and_capabilities(model, mode):
     ddp = TrainingPlan(framework_profile="pytorch_2.x_ddp", sharding_strategy="ddp",
                        world_size=4, gradient_as_bucket_view=True)
-    result = search_configurations(model, ddp, space=mode, budget=12, prune=False)
-    rows = [r for r in result["history"] if "peak_bytes" in r]
+    # Six initial trials per framework cover these seven strategies and both FSDP1 modes.
+    result = search_configurations(model, ddp, space=mode, budget=30, prune=False,
+                                   capabilities={"framework": ["pytorch", "deepspeed"]})
+    rows = [r for r in result["history"] if "peak_bytes" in r][:12]
     assert set(STRATEGIES) <= {r["sharding_strategy"] for r in rows}
     assert {r["reshard_after_forward"] for r in rows if r["sharding_strategy"] == "fsdp1"} == {False, True}
     restricted = search_configurations(model, cards=4, space=mode, budget=3, prune=False,
@@ -107,7 +109,7 @@ def test_strategy_constraints_and_group_sizes(model):
                               framework_factory=lambda g, p: None)
 
 
-PINS = {"pytorch": "2.10", "deepspeed": "0.19.9",
+PINS = {"pytorch": "2.10", "deepspeed": "0.19.9", "fsdpturbo": "0.1.0",
         "megatron_core": "0.12.1", "mindspeed": "26.1.0_core_r0.12.1"}
 
 
@@ -115,9 +117,10 @@ def test_framework_branches_and_all_rank_replay(model):
     plan = replace(base(), master_dtype="fp32", moment_dtype="fp32")
     r = search_configurations(model, plan, space={"framework": list(PINS)}, prune=False)
     assert r["complete"] and r["framework_versions"] == PINS
-    assert r["predict_calls"] == r["evaluated"] == 11
+    assert r["predict_calls"] == r["evaluated"] == 13
     expected = {"pytorch": {"fsdp1", "fsdp2", "hsdp", "ddp"},
                 "deepspeed": {"zero1", "zero2", "zero3"},
+                "fsdpturbo": {"fsdp2", "hsdp"},
                 "megatron_core": {"distributed_optimizer", "ddp"},
                 "mindspeed": {"distributed_optimizer", "ddp"}}
     for framework, rid in r["framework_best_ids"].items():
@@ -144,6 +147,45 @@ def test_framework_branches_and_all_rank_replay(model):
             assert a.y2_master < b.y2_master and a.y3_optimizer < b.y3_optimizer
 
 
+def test_framework_queues_cover_all_pins_before_adapting(model):
+    result = search_configurations(model, cards=4, space="auto", budget=32, prune=False)
+    allocation = result["framework_allocation"]
+    assert allocation["base_quota"] == 2
+    rows = [r for r in result["history"] if "peak_bytes" in r]
+    assert [r["framework"] for r in rows[:10]] == result["axes"]["framework"] * 2
+    assert {r["allocation_phase"] for r in rows[:10]} == {"base"}
+    assert {r["allocation_phase"] for r in rows[10:]} == {"adaptive", "explore"}
+    assert sum(b["evaluated"] for b in allocation["branches"]) == len(rows) == 32
+    for b in allocation["branches"]:
+        local = [r for r in rows if r["framework"] == b["name"]]
+        assert len(local) == b["evaluated"]
+        winner = result["history"][result["framework_best_ids"][b["name"]]]
+        assert min(r["peak_bytes"] for r in local) == winner["peak_bytes"] == b["minimum_evaluated_peak_bytes"]
+    for row in rows:
+        if row["parent"] is not None:
+            assert result["history"][row["parent"]]["choice"]["framework"] == row["framework"]
+
+
+def test_fsdpturbo_native_mesh_and_pins(model, capsys):
+    assert main(["framework-baselines", "--framework", "fsdpturbo"]) == 0
+    inventory = json.loads(capsys.readouterr().out)
+    rule = inventory["fsdpturbo@0.1.0/fsdp2"]
+    assert rule["source_tag"] == "v26.2.0" and rule["inherits"] == "pytorch@2.10/fsdp2"
+    assert rule["source_commit"] in rule["profile"]["source_references"][-1]
+    r = search_configurations(model, cards=4, space="auto", budget=6,
+                              capabilities={"framework": ["fsdpturbo"]}, allow_offload=True)
+    assert r["framework_versions"] == {"fsdpturbo": "0.1.0"}
+    assert set(r["axes"]["sharding_strategy"]) == {"fsdp2", "hsdp"}
+    assert any(t["fsdpturbo"]["cpu_offload"] for t in r["history"] if "peak_bytes" in t)
+    exported = TrainingPlan.from_dict(r["best"]["plan"])
+    assert exported.has_replica_group and exported.fsdp_mesh_ndim == 2
+    assert exported.resolved_runtime_spec().framework == "fsdpturbo"
+    assert r["best"]["fsdpturbo"]["fsdp_implementation"] == "native"
+    native = search_configurations(model, cards=4, space={"sharding_strategy": ["fsdp2"]})
+    assert native["best"]["framework"] == "pytorch"
+    assert "fsdp_mesh_ndim" not in native["best"]["plan"]
+
+
 def test_framework_filters_versions_and_resume(model, monkeypatch):
     from mempred.frameworks.baselines import VERSIONS
     start = search_configurations(model, cards=4, space="auto", budget=6)
@@ -156,6 +198,8 @@ def test_framework_filters_versions_and_resume(model, monkeypatch):
     assert "reshard_after_forward" not in r["axes"]
     assert all(row["framework"] == "deepspeed" for row in r["history"] if "peak_bytes" in row)
     offload = search_configurations(model, cards=4, space="auto", budget=20, allow_offload=True, prune=False)
+    assert not any(row["choice"]["cpu_offload_params"] and row["choice"]["cpu_offload_optimizer"]
+                   for row in offload["history"] if "peak_bytes" in row)
     assert any(row.get("framework") == "deepspeed" and row["choice"]["cpu_offload_optimizer"]
                and not row["choice"]["cpu_offload_params"] for row in offload["history"] if "peak_bytes" in row)
     for space in ({"framework": ["missing"]}, {"framework_version": ["2.10", "2.9"]}):

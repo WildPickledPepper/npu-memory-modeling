@@ -10,7 +10,8 @@ from pathlib import Path
 from .framework_spec import _digest, _file
 from .schema import normalize_dtype
 from .source_integrity import read_complete
-from .mesh import infer_mesh
+from .mesh import indexed_mesh_sites, infer_mesh, infer_wrapper_mesh
+from .model_config import config_path
 
 
 _UNKNOWN = object()
@@ -32,10 +33,10 @@ _ALIASES = {
 
 def scalar(node, env):
     """Evaluate a small scalar language; unresolved is distinct from False, 0 and None."""
-    if (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
-            and isinstance(node.slice.value, str) and node.slice.value.isidentifier()
-            and ast.unparse(node.value) in ("cfg", "config", "self.config")):
-        return env.get(f"{ast.unparse(node.value)}.{node.slice.value}", _UNKNOWN)
+    if isinstance(node, (ast.Subscript, ast.Attribute)):
+        path = config_path(node, include_root=True)
+        if path is not None:
+            return env.get(path, _UNKNOWN)
     if isinstance(node, ast.Constant) and type(node.value) in (bool, int, str, type(None)):
         return node.value
     if isinstance(node, (ast.Name, ast.Attribute)):
@@ -46,6 +47,21 @@ def scalar(node, env):
             except ValueError:
                 pass
         return env.get(name, _UNKNOWN)
+    if isinstance(node, ast.Call) and not node.keywords:
+        if isinstance(node.func, ast.Name) and node.func.id == "getattr" and len(node.args) in (2, 3):
+            obj, key = node.args[:2]
+            root = config_path(obj, include_root=True)
+            if root and isinstance(key, ast.Constant) and isinstance(key.value, str) and key.value.isidentifier():
+                return env.get(root + "." + key.value, _UNKNOWN)
+    if isinstance(node, ast.BoolOp):
+        for part in node.values:
+            value = scalar(part, env)
+            if value is _UNKNOWN or bool(value) == isinstance(node.op, ast.Or):
+                return value
+        return value
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        value = scalar(node.operand, env)
+        return _UNKNOWN if value is _UNKNOWN else not value
     if isinstance(node, ast.BinOp):
         a, b = scalar(node.left, env), scalar(node.right, env)
         if type(a) is int and type(b) is int and max(a.bit_length(), b.bit_length()) <= 64:
@@ -59,7 +75,12 @@ def scalar(node, env):
                 return a // b
     if isinstance(node, ast.Compare) and len(node.ops) == 1:
         a, b = scalar(node.left, env), scalar(node.comparators[0], env)
+        if isinstance(node.ops[0], (ast.In, ast.NotIn)) and isinstance(b, list) and not b:
+            return isinstance(node.ops[0], ast.NotIn)
         if a is not _UNKNOWN and b is not _UNKNOWN:
+            if (isinstance(node.ops[0], (ast.Is, ast.IsNot))
+                    and (a is None or b is None or type(b) is bool)):
+                return (a is b) == isinstance(node.ops[0], ast.Is)
             if isinstance(node.ops[0], ast.Eq):
                 return a == b
             if isinstance(node.ops[0], ast.NotEq):
@@ -172,10 +193,10 @@ def _zero_precision(config, defaults, selectors, lock, review, derived):
         review.append("moment_dtype: identify the actual optimizer and its state initializer")
 
 
-def _cli_num_microbatches(cfg: dict) -> tuple[int, dict[str, int]] | None:
+def _batch_flags(cfg):
     args = cfg.get("args")
-    if not isinstance(args, list) or not all(isinstance(x, str) for x in args):
-        return None
+    if not isinstance(args, list):
+        return {}
     target_flags = {
         "--global-batch-size": "global_batch_size",
         "--micro-batch-size": "micro_batch_size",
@@ -184,32 +205,30 @@ def _cli_num_microbatches(cfg: dict) -> tuple[int, dict[str, int]] | None:
         "--context-parallel-size": "cp_size",
     }
     parsed: dict[str, int] = {}
-    i = 0
-    while i < len(args):
-        tok = args[i]
-        flag = None
-        raw_val = None
-        if "=" in tok:
-            cand, val_part = tok.split("=", 1)
-            if cand in target_flags:
-                flag, raw_val = cand, val_part
-        elif tok in target_flags and i + 1 < len(args):
-            flag, raw_val = tok, args[i + 1]
-            i += 1
-        if flag is not None and raw_val is not None:
-            try:
-                parsed[target_flags[flag]] = int(raw_val)
-            except ValueError:
-                pass
-        i += 1
+    for i, tok in enumerate(args):
+        if not isinstance(tok, str):
+            continue
+        flag, sep, raw = tok.partition("=")
+        if flag not in target_flags:
+            continue
+        if not sep:
+            raw = args[i+1] if i+1 < len(args) else None
+        if type(raw) not in (str, int) or not str(raw).isdecimal() or int(raw) <= 0:
+            raise ValueError(f"Expected a positive integer for {flag}")
+        if parsed.setdefault(target_flags[flag], int(raw)) != int(raw):
+            raise ValueError(f"Conflicting values for {flag}")
+    return parsed
+
+
+def _cli_num_microbatches(cfg, parsed):
     if "global_batch_size" not in parsed:
         return None
     gbs = parsed["global_batch_size"]
     mbs = parsed.get("micro_batch_size", cfg.get("micro_batch_size"))
     world = cfg.get("world_size")
-    tp = parsed.get("tp_size", cfg.get("tp_size", 1))
-    pp = parsed.get("pp_size", cfg.get("pp_size", 1))
-    cp = parsed.get("cp_size", cfg.get("cp_size", 1))
+    tp = parsed.get("tp_size", cfg.get("tp_size", cfg.get("tensor_model_parallel_size", 1)))
+    pp = parsed.get("pp_size", cfg.get("pp_size", cfg.get("pipeline_model_parallel_size", 1)))
+    cp = parsed.get("cp_size", cfg.get("cp_size", cfg.get("context_parallel_size", 1)))
     vals = (gbs, mbs, world, tp, pp, cp)
     if any(type(v) is not int or v <= 0 for v in vals):
         return None
@@ -220,6 +239,39 @@ def _cli_num_microbatches(cfg: dict) -> tuple[int, dict[str, int]] | None:
     if dp <= 0 or gbs % (mbs * dp) != 0:
         return None
     return gbs // (mbs * dp), {"global_batch_size": gbs, "micro_batch_size": mbs, "dp_size": dp}
+
+
+def _fill_drain_sources(name, tree, count):
+    """Recognize a literal fill loop drained by backward before one optimizer step."""
+    for fn in (n for n in tree.body if isinstance(n, ast.FunctionDef)):
+        for update in (s for s in fn.body if isinstance(s, ast.For)):
+            for i, fill in enumerate(update.body):
+                if not (isinstance(fill, ast.For) and isinstance(fill.iter, ast.Call)
+                        and ast.unparse(fill.iter.func) == "range" and len(fill.iter.args) == 1
+                        and scalar(fill.iter.args[0], {}) == count):
+                    continue
+                if any(isinstance(n, (ast.Break, ast.Continue, ast.Return)) for n in ast.walk(fill)):
+                    continue
+                queues = [s.value.func.value.id for s in fill.body
+                          if isinstance(s, ast.Expr) and isinstance(s.value, ast.Call)
+                          and isinstance(s.value.func, ast.Attribute) and s.value.func.attr == "append"
+                          and isinstance(s.value.func.value, ast.Name)]
+                if len(queues) != 1:
+                    continue
+                queue = queues[0]
+                if not any(isinstance(s, ast.Assign) and isinstance(s.value, ast.List) and not s.value.elts
+                           and any(ast.unparse(t) == queue for t in s.targets) for s in update.body[:i]):
+                    continue
+                for j, drain in enumerate(update.body[i+1:], i+1):
+                    if not isinstance(drain, ast.While) or ast.unparse(drain.test) != queue:
+                        continue
+                    calls = [ast.unparse(n.func) for n in ast.walk(drain) if isinstance(n, ast.Call)]
+                    if calls.count(queue + ".pop") != 1 or not any(c.endswith(".backward") for c in calls):
+                        continue
+                    steps = [k for k, s in enumerate(update.body) for n in ast.walk(s)
+                             if isinstance(n, ast.Call) and ast.unparse(n.func).endswith(".step")]
+                    if len(steps) == 1 and steps[0] > j:
+                        yield name, fn.name, fill.lineno
 
 
 def _local_imports(root, seeds, read, manifest, review, limit=128):
@@ -378,7 +430,26 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
                 lock("cp_size", int(value), f"{config}:args[{i}]")
             else:
                 lock("cp_comm_type", value, f"{config}:args[{i}]")
-    cli_mb = _cli_num_microbatches(cfg)
+    parsed = _batch_flags(cfg)
+    for key in ("tp_size", "pp_size", "cp_size"):
+        if key in parsed:
+            if key in cfg and cfg[key] != parsed[key]:
+                raise ValueError(f"Conflicting {key} in config and CLI")
+            if key not in cfg and key not in locked:
+                lock(key, parsed[key], f"{config}:args")
+    for key in ("global_batch_size", "micro_batch_size"):
+        value = cfg.get(key)
+        if value is not None and (type(value) is not int or value <= 0):
+            raise ValueError(f"Expected a positive integer for {key}")
+        if key in parsed and value is not None and parsed[key] != value:
+            raise ValueError(f"Conflicting {key} in config and CLI")
+    cli_mb = _cli_num_microbatches(cfg, parsed)
+    if not cli_mb and "micro_batch_size" in parsed:
+        derived.setdefault("graph:B", dict(value=parsed["micro_batch_size"], source=f"{config}:args"))
+    if cfg.get("global_batch_size") is not None or (not cli_mb and "global_batch_size" in parsed):
+        derived["config:global_batch_size"] = dict(
+            value=parsed.get("global_batch_size", cfg.get("global_batch_size")),
+            source=f"{config}:global_batch_size" if "global_batch_size" in cfg else f"{config}:args")
     if cli_mb is not None:
         cli_num, meta = cli_mb
         derived["cli:num_microbatches"] = {
@@ -418,11 +489,19 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
     if type(cfg.get("data_parallel_size")) is int:
         env["self.data_parallel_size"] = cfg["data_parallel_size"]
     extra = _local_imports(root, [trainer, *request["sources"]], read, manifest, review)
+    mesh_sites, pipeline_sites = [], []
+    fill_count = cfg.get("micro_batches_fill_drain")
+    pipeline = (type(fill_count) is int and fill_count > 1 and locked.get("pp_size", {}).get("value", 1) > 1
+                and not cli_mb and cfg.get("grad_accum_steps", 1) == 1)
     for name in [*request["sources"], *extra]:
         data = read(name)
         if not name.endswith(".py"):
             continue  # Index backend implementations without interpreting them as Python.
         tree = ast.parse(data)
+        if b"get_hsdp_device_mesh" in data:
+            mesh_sites.extend(indexed_mesh_sites(name, tree))
+        if pipeline and b".backward(" in data:
+            pipeline_sites.extend(_fill_drain_sources(name, tree, fill_count))
         for stmt in tree.body:
             if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Constant):
                 if any(isinstance(t, ast.Name) and t.id in ("VERSION", "__version__") for t in stmt.targets):
@@ -491,6 +570,21 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
                     raise ValueError(f"Expected one top-level function {entry!r} in {trainer}")
                 body = funcs[0].body
         infer_mesh(trainer, body, sites, derived, review)
+        infer_wrapper_mesh(trainer_tree, mesh_sites, derived)
+        if pipeline_sites:
+            imports = {(n.module, a.name): a.asname or a.name for n in ast.walk(trainer_tree)
+                       if isinstance(n, ast.ImportFrom) for a in n.names}
+            called = {n.func.id for n in ast.walk(trainer_tree) if isinstance(n, ast.Call)
+                      and isinstance(n.func, ast.Name)}
+            matches = [(file, line) for file, func, line in pipeline_sites
+                       if imports.get((Path(file).stem, func)) in called]
+            if len(matches) == 1:
+                file, line = matches[0]
+                if "grad_accum_steps" in locked:
+                    derived["config:grad_accum_steps"] = dict(value=locked.pop("grad_accum_steps")["value"],
+                                                              source=f"{config}:grad_accum_steps")
+                lock("grad_accum_steps", fill_count, f"{file}:{line} fill/drain loop before optimizer.step")
+                review.append(f"Verify fill/drain branch at {file}:{line}: {fill_count} backwards per update")
         _trainer(body, dict(env), lambda k, v, line: lock(k, v, f"{trainer}:{line}"), review, zero_defaults)
     _zero_precision(cfg, defaults, selectors, lock, review, derived)
     if cli_mb and "grad_accum_steps" not in locked and not any(q.startswith("grad_accum_steps:") for q in review):
@@ -536,9 +630,25 @@ def pending_questions(report: dict, audit: dict) -> list[str]:
     return list(remaining.values())
 
 
+def check_model_config(notes, facts, root):
+    """Check source-derived graphs against the original model file indexed by the trainer."""
+    digests = [n.split("=", 1)[1] for n in notes if n.startswith("model_config_sha256=")]
+    if not digests:
+        return
+    config = facts["request"].get("config")
+    if config:
+        model_path = json.loads(_file(root, config).read_bytes()).get("model_config_path")
+        if model_path and digests != [facts["files"][model_path]]:
+            raise ValueError(f"Graph model config conflicts with trainer model_config_path: {model_path}")
+    return list(notes)
+
+
 def audit_graph(graph, plan, facts, root):
     """Cross-check declared global dimensions and backend choices before simulation."""
     audit = {"graph_sha256": _digest(graph.to_dict()), "checked": {}, "unmatched": [], "backend": {}}
+    source_notes = check_model_config(graph.manifest.notes, facts, root)
+    if source_notes:
+        audit["source_notes"] = source_notes
     for key, fact in facts["derived"].items():
         if not key.startswith("graph:"):
             continue

@@ -17,6 +17,9 @@ _ENTRY_PHASE = {
     "finalize_backward": "final_callback", "wait_for_post_backward": "final_callback",
     "root_post_backward_final_callback": "final_callback", "step": "before_optimizer",
     "zero_grad": "after_optimizer",
+    "copy_model_grads_to_main_grads": "before_optimizer",
+    "finish_grad_sync": "before_optimizer",
+    "start_grad_sync": "post_backward",
 }
 
 
@@ -80,6 +83,10 @@ class CallIndex:
             owner = self.parents.get(owner)
         if owner is not None and head in self.local_names(owner):
             return []
+        if owner is not None and not tail:
+            nested = [fn for fn in owner.body if isinstance(fn, _FUNCTIONS) and fn.name == head]
+            if nested:
+                return [(file, fn) for fn in nested]
         matches = [(file, fn) for fn in self.functions[file, target]]
         for level, module, symbol in self.imports[file, head]:
             parts = tuple(filter(None, ".".join([module, symbol, tail]).split(".")))

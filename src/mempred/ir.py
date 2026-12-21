@@ -89,7 +89,7 @@ class OpNode:
     def from_dict(cls, raw: Dict[str, Any], dims: Optional[Dict[str, int]] = None) -> "OpNode":
         attrs = dict(raw.get("attrs", {}))
         if dims:
-            attrs = _resolve_attrs_dims(attrs, dims)
+            attrs = _resolve_attrs_dims(attrs, dims, raw["op"])
         return cls(
             id=str(raw["id"]),
             op=str(raw["op"]),
@@ -103,11 +103,18 @@ class OpNode:
         )
 
 
-def _resolve_attrs_dims(attrs: Dict[str, Any], dims: Dict[str, int]) -> Dict[str, Any]:
+def _resolve_attrs_dims(attrs: Dict[str, Any], dims: Dict[str, int], op: str) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     for k, v in attrs.items():
         if k == "shape" and isinstance(v, (list, tuple)):
-            out[k] = list(resolve_shape(v, dims))
+            if op in ("view", "reshape", "expand"):
+                # These operators interpret -1 against the runtime input shape.
+                # Concrete tensor allocations must still reject negative sizes.
+                out[k] = [eval_dim_expr(d, dims) for d in v]
+                if any(d < -1 for d in out[k]) or (op != "expand" and out[k].count(-1) > 1):
+                    raise ValueError(f"Invalid {op} target {out[k]}")
+            else:
+                out[k] = list(resolve_shape(v, dims))
         elif k == "outputs" and isinstance(v, list):
             resolved_outs = []
             for item in v:

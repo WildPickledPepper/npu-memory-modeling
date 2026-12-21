@@ -7,6 +7,81 @@ import pytest
 from mempred import DeferredPeak, InvalidConfiguration, UnmodeledConfiguration, optimize_configurations
 
 
+def test_partition_budget_and_independent_feedback():
+    space = {"framework": list("abcd"), "x": list(range(100))}
+
+    def predict(c):
+        return {"peak_bytes": (10 + c["x"] if c["framework"] == "a" else 500 - c["x"]),
+                "framework": c["framework"]}
+
+    args = dict(partition_by="framework", group_by="framework", budget=100)
+    r = optimize_configurations({}, space, predict, **args)
+    assert r["allocation"]["base_quota"] == 10
+    assert [t["framework"] for t in r["history"][:40]] == list("abcd") * 10
+    counts = {b["name"]: b["evaluated"] for b in r["allocation"]["branches"]}
+    assert sum(counts.values()) == 100 and min(counts.values()) > 10
+    assert counts["a"] > max(counts[k] for k in "bcd")
+    assert {p["axis"] for p in r["feedback"]} == {"x"}
+    assert {p["framework"]: p["mean_saving_bytes"] for p in r["feedback"]
+            if (p["from_index"], p["to_index"]) == (0, 1)} == {"a": -1, "b": 1, "c": 1, "d": 1}
+    assert set(r["group_minimum_ids"]) == set("abcd")
+
+
+@pytest.mark.parametrize("signal", ["decline", "potential"])
+def test_partition_scheduler_uses_more_than_best_peak(signal):
+    space = {"family": ["flat", "promising"], "x": list(range(10))}
+
+    def predict(c):
+        if signal == "decline" and c["family"] == "promising" and c["x"] == 0:
+            return 200
+        return 100
+
+    def priority(row, key, old, new):
+        promising = signal == "potential" and row["choice"]["family"] == "promising"
+        return (50 if promising else 100), 0
+
+    r = optimize_configurations({}, space, predict, partition_by="family", priority_fn=priority, budget=10)
+    assert r["allocation"]["base_quota"] == 2
+    assert r["history"][4]["allocation_phase"] == "adaptive"
+    assert r["history"][4]["choice"]["family"] == "promising"
+
+
+def test_partition_resume_and_exhaustion_with_rejections():
+    space = {"family": ["small", "large"], "x": list(range(20))}
+    args = dict(partition_by="family", is_valid=lambda c: c["family"] == "large" or c["x"] == 0)
+    predict = lambda c: 10 + c["x"]
+    start = optimize_configurations({}, space, predict, **args, budget=3)
+    r = optimize_configurations({}, space, predict, **args, budget=15, resume_from=json.loads(json.dumps(start)))
+    assert r["reused"] == 3 and r["predict_calls"] == 12
+    assert [b["evaluated"] for b in r["allocation"]["branches"]] == [1, 14]
+    full = optimize_configurations({}, space, predict, **args, resume_from=r)
+    assert full["complete"] and full["evaluated"] == 21 and full["rejected"] == 19
+    assert sum(b["attempted"] for b in full["allocation"]["branches"]) == 40
+
+
+def test_partition_can_cross_invalid_origin_without_starving_other_branches():
+    def predict(c):
+        if c["family"] == "missing":
+            raise UnmodeledConfiguration("not yet modeled")
+        return 10 if c["family"] == "delayed" else 100
+
+    space = {"family": ["missing", "delayed", "available"], "x": list(range(100))}
+    r = optimize_configurations({}, space, predict, budget=9, attempt_limit=30, partition_by="family",
+                                is_valid=lambda c: c["family"] != "delayed" or c["x"] != 0)
+    assert r["evaluated"] == 9 and r["unresolved"] and r["prefiltered"]
+    assert r["best"]["choice"]["family"] == "delayed"
+    assert r["allocation"]["branches"][2]["evaluated"] >= 1
+
+
+def test_adaptive_trials_follow_feedback_ahead_of_untried_seeds():
+    space = {"family": ["first", "second"], "x": [0, 1, 2]}
+    r = optimize_configurations({}, space, lambda c: 100, budget=3, partition_by="family",
+                                priority_fn=lambda row, key, old, new: (100 - new, 0),
+                                seeds=[("x", (0, 1), 1), ("x", (1, 1), 1)])
+    assert r["history"][2]["choice"]["x"] == 2
+    assert r["history"][2]["allocation_phase"] == "adaptive"
+
+
 def test_group_minimum_survives_global_pruning_and_resume():
     def predict(choice):
         peak = choice["cost"]

@@ -74,20 +74,34 @@ For conventional ZeRO BF16, include `precision_config.py` and `base_optimizer.py
 ## 2. Lower a supported model region
 
 ```bash
-python scripts/predict_memory.py extract-graph --model-source model.py \
+python scripts/predict_memory.py inspect-source --model-source model.py --model-config config.json \
+  --out ../../outputs/my-run/model-review.json
+python scripts/predict_memory.py extract-graph --model-source model.py --model-config config.json \
   --signature ../../outputs/my-run/signature.json --out ../../outputs/my-run/graph.json
 ```
 
 ```json
 {
   "class_name": "Net",
-  "config": {"vocab": 32000, "width": 512, "depth": 8},
   "weight_dtype": "bf16",
   "inputs": {"ids": {"shape": [1, 128], "dtype": "int64", "pinned_for_step": true}}
 }
 ```
 
-This is a single wrap region, not an automatic inference of distributed boundaries. Config dimensions can use attribute access or literal keys such as `cfg["hidden"]`. Dynamic keys require review. Supported syntax includes `nn.Embedding`, `nn.Linear`, `nn.ModuleList([nn.Linear(...) for _ in range(cfg.depth)])`, direct calls, residual additions, simple activations and `.square().mean()`. Source and signature hashes are recorded in manifest notes. The signature is caller input; verify it. An unsupported expression stops lowering with a line reference. Do not invent a loss, skip operations or assume that an output-only graph is a complete training step. Use the [manual mapping guide](source_to_graph_guide.md) for complex regions.
+Use the original model JSON with `--model-config`. For a nested model pass the verified dotted path, e.g. `--config-section text_config`, to both commands. The trainer's `--config` has a separate role. A different copy in `signature.config` causes an error. Omit `class_name` only when a single top-level class defines both `__init__` and `forward`. For direct `predict` or `search` with these source arguments, also supply the actual `loss` in the signature (`square_mean_loss` or `cross_entropy`, plus `labels_shape` for the latter).
+
+Start at `model_source.config_bindings`. Match its source and JSON hashes to the inputs. Inspect `fields` for JSON values and line references and `review` for unresolved reads or possible overrides. The scanner recognizes `cfg`, `config`, `self.cfg` and `self.config`. The scanner reads a uniquely matching imported `configuration_*.py` beside the model. For an external module pass its version-matched path via `--config-source`. Verify the source hash, class and `changes`. Compare raw JSON with `effective_value` from field defaults, alias mappings and initializer assignments. Inspect the trainer with `--train-script` for an explicit model type guard that forwards the JSON into a different imported configuration class. Verify any such override manually before lowering. Indirect dispatch, inherited settings and dynamic writes may require additional evidence.
+
+- `layer_candidates` lists Linear and Embedding declarations. Check `guards`, `caller_line` and each entry in `variants`. A `multiple_shapes` declaration can serve different callers. Verify `conditional` and `unbound_config` before use. Check the source behind `inactive` and `different_config` before excluding a branch or modality. `bias_unknown` keeps an unresolved bias separate from the weight.
+- `parameter_candidates` tracks explicit Parameter tensor factories such as empty, zeros or ones. Verify device, sharing, shape, expert placement and dtype before adding them to the manifest.
+- `factory_candidates` records build_module calls. Megatron projection shapes represent logical matrices before TP and EP. Resolve actual module selection, expert count and rank placement from the selected specs. Check each `assumed_factory_config` against the resolved launcher flags.
+- `parameter_inventory.parameters` maps expanded names to shape, dtype, shared owner and origin. Match each supported block to the source. Check inferred normalization, convolution and expert tensors and the selected modality. The direct layout covers only recognized declarations from one class. An empty or unresolved inventory requires review.
+- For `inspect-source` with partial configuration overrides, pass the complete original JSON as `--base-model-config` and the actual override JSON as `--model-config`. Objects merge recursively, arrays replace arrays, and section selection follows the merge. Verify the base hash and changed keys. Use equivalent effective values when building the graph. Repeat `--module-source` for factory definitions split across files. Check `module_sources` and its review items.
+- Use `--weight-dtype` for a verified construction dtype. Otherwise the tool checks trainer constructor keywords and then the config. Check any per-parameter dtype, later cast, or checkpoint policy separately. Record unresolved values and assumptions. Never count a tied alias as a second weight allocation.
+
+A declaration may run zero or many times. Do not infer parameter counts by summing candidates. Check sharing, biases, buffers, repeats and custom operations separately.
+
+Graph extraction covers one wrap region. Verify distributed boundaries separately. Config dimensions can use attribute access or literal keys such as `cfg["hidden"]`. Dynamic keys require review. Supported syntax includes `nn.Embedding`, `nn.Linear`, `nn.ModuleList([nn.Linear(...) for _ in range(cfg.depth)])`, direct calls, residual additions, simple activations and `.square().mean()`. Only statically resolved Boolean branches can be folded. Manifest notes record source, signature and supplied model JSON hashes, the section and folded branch decisions. The signature is caller input; verify it. An unsupported expression stops lowering with a line reference. Do not invent a loss, skip operations or assume that an output-only graph is a complete training step. Use the [manual mapping guide](source_to_graph_guide.md) for complex regions.
 
 ## 3. Review and rank remaining risk
 

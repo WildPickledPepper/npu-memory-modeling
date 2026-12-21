@@ -33,6 +33,11 @@ class FSDP1Runtime(FSDP2Runtime):
             inputs = [self.g.temp(f"fsdp1.cast_flat_grad.{uname}", unit.reduce_bytes(dtype),
                                   module=uname, inputs=inputs, category="gradient", dtype=dtype,
                                   external=True, pinned=True)]
+        cast = inputs
+        padded = unit.shard_reduce_bytes(dtype) * self.p.fsdp_size
+        if padded > unit.reduce_bytes(dtype):
+            inputs = [self.g.temp(f"fsdp1.pad_flat_grad.{uname}", padded, module=uname, inputs=cast,
+                                  category="comm_buffer", dtype=dtype, external=True, pinned=True)]
         shard = self.g.temp(f"fsdp1.reduce_scatter.{uname}", unit.shard_reduce_bytes(dtype),
                             module=uname, inputs=inputs, category="grad_shard", dtype=dtype,
                             external=True, pinned=True)
@@ -43,7 +48,7 @@ class FSDP1Runtime(FSDP2Runtime):
             self._accumulate_into_resident_grad_or_keep(
                 uname, [shard], shard_bytes=unit.shard_grad_bytes(self.p.grad_dtype))
         # _post_backward_hook retains autograd_computed_grad until _reduce_grad returns.
-        self.g.release(f"fsdp1.release_flat_grad.{uname}", list(dict.fromkeys(full_grad_ids + inputs)),
+        self.g.release(f"fsdp1.release_flat_grad.{uname}", list(dict.fromkeys(full_grad_ids + cast + inputs)),
                        module=uname, external=True)
         if self.hooks:
             self.hooks.release("post_backward", module=uname)

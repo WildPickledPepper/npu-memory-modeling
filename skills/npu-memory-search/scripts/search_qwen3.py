@@ -9,9 +9,9 @@ SKILL = Path(__file__).resolve().parents[1]
 EXAMPLES = SKILL.parent / "npu-memory-modeling" / "examples"
 sys.path.insert(0, str(SKILL.parents[1] / "src"))
 
-from mempred import TrainingPlan, search_configurations
+from mempred import TrainingPlan, prepare_prediction_context, search_configurations
 from mempred.search import _divisors
-from mempred.search_inputs import export_solutions, resolve_workload
+from mempred.search_inputs import add_prediction_inputs, export_solutions, prediction_inputs, resolve_workload
 from mempred.schema import GIB
 
 
@@ -79,15 +79,21 @@ def run(args):
     if args.out.exists():
         raise ValueError("Choose a new output directory")
     config = json.loads(args.model_config.read_bytes())
-    cfg = json.loads((args.evidence_root / args.config).read_bytes()) if args.config else {}
+    evidence = prediction_inputs(args)
+    root, facts = evidence["evidence_root"], evidence["facts"]
+    config_name = facts["request"].get("config") if facts else None
+    cfg = json.loads((root / config_name).read_bytes()) if config_name else {}
     sequence = args.sequence or cfg.get("seq_len", min(2048, config["max_position_embeddings"]))
     if args.sequence is not None and cfg.get("seq_len", sequence) != args.sequence:
         raise ValueError("Conflicting sequence length")
     graph = build_graph(config, sequence, cfg.get("micro_batch_size", 1))
     base = dict(framework_profile="pytorch_2.10_fsdp2", world_size=args.cards,
                 fsdp_size=cfg.get("fsdp_size", args.cards))
-    graph, plan, total, notes = resolve_workload(graph, base, args.cards, args.global_batch,
-                                                args.evidence_root, args.config, args.trainer, args.entry)
+    batch = args.global_batch if args.global_batch is not None else (evidence["training_requirements"] or {}).get("global_batch")
+    graph, plan, total, notes = resolve_workload(graph, base, args.cards, batch,
+                                                root, args.config, args.trainer, args.entry, facts=facts)
+    ctx = prepare_prediction_context(graph, plan, global_batch=total, **evidence)
+    plan, total = ctx.plan, ctx.global_batch
     sequence = graph["dims"]["S"]
     if (args.sequence is not None and sequence != args.sequence) or sequence > config["max_position_embeddings"]:
         raise ValueError("Training sequence conflicts with model limit or user request")
@@ -97,8 +103,9 @@ def run(args):
                              cpu_offload_params=plan.cpu_offload_params)
     if (not args.auto and plan != supported) or cfg.get("task", "causal_lm") != "causal_lm":
         raise ValueError("Launcher requires full BF16 causal LM training with FSDP2 and fused AdamW")
-    total = total if total is not None else graph["dims"]["B"] * args.cards * plan.grad_accum_steps
-    if total <= 0 or total % args.cards:
+    dp = args.cards // (plan.tp_size * plan.cp_size * plan.pp_size)
+    total = total if total is not None else graph["dims"]["B"] * dp * plan.grad_accum_steps
+    if total <= 0 or (not args.auto and total % args.cards):
         raise ValueError("Global batch must be a positive multiple of the card count")
     allow_host = args.allow_offload or plan.cpu_offload_params
     checkpoints = ["none", "all"]
@@ -112,7 +119,7 @@ def run(args):
     if args.auto:
         space = "auto"
         notes.append("Automatic search includes simulation-only configurations outside the example launcher.")
-    report = search_configurations(graph, plan, global_batch=total, space=space, budget=args.budget,
+    report = search_configurations(ctx, space=space, budget=args.budget,
                                    capabilities=json.loads(args.capabilities.read_bytes()) if args.capabilities else None,
                                    allow_offload=args.auto and allow_host,
                                    capacity_bytes=int(args.capacity_gib*GIB) if args.capacity_gib is not None else None,
@@ -123,12 +130,12 @@ def run(args):
     report["assumptions"].extend(notes + [
         f"Single Ascend host, causal LM, {plan.trainable_scope}, {plan.compute_dtype}, {plan.optimizer}, "
         f"sequence={sequence}, global batch={total}, CPU offload allowed={allow_host}.",
-        "Missing sequence defaults to min(2048, model limit), missing global batch to initial B × cards × GA.",
+        "Missing sequence defaults to min(2048, model limit), missing global batch to initial B × DP × GA.",
         "Tiled CE uses checkpointed projections in the launcher. Fused tile storage is an approximation.",
     ])
     for result in report["solutions"].values():
         local = TrainingPlan.from_dict(result["plan"])
-        expected = TrainingPlan(framework_profile="pytorch_2.10_fsdp2", world_size=args.cards,
+        expected = TrainingPlan(framework_profile="pytorch_2.10_fsdp2", world_size=args.cards, backend=local.backend,
                                 fsdp_size=local.fsdp_size,
                                 sharding_strategy="fsdp2" if local.fsdp_size == args.cards else "hsdp",
                                 cpu_offload_params=local.cpu_offload_params,
@@ -185,10 +192,7 @@ if __name__ == "__main__":
     parser.add_argument("--budget", type=int)
     parser.add_argument("--auto", action="store_true", help="Use the general graph-driven search space")
     parser.add_argument("--capabilities", type=Path, help="JSON allowlists for frameworks and training options")
-    parser.add_argument("--evidence-root", type=Path, default=Path("."))
-    parser.add_argument("--config")
-    parser.add_argument("--trainer")
-    parser.add_argument("--entry")
+    add_prediction_inputs(parser)
     try:
         sys.exit(run(parser.parse_args()))
     except (ValueError, KeyError, OSError) as exc:

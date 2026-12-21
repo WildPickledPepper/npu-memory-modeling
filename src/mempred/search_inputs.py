@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from .config import TrainingPlan
-from .facts import apply_facts, extract_facts, scalar
+from .facts import apply_facts, check_model_config, extract_facts, scalar, verify_facts
 from .ir import ModelGraphSpec
 
 
@@ -50,15 +50,56 @@ def _training_values(cfg, root, trainer, entry, notes):
     return {**cfg, **values}
 
 
-def resolve_workload(graph, plan, cards, total, root, config, trainer, entry):
-    if not (config or trainer):
+def add_prediction_inputs(parser):
+    """Evidence and fixed requirements shared by both search commands."""
+    parser.add_argument("--evidence-root", type=Path)
+    parser.add_argument("--facts", type=Path, help="Verified base training facts instead of extraction arguments")
+    parser.add_argument("--config", help="Resolved training JSON relative to --evidence-root")
+    parser.add_argument("--trainer", help="Training source relative to --evidence-root")
+    parser.add_argument("--entry", help="Training function to inspect")
+    parser.add_argument("--source", action="append", default=[], help="Framework source under --evidence-root")
+    parser.add_argument("--source-lookup", type=Path)
+    parser.add_argument("--framework-sources", type=Path, help="JSON mapping framework names to reports or extraction inputs")
+    parser.add_argument("--training-requirements", type=Path, help="JSON mapping fixed requirements to values")
+
+
+def prediction_inputs(args):
+    def load(path):
+        return json.loads(path.read_text(encoding="utf-8-sig")) if path else None
+
+    root = args.evidence_root or (args.facts.parent if args.facts else Path.cwd())
+    facts = None
+    if args.facts:
+        if args.config or args.trainer or args.entry or args.source:
+            raise ValueError("Use --facts or original source inputs, not both")
+        facts = verify_facts(load(args.facts), root)
+    elif args.config or args.trainer or args.source:
+        facts = extract_facts(root, config=args.config, trainer=args.trainer, entry=args.entry, sources=args.source)
+    elif args.entry:
+        raise ValueError("--entry requires training source")
+    if args.source_lookup and not facts:
+        raise ValueError("--source-lookup requires original training evidence")
+    return dict(facts=facts, evidence_root=root, framework_sources=load(args.framework_sources),
+                source_lookup=load(args.source_lookup), training_requirements=load(args.training_requirements))
+
+
+def resolve_workload(graph, plan, cards, total, root, config, trainer, entry, *, facts=None):
+    if facts:
+        request = facts["request"]
+        config, trainer, entry = (request.get(k) for k in ("config", "trainer", "entry"))
+    if not (config or trainer or facts):
         if entry:
             raise ValueError("--entry requires training source")
         return graph, TrainingPlan.from_dict(plan) if plan is not None else None, total, []
-    facts = extract_facts(root, config=config, trainer=trainer, entry=entry)
+    facts = facts or extract_facts(root, config=config, trainer=trainer, entry=entry)
+    check_model_config(graph["manifest"].get("notes", ()), facts, root)
     cfg = json.loads((root / config).read_text(encoding="utf-8-sig")) if config else {}
     raw = apply_facts(plan or {}, facts)
     notes = list(facts["review"])
+    # The fact extractor keeps stale launch defaults for review when the
+    # actual CLI batch implies another accumulation count. Do not re-lock them.
+    cfg = {k: v for k, v in cfg.items() if k not in ("grad_accum_steps", "gradient_accumulation_steps")
+           or f"config:{k}" not in facts["derived"]}
     cfg = _training_values(cfg, root, trainer or cfg.get("train_script_path"), entry, notes)
     for key in ("fp16", "bf16"):
         if cfg.get(key) is True and raw.setdefault("compute_dtype", key) != key:
@@ -83,7 +124,8 @@ def resolve_workload(graph, plan, cards, total, root, config, trainer, entry):
         if parallel <= 0:
             raise ValueError("Invalid parallel size")
         raw.setdefault("fsdp_size", raw["world_size"] // parallel)
-    derived = facts["derived"]
+    # Additional CLI hints must never mutate the verified report.
+    derived = dict(facts["derived"])
     for key, name in (("seq_len", "S"), ("micro_batch_size", "B")):
         if key in cfg:
             if type(cfg[key]) is not int or cfg[key] < 1:
@@ -104,17 +146,13 @@ def resolve_workload(graph, plan, cards, total, root, config, trainer, entry):
     updated = {**graph, "dims": dims}
     if ModelGraphSpec.from_dict(updated).manifest != ModelGraphSpec.from_dict(graph).manifest:
         raise ValueError("Training input would change model parameters")
-    cli_total = cli["value"] * cli["dp_size"] * cli["micro_batch_size"] if cli else None
-    for value in (cfg.get("global_batch_size"), cli_total):
-        if value is not None:
-            if total is not None and total != value:
-                raise ValueError("Conflicting global batch")
-            total = value
+    # Leave CLI-derived defaults and explicit accumulation precedence to the
+    # common predictor. Only extra literal trainer requirements are resolved here.
+    if cfg.get("global_batch_size") is not None:
+        if total is not None and total != cfg["global_batch_size"]:
+            raise ValueError("Conflicting global batch")
+        total = cfg["global_batch_size"]
     resolved = TrainingPlan.from_dict(raw)
-    if total is not None and "grad_accum_steps" in raw and "B" in dims:
-        dp = resolved.world_size // (resolved.tp_size * resolved.cp_size * resolved.pp_size)
-        if total != dims["B"] * dp * resolved.grad_accum_steps:
-            raise ValueError("Training accumulation conflicts with global batch")
     for field in ("trainable_scope", "optimizer", "compute_dtype", "weight_dtype", "grad_accum_steps"):
         if field not in raw:
             notes.append(f"Starting plan default {field}={getattr(resolved, field)}")
@@ -132,6 +170,6 @@ def export_solutions(report, directory):
         solution = report["solutions"][str(number)]
         folder = directory / name
         folder.mkdir()
-        for key in ("graph", "plan"):
+        for key in ("graph", "plan", "choice", "resolved_config"):
             (folder / f"{key}.json").write_text(json.dumps(solution[key], ensure_ascii=False, indent=2)
                                                + "\n", encoding="utf-8", newline="\n")

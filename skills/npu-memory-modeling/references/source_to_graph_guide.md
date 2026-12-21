@@ -6,6 +6,12 @@ Instead of hardcoding model templates in Python, `mempred` v2 lets you inspect *
 
 ## 1. Inspecting Source Offline (`inspect-source`)
 
+Try `extract-graph --model-source model.py --model-config config.json --signature signature.json --out graph.json` first. The signature supplies the entry class, weight dtype and named input shapes and dtypes. For direct `predict --model-source`, also specify the external training loss in the signature. Check the emitted parameter names, folded guards and helper calls in manifest notes.
+
+The reader follows same-file submodules, fixed module lists and tensor helpers within one wrap unit. Supported forward expressions include typed casts, per-feature weights, square, last-axis mean with a retained dimension, reciprocal square root, scalar arithmetic, multiplication, views, transposes, batched matmul, softmax and out-of-place dropout. A model can read view dimensions from an earlier tensor's shape. Check each reshape after a transpose. Strided copies are assumptions. Verify separate wrapping, custom autograd, dynamic routing, native kernels and patched implementations independently.
+
+Check `framework_profile.audit.attention_source` when an indexed local Megatron attention implementation includes dropout on both sequence-parallel paths. The predictor can insert it on a missing matmul–softmax–matmul edge for training. Verify the CLI probability. With an unknown probability the estimate assumes active dropout and reports a separate `omit_attention_dropout` trial in `release_impact`. The default logical mask uses one boolean per element. A packed backend mask can differ. Explicit zero probability and fused attention bypass insertion. Compare the supplied and effective graph digests in `audit.graph`.
+
 Record a verified operator layout in the graph node's `attrs.layout` when using [backend workspace records](schema_and_fields.md#backend-allocations). Shape alone cannot establish layout.
 
 Run `predict_memory.py inspect-source --model-source modeling_xyz.py --train-script train.py` to list:

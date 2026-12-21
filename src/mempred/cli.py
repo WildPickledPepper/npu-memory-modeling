@@ -21,6 +21,7 @@ from .runtime_spec import RuntimeSpec
 from .safetensors_check import extract_manifest_from_safetensors, verify_manifest_against_safetensors
 from .schema import GIB, ModelManifest
 from .search import search_configurations
+from .search_inputs import add_prediction_inputs, export_solutions, prediction_inputs, resolve_workload
 from .snapshot_replay import replay_snapshot
 from .source_inspect import inspect_modeling_source, inspect_training_script
 from .source_lookup import SIDES, fetch_source
@@ -51,7 +52,19 @@ def _load_plan_with_runtime_spec(plan_path: Path, runtime_spec_path: Path | None
     return TrainingPlan.from_dict(raw)
 
 
+def _model_config_args(command):
+    command.add_argument("--model-config", type=Path, help="Original model config.json, distinct from trainer --config")
+    command.add_argument("--config-source", type=Path, help="Imported configuration module outside the model directory")
+    command.add_argument("--config-section", help="Explicit nested model configuration, e.g. text_config")
+
+
+def _source_graph(args, signature):
+    return graph_from_source(args.model_source, signature, model_config=args.model_config,
+                             config_section=args.config_section, config_source=args.config_source)
+
+
 def _model_input(command):
+    _model_config_args(command)
     source = command.add_mutually_exclusive_group(required=True)
     source.add_argument("--model-graph", type=Path, help="Global model IR, with symbolic B for batch search")
     source.add_argument("--model-source", type=Path, help="Supported torch.nn source, read without importing")
@@ -63,33 +76,16 @@ def _model_graph(args):
         if args.signature:
             raise ValueError("--signature requires --model-source")
         return _read(args.model_graph)
+    return _training_source_context(args).graph
+
+
+def _training_source_context(args):
+    from .prediction import prepare_prediction_context
     if not args.signature:
         raise ValueError("--model-source requires --signature with a loss")
-    signature = _read(args.signature)
-    graph = graph_from_source(args.model_source, signature).to_dict()
-    # This source subset consists of pointwise activations and independent
-    # dense layers. Partition projection outputs and their bias together.
-    projections = {name for b in graph["blocks"] for n in b["ops"]
-                   if n["op"] == "linear" for name in n["params"]}
-    for param in graph["manifest"]["parameters"]:
-        if param["name"] in projections:
-            param["tp_axis"] = "col"
-    if projections:
-        graph["unknown_items"].append("Source-only TP assumes column-parallel linear projections and "
-                                      "gathered features before replicated inputs.")
-    loss = signature.get("loss")
-    if loss not in ("cross_entropy", "square_mean_loss"):
-        raise ValueError("Specify loss=cross_entropy or square_mean_loss in the input signature")
-    inputs = [graph["blocks"][-1]["outputs"][0]]
-    if loss == "cross_entropy":
-        shape = signature.get("labels_shape")
-        if not isinstance(shape, list) or not shape or any(type(i) is not int or i < 1 for i in shape):
-            raise ValueError("Cross entropy requires labels_shape for the integer targets")
-        graph["inputs"].append(dict(name="__labels", dtype="int64", shape=shape, requires_grad=False))
-        inputs.append("__labels")
-    graph["blocks"].append(dict(name="__loss", inputs=inputs, outputs=["__value"], is_loss_block=True,
-                               ops=[dict(id="__loss", op=loss, phase="loss", inputs=inputs, outputs=["__value"])]))
-    return graph
+    return prepare_prediction_context(
+        model_source=args.model_source, signature=_read(args.signature), model_config=args.model_config,
+        config_source=args.config_source, config_section=args.config_section)
 
 
 def main(argv=None, *, include_benchmarks=True) -> int:
@@ -97,7 +93,13 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_ins = sub.add_parser("inspect-source", help="Extract AST facts from modeling_*.py and/or train script")
+    _model_config_args(p_ins)
     p_ins.add_argument("--model-source", type=Path, default=None)
+    p_ins.add_argument("--module-source", type=Path, action="append", default=[],
+                       help="Additional module source for split factory definitions (repeatable)")
+    p_ins.add_argument("--base-model-config", type=Path,
+                       help="Full original JSON when --model-config supplies overrides")
+    p_ins.add_argument("--weight-dtype", help="Parameter construction dtype, overriding the model JSON")
     p_ins.add_argument("--train-script", type=Path, default=None)
     p_ins.add_argument("--out", type=Path, default=None, help="Write UTF-8 JSON report to path instead of stdout")
 
@@ -116,6 +118,7 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     p_facts.add_argument("--evidence-root", type=Path, default=Path.cwd())
     p_facts.add_argument("--out", type=Path, required=True)
     p_graph = sub.add_parser("extract-graph", help="Lower supported straight-line torch.nn models without import")
+    _model_config_args(p_graph)
     p_graph.add_argument("--model-source", type=Path, required=True)
     p_graph.add_argument("--signature", type=Path, required=True)
     p_graph.add_argument("--out", type=Path, required=True)
@@ -154,10 +157,7 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     search.add_argument("--capabilities", type=Path, help="JSON allowlists of supported axis values")
     search.add_argument("--no-prune", action="store_true", help="Simulate all legal candidates for comparison")
     search.add_argument("--export-dir", type=Path, help="New directory for reusable recommendation inputs")
-    search.add_argument("--config", help="Resolved training JSON relative to --evidence-root")
-    search.add_argument("--trainer", help="Training source relative to --evidence-root")
-    search.add_argument("--entry", help="Training function to inspect")
-    search.add_argument("--evidence-root", type=Path, default=Path("."))
+    add_prediction_inputs(search)
     search.add_argument("--budget", type=int, help="Stop after this many successful candidate evaluations")
     search.add_argument("--resume-from", type=Path, help="Reuse a matching search report, with cumulative budget")
     search.add_argument("--stop-on-unresolved", action="store_true", help="Save and pause at the first missing rule")
@@ -231,6 +231,13 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         p_pub.add_argument("--cache-dir", type=Path, default=None)
 
     args = parser.parse_args(argv)
+    if getattr(args, "config_source", None) and not args.model_config:
+        parser.error("--config-source requires --model-config")
+    if getattr(args, "config_section", None) is not None and not args.model_config:
+        parser.error("--config-section requires --model-config")
+    if getattr(args, "model_config", None) and not args.model_source:
+        parser.error("--model-config requires --model-source")
+
     if args.cmd == "framework-baselines":
         print(json.dumps(describe_baselines([args.framework] if args.framework else None), indent=2))
         return 0
@@ -241,12 +248,20 @@ def main(argv=None, *, include_benchmarks=True) -> int:
                 parser.error(f"Output already exists: {args.out}")
             if args.export_dir and args.export_dir.exists():
                 parser.error(f"Output already exists: {args.export_dir}")
-            from .search_inputs import resolve_workload, export_solutions
+            evidence = prediction_inputs(args)
+            fixed = evidence["training_requirements"] or {}
+            source_context = _training_source_context(args) if args.model_source else None
+            raw = source_context.graph if source_context else _model_graph(args)
             graph, plan, total, notes = resolve_workload(
-                _model_graph(args), _read(args.plan) if args.plan else None, args.cards, args.global_batch,
-                args.evidence_root, args.config, args.trainer, args.entry)
+                raw, _read(args.plan) if args.plan else None, args.cards or fixed.get("world_size"),
+                args.global_batch if args.global_batch is not None else fixed.get("global_batch"),
+                evidence["evidence_root"], args.config, args.trainer, args.entry, facts=evidence["facts"])
+            if source_context:
+                source_context.check()
             report = search_configurations(
                 graph, plan, cards=args.cards, global_batch=total, allow_offload=args.allow_offload,
+                context_id=[digest for _, digest in source_context.model_files] if source_context else None,
+                **evidence,
                 space="auto" if args.auto else _read(args.space) if args.space else None,
                 host_capacity_bytes=int(args.host_capacity_gib * GIB) if args.host_capacity_gib is not None else None,
                 capabilities=_read(args.capabilities) if args.capabilities else None, prune=not args.no_prune,
@@ -254,6 +269,8 @@ def main(argv=None, *, include_benchmarks=True) -> int:
                 budget=args.budget, top_k=args.top_k, stop_on_unresolved=args.stop_on_unresolved,
                 resume_from=_read(args.resume_from) if args.resume_from else None,
             )
+            if source_context:
+                source_context.check()
             report["assumptions"].extend(notes)
             if args.export_dir:
                 export_solutions(report, args.export_dir)
@@ -306,7 +323,7 @@ def main(argv=None, *, include_benchmarks=True) -> int:
                     "bind-review", "predict", "static", "sensitivity"):
         try:
             if args.cmd == "extract-graph":
-                graph = graph_from_source(args.model_source, _read(args.signature))
+                graph = _source_graph(args, _read(args.signature))
                 _write_new(args.out, graph.to_dict())
                 return 0
             path = getattr(args, "facts", None)
@@ -376,11 +393,24 @@ def main(argv=None, *, include_benchmarks=True) -> int:
             parser.error(str(exc))
 
     if args.cmd == "inspect-source":
+        if (args.module_source or args.base_model_config or args.weight_dtype is not None) and not args.model_config:
+            parser.error("Parameter inventory options require --model-config and --model-source")
         if args.model_source is None and args.train_script is None:
             parser.error("inspect-source requires at least one of --model-source or --train-script")
+        if args.out and args.out.exists() and any(
+                p and p.exists() and args.out.samefile(p)
+                for p in (args.model_source, args.model_config, args.config_source, args.train_script,
+                          args.base_model_config, *args.module_source)):
+            parser.error("--out would overwrite a source input")
         payload = {}
         if args.model_source is not None:
-            payload["model_source"] = inspect_modeling_source(args.model_source).to_dict()
+            try:
+                payload["model_source"] = inspect_modeling_source(
+                    args.model_source, model_config=args.model_config, config_section=args.config_section,
+                    config_source=args.config_source, trainer=args.train_script, module_sources=args.module_source,
+                    base_model_config=args.base_model_config, weight_dtype=args.weight_dtype).to_dict()
+            except (OSError, SyntaxError, ValueError) as exc:
+                parser.error(str(exc))
         if args.train_script is not None:
             payload["training_script"] = inspect_training_script(args.train_script).to_dict()
         text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"

@@ -25,6 +25,10 @@ AUDIT = ("placement", "schedule", "offload", "optimizer", *PHASES)
 FIELDS = {
     "allocate": {"name", "bytes", "category", "dtype"},
     "alias": {"name", "source"},
+    "cast": {"name", "source", "dtype"},
+    "clone": {"name", "source"},
+    "launch": {"name", "source", "target"},
+    "join": {"name"},
     "copy": {"source", "target"},
     "copy_temp": {"source", "target", "dtype", "site"},
     "wait": {"name"},
@@ -110,9 +114,9 @@ def _check_event(phase: str, event: dict) -> None:
         raise ValueError(f"{phase}: invalid condition {event['when']}")
     if action == "bind" and phase not in ("pre_forward", "pre_backward"):
         raise ValueError(f"{phase}: bind belongs before computation")
-    if action == "copy_temp" and event["dtype"] not in {"compute", "weight", "reduce", "grad"}:
+    if action in ("copy_temp", "cast") and event["dtype"] not in {"compute", "weight", "reduce", "grad"}:
         if normalize_dtype(event["dtype"]) == "none":
-            raise ValueError(f"{phase}: copy_temp needs an explicit result dtype")
+            raise ValueError(f"{phase}: {action} needs an explicit result dtype")
     if action == "allocate":
         if event["category"] not in STORAGE_CATEGORIES:
             raise ValueError(f"{phase}: unknown storage category")
@@ -298,7 +302,7 @@ def _check_reference(key, item, content, plan, data, index) -> list[str]:
         has_early_release = any(
             ev["action"] == "release" and not ev.get("until") and ev["name"] not in helper_releases
             and any(
-                later["action"] in ("allocate", "copy_temp")
+                later["action"] in ("allocate", "copy_temp", "cast", "clone")
                 and (ev.get("unit", "*") == "*" or later.get("unit", "*") == "*" or ev.get("unit") == later.get("unit"))
                 for later in events[idx + 1:]
             )

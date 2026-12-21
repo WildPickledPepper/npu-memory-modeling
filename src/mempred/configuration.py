@@ -1,17 +1,21 @@
 """Configuration materialization shared by standalone prediction and search."""
 import math
+import re
 from collections import OrderedDict
 from dataclasses import replace
 
 from .ir import ModelGraphSpec, OpNode
+from .optimizer import UnmodeledConfiguration
 from .parallel import validate_parallel
-from .frameworks.baselines import ALL_STRATEGIES, default_framework, get_baseline
-from .static_model import group_pp_stage_map
+from .frameworks.baselines import ALL_STRATEGIES, STRATEGIES, default_framework, framework_for_plan, get_baseline
+from .runtime_spec import ShardingRule
+from .static_model import effective_shape_after_tp_ep, group_pp_stage_map
 
 
 _BOOL = {"reshard_after_forward", "cpu_offload_params", "activation_offload", "gradient_as_bucket_view",
          "cpu_offload_optimizer", "async_reduce_scatter_overlap"}
-_SIZES = {"fsdp_size", "micro_batch", "ep_size", "pp_size", "tp_size", "cp_size"}
+_EFSDP = "expert_fully_shard_parallel_size"
+_SIZES = {"fsdp_size", "micro_batch", "ep_size", "pp_size", "tp_size", "cp_size", _EFSDP}
 _PREFETCH = {"fwd_prefetch", "bwd_prefetch"}
 _GRAPH_AXES = {"checkpoint", "micro_batch", "loss_tile_tokens", "pp_cuts", "wrap_blocks", "flash_attention",
                "use_fused_rmsnorm"}
@@ -34,8 +38,53 @@ def _strategy_shards(strategy, dp):
     return [1 if strategy == "ddp" else dp]
 
 
+def registered_overlay(plan):
+    family = framework_for_plan(plan)
+    return any(get_baseline(family, s).overlay == plan.runtime_spec for s in STRATEGIES.get(family, ()))
+
+
+def candidate_base_plan(base, choice, target):
+    """Use the same runtime reset for topology screening and actual materialization."""
+    original = framework_for_plan(base)
+    switched = original != target
+    if not switched and "sharding_strategy" in choice and base.runtime_spec and original in STRATEGIES:
+        # A registered overlay is regenerated for the requested strategy. Keep
+        # arbitrary user-supplied overlays pinned to their original execution contract.
+        if registered_overlay(base):
+            base = replace(base, framework_profile="pytorch_2.10_fsdp2", runtime_spec=None,
+                           sharding_strategy="hsdp" if base.sharding_strategy == "hsdp" else "fsdp2",
+                           gradient_as_bucket_view=None)
+    if switched:
+        # Never carry the previous runtime overlay, source-derived mesh or per-unit rules into a different family.
+        base = replace(base, framework_profile="pytorch_2.10_fsdp2", runtime_spec=None,
+                       fsdp_root_unit=None, fsdp_mesh_ndim=None, hsdp_defer_replica_sync=None,
+                       gradient_as_bucket_view=None, main_grad_dtype=None, unit_reduce_dtypes=None,
+                       grad_bucket_elements=None, grad_bucket_alignment=None, overlap_grad_reduce=None,
+                       sharding_strategy="hsdp" if base.sharding_strategy == "hsdp" else "fsdp2",
+                       cp_comm_type=None, all_gather_dual_buffer=True, wrap_units=None)
+    if choice.get("cp_size") == 1 and "cp_comm_type" not in choice:
+        base = replace(base, cp_comm_type=None)
+    return base
+
+
+def _check_group_sizes(plan, choice, dp, shard):
+    ep = choice.get("ep_size", plan.ep_size)
+    if choice.get("framework") == "fsdpturbo":
+        # edp_efsdp is built independently of the dense dp_fsdp mesh.
+        stage_size = plan.world_size // choice.get("pp_size", plan.pp_size)
+        if dp % shard or stage_size % (ep * choice.get(_EFSDP, 1)):
+            raise ValueError("Dense shards must divide DP and EP times expert shard count must divide stage size")
+    elif dp % shard or dp % ep or (ep > 1 and shard > 1 and shard % ep):
+        raise ValueError("DP must divide into whole shard and expert groups; EP must fit within sharded groups")
+
+
 def _sharding_changes(plan, choice, dp):
     """Derive placement and matching runtime together, before building the ledger."""
+    expert_shards = choice.get(_EFSDP, 1)
+    ep = choice.get("ep_size", plan.ep_size)
+    if expert_shards > 1:
+        if choice.get("framework") != "fsdpturbo" or ep == 1:
+            raise ValueError(f"{_EFSDP} > 1 requires FSDPTurbo with expert parallelism")
     if choice.get("use_fused_rmsnorm") and choice.get("framework") != "mindspeed":
         raise ValueError("use_fused_rmsnorm requires the MindSpeed branch")
     if "sharding_strategy" not in choice:
@@ -78,7 +127,56 @@ def _sharding_changes(plan, choice, dp):
         changes["fsdp_root_unit"] = None
     if strategy != plan.sharding_strategy or strategy not in ("fsdp2", "hsdp"):
         changes.update(fsdp_mesh_ndim=None, hsdp_defer_replica_sync=None)
+    if framework == "fsdpturbo":
+        # FSDPTurbo always passes the two-dimensional dp_fsdp mesh, even at 1 x N.
+        changes["fsdp_mesh_ndim"] = 2
     return changes
+
+
+def _turbo_experts(graph, plan, shards):
+    """Materialize native FSDPTurbo's separate expert wrappers before simulation."""
+    if plan.compute_dtype != "bf16":
+        raise ValueError("FSDPTurbo expert wrappers require BF16 compute")
+    manifest = graph.manifest
+    owners = [p for p in manifest.parameters if not p.tied_to and not p.host_only]
+    dense = {p.module_group for p in owners if not p.is_expert}
+    experts = [p for p in owners if p.is_expert]
+    if not experts:
+        raise ValueError("FSDPTurbo EP needs marked expert parameters")
+    groups = sorted({p.module_group for p in experts})
+    split = {g: g + ".fsdpturbo_experts" for g in groups if g in dense}
+    if set(split.values()).intersection(manifest.module_groups()):
+        raise ValueError("FSDPTurbo expert group name collision")
+    if split:
+        params = tuple(replace(p, module_group=split[p.module_group])
+                       if p.is_expert and p.module_group in split else p for p in manifest.parameters)
+        graph = replace(graph, manifest=replace(manifest, parameters=params))
+    units = [split.get(g, g) for g in groups]
+    dtypes = dict(plan.unit_reduce_dtypes or {})
+    for unit in units:
+        if dtypes.setdefault(unit, "fp32") != "fp32":
+            raise ValueError(f"Explicit reduction dtype conflicts with FSDPTurbo FP32 for {unit}")
+    pattern = "^(?:" + "|".join(map(re.escape, units)) + ")$"
+    # Expert placement uses (edp, efsdp, ep), without a second dense TP divisor.
+    rule = ShardingRule(pattern, match_field="module_group", tp_size=1, shard_divisor_override=shards)
+    spec = replace(plan.runtime_spec, tp_rules=(rule,))
+    wraps = plan.wrap_units
+    if wraps is not None:
+        wraps = tuple(dict.fromkeys((*wraps, *units)))
+    stages = plan.pp_stage_groups
+    if plan.pp_size > 1 and split:
+        mapping = group_pp_stage_map(manifest, plan)
+        stages = {i: tuple(g for g, stage in mapping.items() if stage == i) +
+                  tuple(new for g, new in split.items() if mapping[g] == i) for i in range(plan.pp_size)}
+    plan = replace(plan, runtime_spec=spec, unit_reduce_dtypes=dtypes, wrap_units=wraps, pp_stage_groups=stages)
+    # The static ledger chunks dim 0. The native expert wrapper shards dim 1
+    # for matrices. Equal-size chunks are byte-equivalent, uneven ones are not.
+    for p in graph.manifest.parameters:
+        if p.is_expert and not p.tied_to and not p.host_only:
+            shape, _ = effective_shape_after_tp_ep(p, plan)
+            if any(d % shards for d in shape[:2]):
+                raise UnmodeledConfiguration(f"Uneven FSDPTurbo expert sharding for {p.name}")
+    return graph, plan
 
 
 def _positive(name, n):
@@ -299,15 +397,13 @@ def prepare_configuration(model_graph, plan, choice, global_batch=None, *, cache
         raise ValueError("Global batch must be divisible by DP size times micro_batch")
     sharding = _sharding_changes(plan, choice, dp)
     shard = sharding.get("fsdp_size", plan.fsdp_size)
-    ep = choice.get("ep_size", plan.ep_size)
-    if dp % shard or dp % ep or (ep > 1 and shard > 1 and shard % ep):
-        raise ValueError("DP must divide into whole shard and expert groups; EP must fit within sharded groups")
+    _check_group_sizes(plan, choice, dp, shard)
     key = (micro, choice.get("tp_size", plan.tp_size) if "TP" in graph.dims else 1,
            choice.get("cp_size", plan.cp_size) if "CP" in graph.dims else 1)
     if key not in cache:
         cache[key] = _scale(raw, graph, *key)
     graph = cache[key]
-    changes = {k: v for k, v in choice.items() if k not in _GRAPH_AXES and k != "framework"}
+    changes = {k: v for k, v in choice.items() if k not in _GRAPH_AXES and k not in ("framework", _EFSDP)}
     changes.update(sharding)
     schedule = "none" if pp == 1 else ("1f1b" if plan.pp_schedule == "none" else plan.pp_schedule)
     schedule = changes.pop("pp_schedule", schedule)
@@ -367,6 +463,8 @@ def prepare_configuration(model_graph, plan, choice, global_batch=None, *, cache
             raise ValueError("Provide pp_size - 1 increasing interior stage cuts")
         current = replace(current, pp_stage_groups={
             i: tuple(groups[a:b]) for i, (a, b) in enumerate(zip(bounds, bounds[1:]))})
+    if choice.get("framework") == "fsdpturbo" and current.ep_size > 1:
+        graph, current = _turbo_experts(graph, current, choice.get(_EFSDP, 1))
     validate_parallel(graph, current)
     _check_stages(graph, current)
     return graph, current

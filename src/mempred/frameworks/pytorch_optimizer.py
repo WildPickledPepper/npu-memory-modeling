@@ -28,6 +28,7 @@ class OptimizerRuntime:
         self.ledger = ledger
         self.hooks = hooks
         self.initialized = False
+        self.source_main_grad = False
         self.moment_blocks: List[int] = []
 
     def step(
@@ -56,6 +57,20 @@ class OptimizerRuntime:
             grad_inputs.extend(bid for bids in unit_runtime.accum_grads.values() for bid in bids)
             if unit_runtime.resident_grad_bufs:
                 grad_inputs.extend(unit_runtime.resident_grad_bufs.values())
+        main_copy = None
+        # The built-in Core baselines consume the local main_grad view before Adam.
+        # Explicit event programs describe this conversion themselves.
+        if ((self.source_main_grad or self.rs.framework in ("mindspeed", "megatron_core"))
+                and self.p.master_dtype == "fp32"
+                and self.p.effective_persistent_grad_buffer and not hasattr(unit_runtime, "rules")
+                and self.ledger.y2_master and grad_inputs):
+            if (self.p.main_grad_dtype or self.p.grad_dtype) == "fp32":
+                self.g.emit("optimizer.main_grad.alias", module="optimizer", inputs=grad_inputs, external=True)
+            else:
+                main_copy = self.g.temp("optimizer.main_grad.float", self.ledger.y2_master, module="optimizer",
+                                        inputs=grad_inputs, category="gradient", dtype="fp32",
+                                        external=True, pinned=True)
+                grad_inputs = [main_copy]
         per_param_mode = self.p.sharding_strategy == "none" and self.rs.param_shard_mode == "auto"
 
         # Step 1 cold state creation (Y3 moments become resident on device)
@@ -223,6 +238,8 @@ class OptimizerRuntime:
                 external=True,
             )
 
+        if main_copy is not None:
+            self.g.release("optimizer.release_main_grad_copy", [main_copy], module="optimizer", external=True)
         if self.hooks is not None:
             self.hooks.release("optimizer_step", module="optimizer")
 

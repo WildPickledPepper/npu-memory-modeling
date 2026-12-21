@@ -1,5 +1,5 @@
 {
-  "SKILL.md": "6f4d9fbacda5fed69a2114d34273020c8db29f54549299ec71fd707012bb20bc",
+  "SKILL.md": "2c16915506d5b7850a879256ef89e81a719eefe81b9571561e498f627579ec78",
   "agents/openai.yaml": "447e331d3a468325639a4fb5ba29be635bec4fa574d0a31ea0837e911330b3cf",
   "examples/custom_runtime_spec_example.json": "3b8da40d6de6ec2872fbea28a1a59a2ba2611f52630b86da2bbcb1b747c25244",
   "examples/deepseek_mla_moe_4l_graph.json": "693f4896f1da37925b236dc9c5b7932a2a278722d54dd7ba94309a0b23b11ef3",
@@ -13,11 +13,11 @@
   "examples/resnet50_plan.json": "2eb3beb1c0ee83f3607f5ac72ef64d37be5cb5af4de8d1caf30880c9f2727ae3",
   "examples/run_examples.sh": "fb847d169b02c7967d5f3b3505a50dc72b11321eea7026b0e7a4e5c7e7f298e1",
   "examples/sample_plan.json": "49bb6a921027707adefa88399036a3abf2ddadbe69d56a0ac00f9827a25b5a43",
-  "references/fact_pipeline.md": "7d65faa3f280db03fda21de50491c37f743d8724000cc4408a205968fa9d008c",
+  "references/fact_pipeline.md": "17a6fd4048563b178ec86316de6fdef5cceabebc3c3f08e9cf04bb5597ddba9a",
   "references/framework_profiles.md": "701ff3e04e8a94660a07b7cd4b856cf3388deecc8d4f4bb42263b2230393632d",
-  "references/framework_program.md": "e73fd38d009b18cfd71c8fdeba793bcdca25b41c5c9e5cc5f8103e325db11999",
+  "references/framework_program.md": "ea08b7ff43af05e26c534fdaf889904e3cfe2e7cdde7b5d9126bc3672def1e6f",
   "references/schema_and_fields.md": "43835678a8be4587c4501670cff38a7a6421a57a34bba63df7fe7370c78391d1",
-  "references/source_to_graph_guide.md": "d5913d5b2198e8b42c98f75d5ee0bea97c25c26d849dd64527389cf4c0518af5",
+  "references/source_to_graph_guide.md": "7e53387273b914cbc215e273e5c22583b9f2c630223768ee4a7be0994ee6e113",
   "scripts/predict_memory.py": "11f70d3f9fd999375fb201d77de096e50126110b978a0a036652b13a329a32cc",
   "scripts/search_qwen3.py": "86b7303494c727062e25dbbb2c2d1035dd4c90a9a9f1227881f9041d50c9c2d4",
   "scripts/train_qwen3.py": "579086f9e261c5032edd5722b0f57dc7f74fa340acad5c588bd241368eeb4293"

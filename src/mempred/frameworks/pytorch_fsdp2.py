@@ -16,6 +16,47 @@ class FSDP2Runtime(LedgerRuntime):
         self._pending_async_reduce: List[int] = []
         self._all_reduce_refs: Dict[str, List[int]] = {}
         self._unsharded_state: Dict[str, Tuple[List[int], List[int]]] = {}
+        self.buckets = [b for b in self.ledger.storage_layouts if b["kind"] == "gradient_bucket"]
+        self.ready_units = set()
+        self.in_flight = {}
+        self.next_bucket = 0
+
+    def _launch_ready(self, flush=False):
+        if self.p.dp_replicas * self.p.fsdp_size == 1:
+            return
+        # Issue collectives in bucket order, even when a later bucket is ready first.
+        while self.next_bucket < len(self.buckets):
+            b = self.buckets[self.next_bucket]
+            units = {part["unit"] for part in b["spans"]}
+            if not units <= self.ready_units:
+                if flush:
+                    raise ValueError(f"{b['name']}: missing gradient producers {sorted(units - self.ready_units)}")
+                return
+            dtypes = {self.p.reduction_dtype(u) for u in units}
+            if len(dtypes) != 1:
+                raise ValueError("Mixed reduction dtypes in one gradient bucket")
+            dtype = dtypes.pop()
+            name = b["name"]
+            ids = [self.resident_grad_bufs[s["name"] + ".grad_buf"] for s in b["spans"]]
+            if name + ".padding" in self.resident_grad_bufs:
+                ids.append(self.resident_grad_bufs[name + ".padding"])
+            staging = []
+            if dtype != (self.p.main_grad_dtype or self.p.grad_dtype):
+                staging.append(self.g.temp("dp.cast." + name, b["padded_elements"] * dtype_width(dtype),
+                                           module=name, inputs=ids, category="comm_buffer",
+                                           dtype=dtype, external=True, pinned=True))
+            collective = "reduce_scatter" if b["shards"] > 1 else "all_reduce"
+            self.g.emit(f"dp.{collective}.launch.{name}", module=name, inputs=staging or ids, external=True)
+            self.in_flight[name] = (ids, staging)
+            self.next_bucket += 1
+            if not self.p.overlap_grad_reduce:
+                self._finish_bucket(name)
+
+    def _finish_bucket(self, name):
+        ids, staging = self.in_flight.pop(name)
+        self.g.emit("dp.wait." + name, module=name, inputs=staging or ids, external=True)
+        if staging:
+            self.g.emit("dp.copy_back." + name, module=name, inputs=staging + ids, free_ids=staging, external=True)
 
     def finish_step(self):
         if self.p.inference_only:
@@ -25,6 +66,11 @@ class FSDP2Runtime(LedgerRuntime):
     def boundary(self, phase: str):
         if phase == "final_callback":
             if self.last_micro or self.p.grad_sync_mode == "every_microbatch":
+                self._launch_ready(flush=True)
+                for name in list(self.in_flight):
+                    self._finish_bucket(name)
+                self.ready_units.clear()
+                self.next_bucket = 0
                 self.final_callback()
             else:
                 self.flush_async_reduce()
@@ -59,6 +105,8 @@ class FSDP2Runtime(LedgerRuntime):
         unit = self.units[uname]
         shards = self._effective_shards_for_unit(uname)
         comp_bytes = unit.compute_bytes(self.p.compute_dtype)
+        if self.p.framework_profile == "pytorch_2.10_fsdp1":
+            comp_bytes = unit.shard_elements * shards * dtype_width(self.p.compute_dtype)
         shard_comp_bytes = unit.shard_elements * dtype_width(self.p.compute_dtype)
         local_ids = list(self.resident_weights.get(uname, ()))
 
@@ -364,6 +412,13 @@ class FSDP2Runtime(LedgerRuntime):
                 and self.p.dp_replicas <= 1
             )
             if is_single_direct or is_persistent_replicated:
+                if self.buckets:
+                    self._accumulate_into_resident_grad_or_keep(uname, full_grad_ids, shard_bytes=shard_grad_bytes)
+                    if self.last_micro or self.p.grad_sync_mode == "every_microbatch":
+                        self.ready_units.add(uname)
+                        if self.p.overlap_grad_reduce:
+                            self._launch_ready()
+                    return
                 if self.p.dp_replicas > 1 or self.p.sharding_strategy in ("ddp", "zero1"):
                     res_y4 = self.resident_grad_by_unit.get(uname, [])
                     self.g.emit(

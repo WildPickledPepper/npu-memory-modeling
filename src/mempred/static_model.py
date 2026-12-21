@@ -229,6 +229,14 @@ def _greedy_resident_grad_names(params: List[ParameterSpec], budget_bytes: int, 
     return chosen
 
 
+def _local_divisor(plan, rs, p, kind):
+    divisor = _shard_divisor(plan, kind, rs=rs, param=p)
+    ep = rs.effective_ep_for_param(p, plan.ep_size)
+    if p.is_expert and ep > 1 and rs.shard_divisor_override_for_param(p) is None:
+        divisor = max(1, divisor // ep)
+    return divisor
+
+
 def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> StaticLedger:
     """Compute exact per-rank 7-item static resident memory ledger (Y1..Y7 + CPU host)."""
     rs = plan.resolved_runtime_spec()
@@ -243,6 +251,17 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
     dp_world = plan.world_size // (plan.tp_size * plan.pp_size * plan.cp_size)
     dp_rank = (plan.rank // (plan.tp_size * plan.pp_size * plan.cp_size)) % max(1, dp_world)
     fsdp_idx = dp_rank % max(1, plan.fsdp_size)
+    from .storage_layout import layouts
+    items = []
+    if plan.framework_profile == "pytorch_2.10_fsdp1" or plan.grad_bucket_elements:
+        for p in params:
+            if not p.host_only and not p.tied_to:
+                size = math.prod(effective_shape_after_tp_ep(p, plan)[0])
+                items.append((p, size, *(_local_divisor(plan, rs, p, k)
+                                         for k in ("weight", "gradient", "optimizer"))))
+    flat, storage_layouts = layouts(items, plan, dp_rank)
+    opt_counts = {s["name"]: s["local_elements"] for b in storage_layouts
+                  if b["kind"] == "gradient_bucket" and b["shards"] > 1 for s in b["spans"]}
 
     greedy_res_grads = _greedy_resident_grad_names(params, plan.resident_grad_budget_bytes, main_width)
 
@@ -295,18 +314,18 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
         for d in eff_shape:
             local_total *= d
 
-        w_div = 1 if p.host_only else _shard_divisor(plan, "weight", rs=rs, param=p)
-        eff_ep = rs.effective_ep_for_param(p, plan.ep_size)
-        if p.is_expert and eff_ep > 1 and rs.shard_divisor_override_for_param(p) is None:
-            w_div = max(1, w_div // eff_ep)
+        w_div = 1 if p.host_only else _local_divisor(plan, rs, p, "weight")
         w_idx = fsdp_idx % w_div if w_div > 1 else 0
         logical_w_numel, padded_w_numel = chunk_dim0_numel(eff_shape, w_div, w_idx)
+        if p.name in flat:
+            logical_w_numel, padded_w_numel = flat[p.name]
         if not p.host_only:
             add_group(p.module_group, "compute_elements", local_total)
-            add_group(p.module_group, "shard_elements", logical_w_numel)
+            shard_elements = padded_w_numel if p.name in flat else logical_w_numel
+            add_group(p.module_group, "shard_elements", shard_elements)
             if p.trainable and not plan.inference_only:
                 add_group(p.module_group, "trainable_compute_elements", local_total)
-                add_group(p.module_group, "trainable_shard_elements", logical_w_numel)
+                add_group(p.module_group, "trainable_shard_elements", shard_elements)
 
         if p.quant_bits is not None:
             qbits = p.quant_bits
@@ -366,12 +385,13 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
         if not p.trainable or p.host_only or plan.inference_only:
             continue
 
-        opt_div = _shard_divisor(plan, "optimizer", rs=rs, param=p)
-        eff_ep = rs.effective_ep_for_param(p, plan.ep_size)
-        if p.is_expert and eff_ep > 1 and rs.shard_divisor_override_for_param(p) is None:
-            opt_div = max(1, opt_div // eff_ep)
+        opt_div = _local_divisor(plan, rs, p, "optimizer")
         opt_idx = fsdp_idx % opt_div if opt_div > 1 else 0
         _, padded_opt_numel = chunk_dim0_numel(eff_shape, opt_div, opt_idx)
+        if p.name in flat:
+            padded_opt_numel = flat[p.name][1]
+        elif p.name in opt_counts:
+            padded_opt_numel = opt_counts[p.name]
         opt_dev = "cpu" if plan.effective_cpu_offload_optimizer else "device"
 
         if plan.master_dtype == "fp32" and plan.weight_dtype != "fp32":
@@ -433,12 +453,11 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
                 )
             )
 
-        grad_div = _shard_divisor(plan, "gradient", rs=rs, param=p)
-        eff_ep = rs.effective_ep_for_param(p, plan.ep_size)
-        if p.is_expert and eff_ep > 1 and rs.shard_divisor_override_for_param(p) is None:
-            grad_div = max(1, grad_div // eff_ep)
+        grad_div = _local_divisor(plan, rs, p, "gradient")
         grad_idx = fsdp_idx % grad_div if grad_div > 1 else 0
         _, padded_g_numel = chunk_dim0_numel(eff_shape, grad_div, grad_idx)
+        if p.name in flat:
+            padded_g_numel = flat[p.name][1]
         g_bytes = padded_g_numel * g_bytes_default
         cap_grad += g_bytes
         add_group(p.module_group, "gradient_capacity", g_bytes)
@@ -464,6 +483,16 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
                     reason="persistent_grad_buffer",
                 )
             )
+
+    for layout in storage_layouts:
+        if layout["kind"] != "gradient_bucket":
+            continue
+        padding = (layout["padded_elements"] - layout["elements"]) * main_width
+        if padding:
+            y4 += padding
+            entries.append(StaticStorageEntry(next_sid(), layout["name"] + ".padding", (),
+                           "Y4_grad_buffer", (padding // main_width,), plan.main_grad_dtype or plan.grad_dtype,
+                           padding, "device", "replicated", "gradient_bucket_padding"))
 
     for b in manifest.buffers:
         if not b.persistent:
@@ -559,6 +588,7 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
         cpu_resident_bytes=cpu_bytes,
         group_bytes=group_bytes,
         entries=tuple(entries),
+        storage_layouts=tuple(storage_layouts),
         unknown_items=tuple(dict.fromkeys(unknowns)),
     )
 

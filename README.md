@@ -61,9 +61,16 @@ python skills/npu-memory-search/scripts/search_qwen3.py --cards 8 --auto --budge
 | 想控制什么 | 如何设置 |
 |---|---|
 | 每卡容量、主机内存 | `--capacity-gib` 限制每卡逻辑分配量。允许 CPU 卸载时加 `--allow-offload`，用 `--host-capacity-gib` 限制所有进程的主机预算 |
-| 框架或策略 | `--capabilities` 传入 JSON 文件，例如 `{"framework":["pytorch","deepspeed"]}`。PyTorch、DeepSpeed、Megatron Core 和 MindSpeed Core 各固定[一个目标版本](docs/显存建模.md#按峰值归因搜索训练配置) |
+| 框架或策略 | `--capabilities` 传入 JSON 文件，例如 `{"framework":["pytorch","deepspeed"]}`。PyTorch、DeepSpeed、Megatron Core、MindSpeed Core 和 FSDPTurbo 各固定[一个目标版本](docs/显存建模.md#按峰值归因搜索训练配置) |
 | 搜索范围 | `--auto` 默认成功试算 32 次。通用入口可改用 `--space configs/search/four-card.json` 遍历[指定空间](configs/search/four-card.json)，该样例包含 CPU 卸载 |
-| 已有训练要求 | 两个寻优脚本都接受 `--config`、`--trainer` 和 `--evidence-root`。通用入口可另传 `--plan` 作为起始配置 |
+| 已有训练要求 | `--training-requirements` 指定固定项的 JSON 文件。通用入口可另传 `--plan` 作为起始配置 |
+| 训练和框架源码 | 两个寻优脚本都接受 `--evidence-root`、`--config`、`--trainer` 和可重复的 `--source`，也可直接传 `--facts`。用 `--framework-sources` 分别提供目标框架材料 |
+
+单次预测和寻优共用[候选预测接口](docs/显存建模.md#单次预测与搜索共用的接口)。搜索先按候选实际生效的源码和配置计算逐卡常驻下界，保留下来的候选再逐卡模拟。切换框架时，缺少对应源码的分支使用固定版本预设，并在报告中列出待确认项。
+
+同时搜索多个框架时，先轮流试算，再根据各自的峰值和下降空间分配剩余次数。默认 32 次、五个框架时，先争取每个框架成功试算 2 次，再分配其余 22 次。报告中的 `framework_allocation` 列出各框架实际试算次数。
+
+只搜索 FSDPTurbo 时，用 `--capabilities` 指定内容为 `{"framework":["fsdpturbo"]}` 的 JSON 文件。该分支固定为 v26.2.0 的原生 FSDP2 实现，支持全分片和混合分片，MoE 模型还可搜索专家分片数。
 
 ### 3. 看懂结果，复核获选方案
 
@@ -73,7 +80,7 @@ python skills/npu-memory-search/scripts/search_qwen3.py --cards 8 --auto --budge
 - `balanced` 在显存约束内按重计算和通信等操作次数选择，吞吐量需实测。三个推荐可以重合。
 - `framework_<名称>` 保存对应框架的最佳候选。仅有可行解的目录会生成。
 
-可以把寻优导出的 `graph.json` 和 `plan.json` 直接交给预测 Skill。下例复核上面的 MoE 方案。导出计划从 rank 0 开始，若最坏进程不同，按[复核步骤](skills/npu-memory-search/SKILL.md#交付与复核)调整计划副本。导出图已包含候选变换，无需再次应用 `--options`。
+每个方案目录里的 `choice.json` 记录候选改动，`resolved_config.json` 记录生效配置。使用源码证据时，按[复核步骤](skills/npu-memory-search/SKILL.md#交付与复核)用相同预测上下文和候选改动重放，保留源码推导的框架事件。下例直接用已变换的 `graph.json` 和从 rank 0 开始的 `plan.json` 复核上面的预设 MoE 方案，无需再次应用 `--options`。
 
 ```bash
 python skills/npu-memory-modeling/scripts/predict_memory.py predict --model-graph outputs/moe-plans/minimum/graph.json --plan outputs/moe-plans/minimum/plan.json --out outputs/replay

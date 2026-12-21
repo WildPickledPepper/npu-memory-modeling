@@ -421,6 +421,7 @@ class StaticLedger:
     group_bytes: Dict[str, Dict[str, int]]
     entries: Tuple[StaticStorageEntry, ...]
     unknown_items: Tuple[str, ...] = ()
+    storage_layouts: Tuple[dict, ...] = ()
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -441,6 +442,7 @@ class StaticLedger:
             "cpu_resident_gib": round(self.cpu_resident_bytes / GIB, 4),
             "group_bytes": {k: dict(v) for k, v in self.group_bytes.items()},
             "entry_count": len(self.entries),
+            "storage_layouts": list(self.storage_layouts),
             "entries": [e.to_dict() for e in self.entries[:60]],
             "unknown_items": list(self.unknown_items),
         }

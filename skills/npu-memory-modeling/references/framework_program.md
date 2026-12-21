@@ -72,6 +72,10 @@ Each event has `action` and the fields below. Optional `label` sets the event na
 | `copy` | `source`, `target` | Read both live handles, e.g. packing or a dtype conversion. This models lifetime, not data movement time. |
 | `copy_temp` | `source`, `target`, `dtype`, `site` | Materialize a temporary of the indicated result dtype and consume it in the copy. |
 | `alias` | `name`, `source` | Reference the same storage; only the last release frees bytes. |
+| `cast` | `name`, `source`, `dtype` | Same-device conversion of every source block. Equal dtype shares storage. A different dtype allocates the converted elements. |
+| `clone` | `name`, `source` | Allocate a distinct full copy in the source dtype. Release it separately. |
+| `launch` | `name`, `source`, `target` | Start a collective using live input and output storage. For an in-place operation use the same storage for both. The request retains both until joined. |
+| `join` | `name` | Complete the named request before consuming the result or entering the optimizer. Dropping storage names alone cannot finish a collective. |
 | `bind` | `name` | Select active storage for the upcoming block: `resident`, an allocated name or `none`. |
 | `wait` | `name` | Record a synchronization dependency. Follow with `release` if the reference ends here. |
 | `release` | `name`, optional `until` | Drop a live handle. Retain its storage through `phase_end` or, during pre/post backward, `final_callback`. Other aliases can extend retention. `resident` cannot be released. |
@@ -82,6 +86,14 @@ Each event has `action` and the fields below. Optional `label` sets the event na
 Account for every injected `full_grad`, even with `zero_grad(set_to_none=True)`. If the optimizer consumes the original replicated gradient, use `{"action":"publish","name":"full_grad","when":"has_grad"}`. If a replacement shard is published, release the old full gradient when the source actually drops it. A `wait` or `copy` does not transfer ownership.
 
 Example: to release the previous communication buffer **after** starting a new one, allocate `next`, then wait on and release `@previous` with `if_live`, alias `@previous` to `next`, and drop `next` once it is no longer needed. Drain the last `@previous` at the callback. This changes the overlap without changing engine code.
+
+### Gradient ownership and ordering
+
+For persistent main gradients and FP32 master parameters, inspect `framework_profile.audit.optimizer_source`. A unique indexed `_copy_model_grads_to_main_grads` path ending in a recognized FP32 cast can supply missing optimizer events or replace a simple assumed FP32 gradient allocation and release. The original program is preserved. Check the active branch, original events, generated events and `applied` flag. Reviewed programs, ambiguous paths and unrelated allocations retain their supplied behavior. Use the `restore_optimizer_events` sensitivity trial to quantify the effect of the original rules.
+
+Check `source_analysis.reference_paths[].storage_effects` against the active branch. Follow a returned view or basic slice to its backing allocation. A same-device `.float()` on FP32 main gradients can share storage. Verify layout for `.contiguous()`, device moves, copies, and patched calls. Use `cast` on `main_grad` for a whole persistent gradient. For a converted shard, allocate only the converted local elements. For a shard view, retain the backing storage. Check `release_impact` for `reuse_main_grad` when an explicit FP32 gradient allocation could duplicate an existing buffer. This trial leaves the supplied program intact.
+
+For the FSDP1 preset use one wrap unit per flat handle in flattening order. For replicated persistent gradients, set `grad_bucket_elements` to the verified threshold in elements, `grad_bucket_alignment` to the bucket multiple in elements and `overlap_grad_reduce` to the active scheduling choice. Verify reverse parameter order and inspect `storage_layouts` in the static ledger. Check local optimizer ownership, alignment and padding on each rank. For a custom program, declare collective timing explicitly. Use `if_live` with a request name for conditional joins. The simpler `wait` event on storage does not join a request.
 
 ## 3. Validate and report
 

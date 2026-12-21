@@ -82,10 +82,67 @@ class _Feedback:
         return peak - total // n + int(total == 0)
 
 
+class _Branch:
+    """One independent frontier. Only the scheduler compares branches."""
+
+    def __init__(self, name):
+        self.name = name
+        self.queue = []
+        self.seeds = []
+        self.feedback = _Feedback()
+        self.minima = []
+        self.attempts = 0
+
+    def observe(self, point, peak, widths):
+        self.feedback.observe(point, peak, widths)
+        self.minima.append(min(peak, self.minima[-1]) if self.minima else peak)
+
+    def score(self, best):
+        # Normalized signals, used only for ordering. Seed priorities are
+        # ordinal, so only a generated neighbor can estimate further savings.
+        current = self.minima[-1]
+        earlier = self.minima[-4] if len(self.minima) >= 4 else self.minima[0]
+        _, priority, _, _, parent, _, _ = self.queue[0]
+        quality = (best + 1) / (current + 1)
+        decline = (earlier - current) / max(1, earlier)
+        potential = 0
+        if parent is not None and math.isfinite(priority):
+            potential = max(0, current - max(0, priority)) / max(1, current)
+        return 0.6 * quality + 0.2 * decline + 0.2 * potential
+
+
+def _select_branch(branches, seen, quota, evaluated):
+    ready = []
+    for branch in branches:
+        for queue in (branch.queue, branch.seeds):
+            while queue and queue[0][3] in seen:
+                heapq.heappop(queue)
+        if branch.queue:
+            ready.append(branch)
+    if not ready:
+        return None, None
+    if len(branches) == 1:
+        return ready[0], None
+    # Do not spend the entire attempt limit on one blocked branch. Give an
+    # invalid starting point a chance to reach its first valid neighbor.
+    progressing = [b for b in ready if b.attempts - len(b.minima) <= evaluated]
+    viable = [b for b in ready if not b.queue[0][0]]
+    ready = [b for b in progressing if not b.queue[0][0] or not b.minima] or viable or ready
+    least = min(ready, key=lambda b: (len(b.minima), b.attempts))
+    if quota is None or len(least.minima) < quota:
+        return least, "round_robin" if quota is None else "base"
+    # Reserve one in four additional simulations for a less tried branch.
+    if (evaluated - quota * len(branches)) % 4 == 3:
+        return least, "explore"
+    best = min(b.minima[-1] for b in branches if b.minima)
+    return max(ready, key=lambda b: (b.score(best), -len(b.minima), -b.attempts)), "adaptive"
+
+
 def optimize_configurations(fixed, space, predict, *, budget=None, capacity_bytes=None, top_k=5,
                             prune=True, attempt_limit=None, priority_fn=None, linked=None, seeds=(),
                             is_valid=None, resume_from=None, stop_on_unresolved=False,
-                            resolve=None, mechanism_key=None, context_id=None, group_by=None):
+                            resolve=None, mechanism_key=None, context_id=None, group_by=None,
+                            partition_by=None):
     """Minimize the peak returned by predict(config) over a discrete space.
 
     fixed and space are disjoint. Return peak bytes (maximum over ranks and
@@ -96,6 +153,8 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
     is_valid(config) may return False or a rejection reason before prediction.
     group_by names a prediction field whose feasible group minima must also
     survive pruning. Provide it in DeferredPeak metadata for early pruning.
+    partition_by splits a search axis into independently guided queues with
+    a shared simulation budget. Each queue must be reachable from its seeds.
     resolve(config, error) may supply a predictor for the missing mechanism.
     It is reused only within this run and only for an explicit mechanism_key.
     For an external agent, pause on unresolved and resume with the saved
@@ -122,7 +181,15 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
     key_index = {key: j for j, key in enumerate(keys)}
     widths = tuple(map(len, axes.values()))
     size = math.prod(widths)
-    queue = []
+    if partition_by is not None and partition_by not in axes:
+        raise ValueError("partition_by must name a search axis")
+    split = key_index[partition_by] if partition_by is not None else None
+    branches = [_Branch(name) for name in (axes[partition_by] if split is not None else [None])]
+    quota = None if budget is None else max(1, 2 * budget // (5 * len(branches)))
+
+    def branch_at(point):
+        return branches[point[split] if split is not None else 0]
+
     serial = count()
     seen = set()
     queued = {}
@@ -131,13 +198,14 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         inputs = [1, fixed, list(axes.items()), capacity_bytes, top_k, prune, is_valid is not None, context_id]
         if group_by is not None:
             inputs.append(group_by)
+        if split is not None:
+            inputs.append({"partition_by": partition_by, "scheduler": 1})
         signature = _digest(inputs)
     except (ValueError, TypeError):
         signature = None  # Opaque Python values can be searched in memory only.
     if mechanism_key is not None and resolve is None:
         raise ValueError("mechanism_key requires resolve")
     invalid = {}
-    feedback = _Feedback()
     predictors = {}
     predict_calls = resolutions = reused = 0
 
@@ -161,7 +229,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
             priority = math.inf
         # Keep invalid points as a last resort to cross disconnected regions.
         queued[point] = priority
-        heapq.heappush(queue, (point in invalid, priority, next(serial), point, parent, axis, exposed))
+        heapq.heappush(branch_at(point).queue, (point in invalid, priority, next(serial), point, parent, axis, exposed))
 
     history = []
     winners = []
@@ -178,7 +246,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         parent = row.get("parent")
         if parent is not None and "peak_bytes" in history[parent]:
             row["peak_delta_from_parent_bytes"] = row["peak_bytes"] - history[parent]["peak_bytes"]
-        feedback.observe(point, row["peak_bytes"], widths)
+        branch_at(point).observe(point, row["peak_bytes"], widths)
         row["within_capacity"] = capacity_bytes is None or row["peak_bytes"] <= capacity_bytes
         score = (row["peak_bytes"], row.get("cpu_resident_bytes_per_rank_max", 0),
                  row.get("grad_accum_steps", 1), point)
@@ -197,8 +265,10 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
             del winners[top_k:]
 
     def expand_from(row, point):
+        branch = branch_at(point)
+
         def schedule(key, neighbor):
-            if neighbor in seen or neighbor in invalid:
+            if branch_at(neighbor) is not branch or neighbor in seen or neighbor in invalid:
                 return
             j = key_index[key]
             weight = 0
@@ -209,7 +279,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
                 if priority_fn:
                     prior, weight = priority_fn(row, key, row["choice"][key], axes[key][neighbor[j]])
                 if neighbor[:j] == point[:j] and neighbor[j+1:] == point[j+1:]:
-                    priority = feedback.priority(j, point[j], neighbor[j], row["peak_bytes"], prior)
+                    priority = branch.feedback.priority(j, point[j], neighbor[j], row["peak_bytes"], prior)
                 else:
                     priority = prior if prior is not None else row["peak_bytes"]
             enqueue(neighbor, priority, row["id"], key, weight)
@@ -218,13 +288,29 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
             for changed, neighbor in linked(row["choice"]):
                 schedule(changed, neighbor)
         for j, key in enumerate(keys):
+            if j == split:
+                continue
             for i in range(widths[j]):
                 if i != point[j]:
                     schedule(key, point[:j] + (i,) + point[j + 1:])
 
-    enqueue((0,) * len(keys), 0)
+    def seed(point, priority, axis=None):
+        # Trial ordering applies during coverage only. Ordinary expansion
+        # can still give the same point a prediction-based priority.
+        if len(branches) > 1:
+            enqueue(point, math.inf, axis=axis)
+            if point not in invalid:
+                heapq.heappush(branch_at(point).seeds, (False, priority, next(serial), point, None, axis, 0))
+        else:
+            enqueue(point, priority, axis=axis)
+
+    origin = (0,) * len(keys)
+    seed(origin, 0)
     for axis, neighbor, priority in seeds:
-        enqueue(neighbor, priority, None, axis)
+        seed(neighbor, priority, axis)
+    if split is not None:
+        for i in range(1, len(branches)):
+            seed(origin[:split] + (i,) + origin[split+1:], 0, partition_by)
 
     attempt_limit = attempt_limit or size
     if resume_from is not None:
@@ -250,6 +336,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
             if (point in invalid) != bool(prior.get("prefiltered")):
                 raise ValueError("Feasibility changed since the saved search")
             seen.add(point)
+            branch_at(point).attempts += 1
             ids[prior["id"]] = len(history)
             row = dict(deepcopy(prior), id=len(history), choice=choice_at(point), parent=parent, point=point)
             if "peak_bytes" in row:
@@ -313,15 +400,20 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         else:
             row.update(attempt)
 
-    while queue and (budget is None or evaluated < budget) and len(history) < attempt_limit:
-        _, _, _, point, parent, axis, exposed = heapq.heappop(queue)
-        if point in seen:
-            continue
+    while (budget is None or evaluated < budget) and len(history) < attempt_limit:
+        branch, phase = _select_branch(branches, seen, quota, evaluated)
+        if branch is None:
+            break
+        take_seed = branch.seeds and phase != "adaptive" and branch.queue[0][1] != -math.inf
+        _, _, _, point, parent, axis, exposed = heapq.heappop(branch.seeds if take_seed else branch.queue)
+        branch.attempts += 1
         seen.add(point)
         choice = choice_at(point)
         config = {**fixed, **choice}
         row = dict(id=len(history), choice=choice, parent=parent, changed_axis=axis,
                    targeted_bytes=exposed, point=point)
+        if phase:
+            row["allocation_phase"] = phase
         if point in invalid:
             row.update(rejected=invalid[point], prefiltered=True)
         else:
@@ -357,11 +449,20 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         "prefiltered": sum(bool(r.get("prefiltered")) for r in history),
         "screened": len(invalid),
         "feedback": [
-            {"axis": keys[j], "from_index": a, "to_index": b, "pairs": n, "mean_saving_bytes": total // n}
-            for (j, a, b), (total, n) in sorted(feedback.changes.items()) if a < b
+            {"axis": keys[j], "from_index": a, "to_index": b, "pairs": n, "mean_saving_bytes": total // n,
+             **({partition_by: branch.name} if split is not None else {})}
+            for branch in branches
+            for (j, a, b), (total, n) in sorted(branch.feedback.changes.items()) if a < b
         ],
         "best": None, "minimum_evaluated_id": None,
     }
+    if split is not None:
+        report["allocation"] = {
+            "axis": partition_by, "base_quota": quota,
+            "branches": [{"name": b.name, "evaluated": len(b.minima), "attempted": b.attempts,
+                          "minimum_evaluated_peak_bytes": b.minima[-1] if b.minima else None}
+                         for b in branches],
+        }
     if signature is not None:
         try:
             report["history_sha256"] = _digest(history)

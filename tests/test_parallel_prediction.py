@@ -75,7 +75,9 @@ def test_moe_and_dense_automatic_space():
     expert = next(p for p in moe.manifest.parameters if p.is_expert and p.tp_axis == "col")
     shape, _ = effective_shape_after_tp_ep(expert, plan)
     assert shape == (expert.shape[0] // 2, expert.shape[1] // 2, expert.shape[2])
-    result = search_configurations(raw, cards=4, space="auto", budget=6, allow_offload=True)
+    # Keep the six topology trials in one framework.
+    result = search_configurations(raw, cards=4, space="auto", budget=6, allow_offload=True,
+                                   capabilities={"framework": ["pytorch"]})
     assert result["evaluated"] == 6 and not result["complete"]
     assert {"ep_size", "pp_size", "tp_size", "cp_size", "cpu_offload_params"} <= result["axes"].keys()
     for axis in ("ep_size", "pp_size", "tp_size", "cp_size"):
@@ -85,6 +87,46 @@ def test_moe_and_dense_automatic_space():
     dense = search_configurations(decoder(), cards=4, space="auto", budget=6)
     assert "ep_size" not in dense["axes"] and "cpu_offload_params" not in dense["axes"]
     assert {"flash_attention", "loss_tile_tokens", "async_reduce_scatter_overlap", "wrap_blocks"} <= dense["axes"].keys()
+
+
+def test_fsdpturbo_expert_sharding_and_replay():
+    raw = json.loads((EX / "deepseek_mla_moe_4l_graph.json").read_bytes())
+    original = deepcopy(raw)
+    plan = replace(base(), reduce_dtype="bf16")
+    axis = "expert_fully_shard_parallel_size"
+    space = {"framework": ["pytorch", "fsdpturbo"], "sharding_strategy": ["fsdp2"],
+             "ep_size": [2], axis: [1, 2, 4]}
+    report = search_configurations(raw, plan, space=space, prune=False)
+    assert report["evaluated"] == report["prefiltered"] == 3
+    rows = {t["choice"][axis]: t for t in report["history"] if t.get("framework") == "fsdpturbo"}
+    assert rows[2]["peak_bytes"] < rows[1]["peak_bytes"]
+    best = report["solutions"][str(report["framework_best_ids"]["fsdpturbo"])]
+    exported = TrainingPlan.from_dict(json.loads(json.dumps(best["plan"])))
+    assert exported.reduce_dtype == "bf16" and exported.fsdp_size == 4
+    assert exported.unit_reduce_dtypes == {f"layer.{i}.fsdpturbo_experts": "fp32" for i in range(1, 4)}
+    assert best["fsdpturbo"][axis] == 2
+    for rank, peak in enumerate(best["rank_peaks_bytes"]):
+        single = run_prediction(raw, replace(plan, rank=rank), options=best["choice"])
+        replay = run_prediction(best["graph"], replace(exported, rank=rank))
+        assert replay.event_table == single.event_table
+        assert peak == max(e["peak_bytes"] for e in replay.event_table)
+    auto = search_configurations(raw, plan, space="auto", budget=12, prune=False,
+                                 capabilities={"framework": ["fsdpturbo"]})
+    assert auto["axes"][axis] == [1, 2]
+    assert any(t["choice"][axis] == 2 for t in auto["history"] if "peak_bytes" in t)
+    # The two meshes share ranks. Dense TP must not divide the expert weight again.
+    independent = search_configurations(raw, plan, space={
+        "framework": ["fsdpturbo"], "sharding_strategy": ["fsdp2"], "tp_size": [2],
+        "ep_size": [4], axis: [1]}, prune=False)["best"]
+    local = TrainingPlan.from_dict(independent["plan"])
+    expert = next(p for p in ModelGraphSpec.from_dict(independent["graph"]).manifest.parameters
+                  if p.is_expert and p.tp_axis == "col")
+    shape, _ = effective_shape_after_tp_ep(expert, local)
+    assert local.fsdp_size == 2 and shape == (expert.shape[0] // 4, *expert.shape[1:])
+    invalid = search_configurations(raw, replace(plan, compute_dtype="fp16"),
+                                    space={"framework": ["fsdpturbo"], "ep_size": [2]})
+    assert invalid["best"] is None and all("BF16" in t["rejected"] for t in invalid["history"])
+    assert raw == original
 
 
 def test_mindspeed_fused_rmsnorm_is_conditional_and_replayable():

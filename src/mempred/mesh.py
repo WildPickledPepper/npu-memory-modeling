@@ -1,6 +1,7 @@
 """Conservative source evidence for the mesh passed to native fully_shard."""
 import ast
 from dataclasses import replace
+from pathlib import PurePosixPath
 
 
 def _name(call):
@@ -88,8 +89,54 @@ def infer_mesh(trainer, body, sites, derived, review):
         review.append("Ambiguous fully_shard mesh dimensions; trace each active wrapper separately")
 
 
+def indexed_mesh_sites(name, tree):
+    """Trace a wrapper passing a replica-dependent submesh to fully_shard_parallel_modules."""
+    for cls in (s for s in tree.body if isinstance(s, ast.ClassDef)):
+        methods = {m.name: m for m in cls.body if isinstance(m, ast.FunctionDef)}
+        getter = methods.get("get_hsdp_device_mesh")
+        if getter and len(getter.body) == 1 and isinstance(getter.body[0], ast.If):
+            branch = getter.body[0]
+            if (ast.unparse(branch.test) == "self.device_mesh.get_group('dp_replicate').size() > 1"
+                    and len(branch.body) == len(branch.orelse) == 1
+                    and ast.unparse(branch.body[0]) == "return self.device_mesh['dp_replicate', 'dp_shard_cp']"
+                    and ast.unparse(branch.orelse[0]) == "return self.device_mesh['dp_shard_cp']"):
+                yield (name, getter.lineno, "selector", cls.name)
+        if "__call__" not in methods:
+            continue
+        for stmt in methods["__call__"].body:
+            if not isinstance(stmt, ast.Assign) or not isinstance(stmt.value, ast.Call):
+                continue
+            fn = methods.get(_name(stmt.value))
+            if not fn or ast.unparse(stmt.value.func) != f"self.{fn.name}":
+                continue
+            for line in fn.body:
+                call = getattr(line, "value", None)
+                if (isinstance(call, ast.Call) and _name(call) == "fully_shard_parallel_modules"
+                        and len(call.args) >= 2 and ast.unparse(call.args[1]) == "self.parallel_state.get_hsdp_device_mesh()"):
+                    yield (name, call.lineno, "wrapper", cls.name)
+
+
+def infer_wrapper_mesh(trainer_tree, sites, derived):
+    if not sites or "fsdp_mesh_ndim" in derived:
+        return
+    uses = {ast.unparse(n.func) for n in ast.walk(trainer_tree) if isinstance(n, ast.Call)}
+    bindings = {n.value.func.id for n in ast.walk(trainer_tree) if isinstance(n, ast.Assign)
+                and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name)
+                and any(ast.unparse(t) in uses for t in n.targets)}
+    pairs = [(f"{file}:{line}", f"{other}:{pos}") for file, line, kind, cls in sites
+             if kind == "wrapper" and cls in bindings
+             for other, pos, tag, _ in sites if tag == "selector"
+             and PurePosixPath(file).parent == PurePosixPath(other).parent]
+    if len(pairs) == 1:
+        derived["mesh:replica_axis"] = dict(value="when_replicated", source=" -> ".join(pairs[0]))
+
+
 def resolve_mesh(plan, facts):
-    inferred = (facts or {}).get("derived", {}).get("fsdp_mesh_ndim")
+    derived = (facts or {}).get("derived", {})
+    inferred = derived.get("fsdp_mesh_ndim")
+    policy = derived.get("mesh:replica_axis")
+    if not inferred and policy and policy["value"] == "when_replicated":
+        inferred = dict(value=2 if plan.dp_replicas > 1 else 1, source=policy["source"])
     if not inferred or plan.framework_profile != "pytorch_2.10_fsdp2":
         return plan
     if plan.fsdp_mesh_ndim is not None and plan.fsdp_mesh_ndim != inferred["value"]:

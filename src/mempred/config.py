@@ -29,6 +29,10 @@ def is_valid_framework_profile(profile_id: str) -> bool:
     )
 
 
+class _ImplicitAccumulation(int):
+    """Keep the omitted default distinguishable from an explicit 1 across dataclasses.replace."""
+
+
 @dataclass(frozen=True)
 class TrainingPlan:
     # Version-pinned preset or declarative "custom[:name]" + RuntimeSpec
@@ -36,7 +40,7 @@ class TrainingPlan:
     runtime_spec: Optional[RuntimeSpec] = None
 
     # Iteration & accumulation
-    grad_accum_steps: int = 1
+    grad_accum_steps: int = _ImplicitAccumulation(1)
     grad_sync_mode: str = "every_microbatch"  # every_microbatch | last_microbatch
     num_steps: int = 2
 
@@ -67,6 +71,9 @@ class TrainingPlan:
     main_grad_dtype: Optional[str] = None
     unit_reduce_dtypes: Optional[Dict[str, str]] = None
     gradient_as_bucket_view: Optional[bool] = None
+    grad_bucket_elements: Optional[int] = None
+    grad_bucket_alignment: Optional[int] = None
+    overlap_grad_reduce: Optional[bool] = None
     master_dtype: str = "none"  # none | fp32
     moment_dtype: str = "bf16"
     quant_bits: Optional[int] = None
@@ -107,6 +114,13 @@ class TrainingPlan:
     cp_comm_type: Optional[str] = None
 
     def __post_init__(self) -> None:
+        for value in (self.grad_bucket_elements, self.grad_bucket_alignment):
+            if value is not None and (type(value) is not int or value <= 0):
+                raise ValueError("Gradient bucket sizes must be positive integer element counts")
+        if self.overlap_grad_reduce is not None and type(self.overlap_grad_reduce) is not bool:
+            raise ValueError("overlap_grad_reduce must be boolean")
+        if self.grad_bucket_elements is None and (self.grad_bucket_alignment or self.overlap_grad_reduce is not None):
+            raise ValueError("Specify grad_bucket_elements for gradient bucket options")
         if self.cp_comm_type is not None and (
                 not isinstance(self.cp_comm_type, str) or not self.cp_comm_type.strip()):
             raise ValueError("cp_comm_type must be one nonempty communication policy shared by all layers")
@@ -244,6 +258,10 @@ class TrainingPlan:
     def reduction_dtype(self, unit: str) -> str:
         return (self.unit_reduce_dtypes or {}).get(unit, self.reduce_dtype)
 
+    @property
+    def accumulation_is_default(self) -> bool:
+        return isinstance(self.grad_accum_steps, _ImplicitAccumulation)
+
     def resolved_runtime_spec(self) -> RuntimeSpec:
         from .frameworks.registry import get_framework_profile
 
@@ -302,7 +320,10 @@ class TrainingPlan:
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
-        for key in ("main_grad_dtype", "unit_reduce_dtypes", "gradient_as_bucket_view", "fsdp_root_unit"):
+        if self.accumulation_is_default:
+            d["grad_accum_steps"] = int(self.grad_accum_steps)
+        for key in ("main_grad_dtype", "unit_reduce_dtypes", "gradient_as_bucket_view", "fsdp_root_unit",
+                    "grad_bucket_elements", "grad_bucket_alignment", "overlap_grad_reduce"):
             if d[key] is None:
                 d.pop(key)
         if self.fsdp_mesh_ndim is None:

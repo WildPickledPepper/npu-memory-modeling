@@ -29,18 +29,33 @@ def local_view(shape, target, layout):
 def _attention_sites(nodes):
     """Find K/V consumers by data flow, without assuming layer names or adjacency."""
     produced = {out: n for n in nodes for out in n.outputs}
+
+    def upstream(name):
+        seen = set()
+        current = produced.get(name)
+        while current and current.op in ("cast", "dropout", "scalar_pointwise"):
+            if current.id in seen:
+                raise ValueError("Cyclic attention dataflow")
+            seen.add(current.id)
+            current = produced.get(current.inputs[0])
+        return current
+
     sites = {}
     for node in nodes:
         if node.op == "flash_attention":
             sites[node.id] = (1, 2)
         elif node.op in ("matmul", "bmm") and not node.attrs.get("transpose_b"):
-            soft = produced.get(node.inputs[0])
-            if soft and soft.op == "cast":
-                soft = produced.get(soft.inputs[0])
+            soft = upstream(node.inputs[0])
             if soft and soft.op == "softmax":
-                score = produced.get(soft.inputs[0])
-                if score and score.op in ("matmul", "bmm") and score.attrs.get("transpose_b"):
-                    sites[score.id] = (1,)
+                score = upstream(soft.inputs[0])
+                if score and score.op in ("matmul", "bmm"):
+                    key = produced.get(score.inputs[1])
+                    if score.attrs.get("transpose_b"):
+                        sites[score.id] = (1,)
+                    elif key and key.op == "transpose" and {key.attrs["dim0"], key.attrs["dim1"]} == {-2, -1}:
+                        sites[key.id] = (0,)
+                    else:
+                        continue
                     sites[node.id] = (1,)
     return sites
 

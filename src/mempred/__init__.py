@@ -2,6 +2,9 @@
 
 from .config import SUPPORTED_FRAMEWORK_PROFILES, TrainingPlan, is_valid_framework_profile
 from .engine import run_prediction
+from .prediction import (PredictionContext, PreparedCandidate, prepare_prediction_context,
+                         prepare_candidate, predict, predict_rank)
+from .frameworks.knowledge import framework_capabilities, legal_shards
 from .configuration import prepare_configuration
 from .framework_spec import FrameworkSpec, inspect_framework
 from .facts import apply_facts, extract_facts, verify_facts
@@ -58,6 +61,14 @@ __all__ = [
     "UnmodeledConfiguration",
     "DeferredPeak",
     "prepare_configuration",
+    "PredictionContext",
+    "PreparedCandidate",
+    "prepare_prediction_context",
+    "prepare_candidate",
+    "predict",
+    "predict_rank",
+    "framework_capabilities",
+    "legal_shards",
     "GIB",
     "MIB",
     "ModelGraphBuilder",

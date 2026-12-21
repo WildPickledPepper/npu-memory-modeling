@@ -62,6 +62,27 @@ def _main_grad(args):
     return "fp32"
 
 
+def _bucket_options(args, notes):
+    if not isinstance(args, list) or "--use-mcore-models" not in args:
+        return {}
+    sizes = []
+    for i, arg in enumerate(args):
+        if arg == "--ddp-bucket-size":
+            sizes.append(args[i + 1] if i + 1 < len(args) else None)
+        elif isinstance(arg, str) and arg.startswith("--ddp-bucket-size="):
+            sizes.append(arg.split("=", 1)[1])
+    if not sizes:
+        return {}
+    if len(sizes) != 1 or not str(sizes[0]).isdecimal() or int(sizes[0]) < 1:
+        notes.append("Conflicting or invalid --ddp-bucket-size. Bucket layout not inferred.")
+        return {}
+    if "--overlap-grad-reduce" not in args:
+        notes.append("Verify whether bucket splitting is active without --overlap-grad-reduce.")
+        return {}
+    notes.append("Assuming MCore --ddp-bucket-size in elements, overlapped in reverse parameter order.")
+    return dict(grad_bucket_elements=int(sizes[0]), overlap_grad_reduce=True)
+
+
 def resolve_execution(plan, manifest, facts, root, notes):
     """Keep inferred choices separate from the signed inputs. Read only hash-checked files."""
     facts = facts or {}
@@ -72,13 +93,19 @@ def resolve_execution(plan, manifest, facts, root, notes):
 
     rs = plan.resolved_runtime_spec()
     config = request.get("config")
-    if (config in files and plan.effective_persistent_grad_buffer and plan.main_grad_dtype is None
-            and "megatron" in rs.framework.lower() and re.search(r"(?<![0-9.])0\.12\.1(?![0-9.])", rs.version)):
-        dtype = _main_grad(json.loads(read(config)).get("args"))
-        if dtype in ("fp32", "bf16"):
+    if (config in files and plan.effective_persistent_grad_buffer
+            and ("megatron" in rs.framework.lower() or "mindspeed" in rs.framework.lower())
+            and re.search(r"(?<![0-9.])0\.12\.1(?![0-9.])", rs.version)):
+        args = json.loads(read(config)).get("args")
+        dtype = _main_grad(args)
+        if plan.main_grad_dtype is None and dtype in ("fp32", "bf16"):
             plan = replace(plan, main_grad_dtype=dtype)
             notes.append(f"Assuming Megatron Core 0.12.1 main_grad_dtype={dtype} from {config} CLI. "
                          "Local patches and independent bucket padding unverified.")
+        if plan.grad_bucket_elements is None and not plan.inference_only:
+            options = _bucket_options(args, notes)
+            if options:
+                plan = replace(plan, **options)
     if plan.framework_profile == "pytorch_2.x_ddp" and plan.gradient_as_bucket_view is None:
         trainer = request.get("trainer")
         view = _ddp_view(read(trainer)) if trainer in files else None

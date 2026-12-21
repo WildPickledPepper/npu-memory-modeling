@@ -45,18 +45,25 @@ Follow the [source lookup checklist](./references/fact_pipeline.md). Blindness e
 
 Inspect supplied and installed files first. If a public implementation is missing, retrieve and read the matching official source (GitHub, GitCode or official release archive), respecting network and workspace restrictions. Use only public identifiers in queries. Record revision and hash, check wrappers and patches, and follow the active branch. Never infer a unique implementation from a package version alone. Do not substitute `main`, a recipe or a preset for source lookup.
 
-Use `extract-facts` on the **resolved trainer config**, entry point and implementation files. It emits locked fields, provenance, candidate sites and review questions. Never supply a guessed training plan as if it were the original config. Resolve conflicts at the source. `inspect-source` is a supplementary inventory, not proof of active control flow.
+Use `extract-facts` on the **resolved trainer config**, entry point and implementation files. It emits locked fields, provenance, candidate sites and review questions. Never supply a guessed training plan as if it were the original config. Resolve conflicts at the source. When model source and original model JSON are available, run `inspect-source` together on them before writing any shapes. Keep the trainer input (`--config`) separate from the model input (`--model-config`).
 
 ```bash
 python ./scripts/predict_memory.py inspect-source \
   --model-source <path/to/modeling_*.py> \
-  [--train-script <path/to/train.py>]
+  --model-config <path/to/config.json> \
+  [--base-model-config <full-base.json>] [--module-source <factory.py>] \
+  [--config-section text_config] [--train-script <path/to/train.py>] \
+  --out ../../outputs/my-run/model-review.json
 
 # Optional: extract exact tensor manifest skeleton from local safetensors headers (reads 8B + JSON header only)
 python ./scripts/predict_memory.py extract-safetensors \
   --weights-dir <path/to/weights> \
   [--out ../../outputs/my-run/manifest.json]
 ```
+
+Check `model_source.config_bindings` first. Supply the trainer to check explicit config class selection. Verify `configuration_source` against the installed version. Use `--config-source` for an imported configuration module outside the model directory. Follow `review` to the cited lines for missing fields, dynamic accesses, possible writes and unresolved dimensions. Check `layer_candidates`, `parameter_candidates` and `factory_candidates` against each caller, active branch, repeated layer and shared weight. Keep factory dimensions global until placement is verified. Never merge `variants` into one shape or count inactive declarations. The inventory includes inactive code and can miss indirect calls. Record any remaining assumptions. Use the same JSON and optional section for graph extraction and prediction. Avoid copying JSON values into a signature.
+
+Start the graph's parameter list from `model_source.config_bindings.parameter_inventory.parameters`. Check `scope`, `status`, `dtype_source`, `assumptions` and `review` before use. Preserve shared names and `tied_to` links. Treat these rows as pre-sharding candidates. Review additional parameters, buffers, module groups, trainability, parallel placement and lifecycle independently. If expansion is unresolved, use the lexical evidence and document any additions.
 
 ### Step 3: Build a Source-Derived `ModelGraph` JSON (or `ModelGraphBuilder`)
 Try `extract-graph` on supported single-wrap modules first. For unsupported constructs, inspect the indicated source, config and backend kernel, then complete the graph explicitly. Never omit an unrecognized operation.

@@ -8,6 +8,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .source_integrity import read_complete
+from .model_config import config_subtree, inspect_bindings, overlay_config, read_model_config
+from .source_parameters import parameter_inventory
+from .source_layers import constructor_candidates
+from .config_source import resolve_config
 
 
 @dataclass(frozen=True)
@@ -18,6 +22,7 @@ class SourceFactReport:
     forward_ops: Tuple[str, ...]
     config_overrides: Dict[str, int]
     config_keys_accessed: Tuple[str, ...]
+    config_bindings: Optional[dict] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -27,6 +32,7 @@ class SourceFactReport:
             "forward_ops": list(self.forward_ops),
             "config_overrides": dict(self.config_overrides),
             "config_keys_accessed": list(self.config_keys_accessed),
+            **({"config_bindings": self.config_bindings} if self.config_bindings is not None else {}),
         }
 
 
@@ -96,11 +102,56 @@ def _unparse(node: ast.AST) -> str:
         return ""
 
 
-def inspect_modeling_source(source_path: Path) -> SourceFactReport:
+def inspect_modeling_source(source_path: Path, *, model_config: Path | None = None,
+                            config_section: str | None = None, config_source: Path | None = None,
+                            trainer: Path | None = None, base_model_config: Path | None = None,
+                            module_sources=(), weight_dtype: str | None = None) -> SourceFactReport:
     """Extract objective AST facts from modeling_*.py without importing or executing code."""
-    text = read_complete(Path(source_path)).decode("utf-8-sig")
+    raw = read_complete(Path(source_path))
+    text = raw.decode("utf-8-sig")
     tree = ast.parse(text, filename=str(source_path))
 
+    if (config_section is not None or config_source or base_model_config or module_sources
+            or weight_dtype is not None) and model_config is None:
+        raise ValueError("Source binding options require a model config")
+    bindings = None
+    if model_config:
+        config, digest = read_model_config(model_config)
+        if base_model_config:
+            base, base_digest = read_model_config(base_model_config)
+            original = config_subtree(base, config_section)
+            config = overlay_config(base, config)
+        config = config_subtree(config, config_section)
+        bindings = inspect_bindings(tree, raw, model_config, config, digest, config_section)
+        if base_model_config:
+            bindings["base_config"] = dict(file=base_model_config.name, sha256=base_digest,
+                                           overridden_keys=sorted(k for k in config if k not in original
+                                                                  or config[k] != original[k]))
+        fields, trace = resolve_config(tree, source_path, config, config_source, trainer)
+        if trace:
+            bindings["configuration_source"] = trace
+            bindings["review"].extend(trace["review"])
+        for key, record in bindings["fields"].items():
+            if key in fields:
+                record["effective_value"] = fields[key]
+        if trace:
+            bindings["review"] = [
+                item for item in bindings["review"]
+                if item["reason"] != "missing_from_json" or item["field"] not in fields]
+        constructor_candidates(tree, fields, bindings, config_section)
+        modules = []
+        for path in dict.fromkeys(module_sources):
+            data = read_complete(path)
+            module = ast.parse(data.decode("utf-8-sig"), filename=str(path))
+            extra = inspect_bindings(module, data, model_config, config, digest, config_section)
+            constructor_candidates(module, fields, extra, config_section)
+            modules.append(dict(file=path.name, source_sha256=extra["source_sha256"],
+                                factory_candidates=extra["factory_candidates"], review=extra["review"]))
+        if modules:
+            bindings["module_sources"] = modules
+        bindings["parameter_inventory"] = parameter_inventory(
+            tree, config, fields, bindings, modules, weight_dtype, trainer)
+        bindings["review"].sort(key=lambda r: r["line"])
     classes: List[Dict[str, Any]] = []
     init_modules: List[Dict[str, Any]] = []
     forward_ops: set[str] = set()
@@ -198,7 +249,8 @@ def inspect_modeling_source(source_path: Path) -> SourceFactReport:
         init_modules=tuple(init_modules),
         forward_ops=tuple(sorted(forward_ops)),
         config_overrides=overrides,
-        config_keys_accessed=tuple(sorted(config_keys)),
+        config_keys_accessed=tuple(sorted(bindings["fields"] if bindings else config_keys)),
+        config_bindings=bindings,
     )
 
 

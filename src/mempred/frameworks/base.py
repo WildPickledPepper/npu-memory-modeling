@@ -298,7 +298,8 @@ class LedgerRuntime:
                     resident=True,
                 )[0]
                 self.resident_grad_bufs[entry.name] = bid
-                self.resident_grad_by_unit.setdefault(grp, []).append(bid)
+                if entry.reason != "gradient_bucket_padding":
+                    self.resident_grad_by_unit.setdefault(grp, []).append(bid)
 
         if self.p.init_workspace_bytes > 0:
             self.g.temp(

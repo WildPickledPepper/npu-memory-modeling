@@ -28,6 +28,8 @@ python skills/npu-memory-search/scripts/search_config.py --model-graph skills/np
 
 - 对 [源码提取流程](../npu-memory-modeling/references/fact_pipeline.md)支持的简单模型，可用 `--model-source model.py --signature signature.json` 替换 `--model-graph`。签名指定 `loss` 为 `square_mean_loss` 或 `cross_entropy`，后者另需 `labels_shape`。改变微批量需要原始图保留符号维度 `B`。
 - 有起始方案时传 `--plan plan.json`。没有时从 PyTorch FSDP2、BF16 全量训练、融合 AdamW 开始。两种搜索入口均支持 `--evidence-root DIR --config train.json --trainer train.py --entry FUNCTION`。核对未识别的训练选项。
+- 用 `--source` 逐个列出基准框架源码。若已有事实报告，改用 `--facts facts.json`，保留 `--evidence-root`，不要同时传提取参数。用 `--framework-sources` 指定 JSON 文件，例如 `{"mindspeed":{"config":"ms.json","sources":["optimizer.py"]}}`。框架材料路径相对证据根目录。切换框架后核对 `evidence_files` 和 `source_events`。
+- 固定条件用 `--training-requirements` 指定 JSON 文件，例如 `{"global_batch":8,"seq_len":2048,"trainable_scope":"full"}`。与 `--capabilities` 的可选值列表分开。检查候选的 `overrides`、`prediction_assumptions` 和 `prediction_pending`。有峰值的候选仍可能存在待确认假设，缺少必要规则的候选单列为 `unresolved`。
 - `--auto` 默认成功试算 32 个候选，另有尝试次数上限。要完整遍历指定的有限空间，用 `--space space.json` 替换 `--auto` 并省略预算。显式空间的卸载选项写入 JSON。示例见[四卡配置](../../configs/search/four-card.json)。
 
 **稠密 Qwen3。** 用户只给 Qwen3-32B 和卡数时，使用[专用入口](./scripts/search_qwen3.py)和[模型尺寸](../npu-memory-modeling/examples/qwen3_32b_config.json)。核对[上游配置](https://huggingface.co/Qwen/Qwen3-32B/blob/main/config.json)与[模型源码](https://github.com/huggingface/transformers/blob/v4.57.1/src/transformers/models/qwen3/modeling_qwen3.py)。默认单机、BF16 全量因果语言建模、融合 AdamW，起始为普通注意力，序列长度取 2048 和模型上限的较小值，初始每卡每步一个样本。已知需求时用 `--sequence` 和 `--global-batch` 指定。其他受支持的稠密非共享权重 Qwen3 可给 `--model-config`。
@@ -44,12 +46,13 @@ python skills/npu-memory-search/scripts/search_qwen3.py --cards 8 --auto --budge
 
 - PyTorch 比较 DDP、FSDP1、FSDP2 和 HSDP。FSDP1 的 `reshard_after_forward` 区分 FULL_SHARD 与 SHARD_GRAD_OP。DeepSpeed 比较 ZeRO 1–3，核实分桶时序。
 - Megatron Core 与 MindSpeed 比较 DDP、分布式优化器。二者共享部分近似存储规则。核对 `framework_baselines` 中的继承关系、主梯度精度、厂商补丁与桶布局。MindSpeed 的 `use_fused_rmsnorm` 还要核实数值等价性和工作区。
+- FSDPTurbo 用 `fsdpturbo`，固定 Python 包 0.1.0 和源码 v26.2.0 的 `native` 路径。核对 `framework_baselines` 中的提交、二维网格及专家包装模块。开启 EP 后，独立搜索 `expert_fully_shard_parallel_size`，检查计划里的专家 FP32 归约和分片规则。用户指定 `custom` 实现时需另核源码。导出的预测计划不能直接传给 FSDPTurbo 启动训练。
 - 框架或算子变化时，复用仍适用的规则，重新生成受影响的图、放置和生命周期。检查 `cp_policy.source`，内置 CP 自动推导支持 `all_gather`。不能把指定的环形交换替换成默认的完整 K/V 聚合。仅在语义等价时考虑融合注意力或分块交叉熵。
 - 需要自定义预测时，使用 `mempred.optimize_configurations(fixed, space, predict)`。预测函数每次接收一份候选配置，返回所有进程和事件的最高分配字节数。已知非法候选用 `InvalidConfiguration`，缺少预测规则用 `UnmodeledConfiguration`。暂停、补规则与续搜见[搜索说明](../../docs/显存建模.md#按峰值归因搜索训练配置)。
 
 ## 交付与复核
 
-1. 查看 `complete`、`stop_reason`、`remaining`、`rejected`、`unresolved`。未完成时只报告已评估候选中的最佳方案。若 `best=null`，说明当前未找到可行解，检查预算与拒绝原因。
+1. 多框架搜索先看 `framework_allocation` 的基础配额和各框架成功试算数。预算有限或可行候选不足时，明确指出哪些框架只试了少量配置或未能试算。查看 `complete`、`stop_reason`、`remaining`、`rejected`、`unresolved`。未完成时只报告已评估候选中的最佳方案。若 `best=null`，说明当前未找到可行解，检查预算与拒绝原因。
 2. 用 `recommendations` 和 `framework_best_ids` 中的编号查 `solutions` 的字符串键。给出最低峰值、无卸载及均衡方案，注明重合或缺失项。均衡方案按显存约束内的操作次数估计开销，未给约束时上限为最低峰值的 110%。这项指标不能预测吞吐。
 3. 报告各框架目标版本、实际策略、分片组、关键参数、最坏进程、触发事件和峰值分项。列出假设和 `unknown_items`。区分模拟方案与可启动配置。
-4. 需要复核时，把获选的 `graph.json`、`plan.json` 交给预测 Skill。导出计划从 rank 0 开始。复核最坏进程时，在计划副本中设置 `rank=best.worst_rank`，`pp_stage=(rank // (tp_size * cp_size)) % pp_size`，设备编号按实际绑定填写。导出图已应用候选变换，无需再传 `--options`。也可以用原图、原计划、`--global-batch` 与保存了候选 `choice` 的 `--options` 重放。事件峰值一致只验证内部一致性。
+4. 用原始训练输入、相同证据和固定条件恢复[预测上下文](../../docs/显存建模.md#单次预测与搜索共用的接口)，读取 `choice.json`，用 `predict_rank(ctx, choice, rank=best["worst_rank"])` 重放。核对 `resolved_config.json`、峰值和触发事件。只用预设时也可以把已变换的 `graph.json`、`plan.json` 交给预测 Skill，不再传 `--options`。导出计划从 rank 0 开始，其他进程需要更新计划副本中的 `rank` 和 `pp_stage`。峰值一致只验证内部一致性。

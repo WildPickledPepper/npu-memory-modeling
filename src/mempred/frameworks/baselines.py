@@ -23,6 +23,8 @@ def default_framework(strategy):
 
 
 def framework_for_plan(plan):
+    if plan.runtime_spec and plan.runtime_spec.framework == "fsdpturbo":
+        return "fsdpturbo"
     if plan.framework_profile.startswith("pytorch_"):
         return "pytorch"
     if plan.framework_profile.startswith("deepspeed_"):
@@ -56,13 +58,18 @@ class FrameworkBaseline:
     def describe(self):
         """Snapshot the actual preset as well as the version targeted by the planner."""
         profile = get_framework_profile(self.profile, self.overlay)
-        return {
+        snapshot = {
             "framework": self.framework, "version": self.version, "strategy": self.strategy,
             "placement": self.placement, "inherits": self.inherits,
             "basis": "inherited_approximation" if self.inherits else "preset",
             "main_grad_from_reduction_if_unset": self.main_grad_from_reduction,
             "profile": profile.to_dict(), "review": list(self.review),
         }
+        if self.framework == "fsdpturbo":
+            snapshot.update(source_tag="v26.2.0", source_commit=_TURBO_COMMIT,
+                            fsdp_implementation="native", fsdp_mesh_ndim=2,
+                            expert_param_dtype="bf16", expert_reduce_dtype="fp32")
+        return snapshot
 
 
 def _preset(framework, version, strategy):
@@ -79,6 +86,27 @@ def _preset(framework, version, strategy):
     return FrameworkBaseline(framework, version, strategy, profile, strategy, overlay, (check,))
 
 
+_TURBO_COMMIT = "89ac6ef663e05e325d49f5bdc126fd6602269c1f"
+
+
+def _fsdpturbo(base):
+    # 0.1.0 identifies the wheel, not the product revision.
+    root = f"https://gitcode.com/Ascend/FSDPTurbo/blob/{_TURBO_COMMIT}/fsdp_turbo/"
+    refs = tuple(root + path for path in (
+        "fsdp_turbo.py", "fsdp_turbo_config.py", "distributed/parallel_state.py",
+        "distributed/fully_shard_parallel/fully_shard_parallel.py",
+        "distributed/expert_parallel/expert_fully_shard_parallel.py",
+    ))
+    spec = RuntimeSpec(framework="fsdpturbo", version="0.1.0",
+                       source_references=get_framework_profile(base.profile).source_references + refs,
+                       semantics_notes="FSDPTurbo v26.2.0 native PyTorch 2.10 FSDP2. "
+                       "Unflattened dp_fsdp mesh and separate edp_efsdp expert mesh.")
+    return replace(base, framework=spec.framework, version=spec.version, overlay=spec,
+                   inherits=base.key, review=base.review + (
+                       "Verify apply_modules, expert hook matches and prefetch order. "
+                       "Custom FSDP and low-precision all-gather are outside this preset.",))
+
+
 def _mcore(strategy):
     framework = "megatron_core"
     version = "0.12.1"
@@ -90,8 +118,8 @@ def _mcore(strategy):
         profile_id=profile, framework=framework, version=version, source_references=refs,
         param_shard_mode="replicated", grad_shard_mode="replicated",
         opt_shard_mode="fsdp" if distributed else "replicated", persistent_grad_buffer=True,
-        semantics_notes="MCore 0.12.1 storage approximation at workload precision. Per-parameter "
-                        "padding replaces flat bucket offsets. No bucket overlap or vendor patches.",
+        semantics_notes="MCore 0.12.1 storage approximation at workload precision. Without explicit "
+                        "bucket geometry, use per-parameter padding. Verify vendor patches.",
     )
     return FrameworkBaseline(framework, version, strategy, profile, "custom" if distributed else "ddp", spec,
                              ("Check main gradient precision, flat bucket offsets and collective timing.",),
@@ -115,11 +143,13 @@ def _mindspeed(base):
 
 # Keep available rules separate from the version selected for a search.
 _MCORE = tuple(_mcore(s) for s in ("distributed_optimizer", "ddp"))
+_PYTORCH = tuple(_preset("pytorch", "2.10", s) for s in ("fsdp2", "fsdp1", "hsdp", "ddp", "none"))
 _RULES = (
-    *(_preset("pytorch", "2.10", s) for s in ("fsdp2", "fsdp1", "hsdp", "ddp", "none")),
+    *_PYTORCH,
     *(_preset("deepspeed", "0.19.9", s) for s in ("zero1", "zero2", "zero3")),
     *_MCORE,
     *(_mindspeed(base) for base in _MCORE),
+    *(_fsdpturbo(base) for base in _PYTORCH if base.strategy in ("fsdp2", "hsdp")),
 )
 _BASELINES = {(r.framework, r.version, r.strategy): r for r in _RULES}
 VERSIONS = {r.framework: r.version for r in _RULES}

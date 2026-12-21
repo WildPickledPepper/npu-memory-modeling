@@ -1,7 +1,9 @@
 """One evidence pass for preset, custom and program-based training plans."""
 import json
+from copy import deepcopy
 from pathlib import Path
 
+from .candidate_evidence import CandidateEvidence
 from .facts import apply_facts, audit_graph, pending_questions, verify_facts
 from .framework_spec import PHASES, _file, _find_implicit_temp_ops
 from .source_audit import CallIndex
@@ -19,9 +21,8 @@ def indexed_inputs(facts, root):
 
 def review_framework(plan, spec, facts, root):
     request = facts.get("request", {})
-    files = indexed_inputs(facts, root)
     if spec is not None:
-        audit = spec.audit(plan, indexed=files, request=request)
+        audit = spec.audit(plan, indexed=indexed_inputs(facts, root), request=request)
         for phase, item in audit["evidence"].items():
             if phase in PHASES and item["status"] == "config_verified":
                 audit["assumptions"].append(f"{phase}: using declared events; configuration alone "
@@ -30,7 +31,11 @@ def review_framework(plan, spec, facts, root):
         if plan.framework_profile.startswith("custom") and plan.runtime_spec is None:
             raise ValueError("Custom framework requires a FrameworkSpec or RuntimeSpec")
         rules = {phase: [] for phase in PHASES}
-        info = CallIndex(files).trace({}, rules, _find_implicit_temp_ops, request=request)
+        cache = facts.traces if isinstance(facts, CandidateEvidence) else {}
+        key = getattr(facts, "trace_key", None)
+        if key not in cache:
+            cache[key] = CallIndex(indexed_inputs(facts, root)).trace({}, rules, _find_implicit_temp_ops, request=request)
+        info = deepcopy(cache[key])
         schedule = ("Using FSDP2Runtime collective scheduling with custom RuntimeSpec placement and hooks."
                     if plan.framework_profile.startswith("custom") else
                     f"Using {plan.framework_profile} schedule without a reviewed event program.")
@@ -40,9 +45,11 @@ def review_framework(plan, spec, facts, root):
     audit["comparison_inputs"] = comparison_inputs(plan, facts, root)
     audit["warnings"].extend(audit["comparison_inputs"]["issues"])
     info = audit["source_analysis"]
+    from .references import classify_paths
+    classify_paths(info["reference_paths"], plan.main_grad_dtype or plan.grad_dtype)
     if spec is None and plan.framework_profile == "pytorch_2.10_fsdp2":
         plan = resolve_mesh(plan, facts)
-        inferred = facts.get("derived", {}).get("fsdp_mesh_ndim")
+        inferred = facts.get("derived", {}).get("fsdp_mesh_ndim") or facts.get("derived", {}).get("mesh:replica_axis")
         source = inferred["source"] if inferred else "plan" if plan.fsdp_mesh_ndim else "strategy fallback"
         audit["mesh"] = dict(ndim=plan.fsdp_mesh_ndim, replica_group=plan.has_replica_group,
                              replicas=plan.dp_replicas, source=source)
@@ -75,6 +82,8 @@ def comparison_inputs(plan, facts, root):
         rows = json.loads(read_complete(_file(root, index), facts["files"][index]))
         case = next(row for row in rows if str(row["id"]) == str(request["case_id"]))
         for key in ("grad_accum_steps", "world_size"):
+            if isinstance(facts, CandidateEvidence) and key in facts.changes:
+                continue
             if key in case and case[key] != getattr(plan, key):
                 issues.append(f"{key}={getattr(plan, key)} differs from index {case[key]}")
         devices = case.get("physical_device_ids")
@@ -98,11 +107,21 @@ def comparison_inputs(plan, facts, root):
 
 def review_inputs(graph, plan, spec, facts, root, lookup, profile):
     root = root or Path.cwd()
-    verified = verify_facts(facts, root) if facts is not None else {}
+    view = isinstance(facts, CandidateEvidence)
+    verified = facts if view else verify_facts(facts, root) if facts is not None else {}
     if verified:
         apply_facts(plan.to_dict(), verified)
-        profile["facts"] = verified
+        if view:
+            if facts.original:
+                profile["facts"] = facts.original
+            if facts.target:
+                profile["target_facts"] = facts.target
+        else:
+            profile["facts"] = verified
     audit = review_framework(plan, spec, verified, root)
+    if view:
+        audit["candidate"] = deepcopy(facts.provenance)
+        audit["warnings"].extend(facts.pending)
     notes = audit["assumptions"]
     if lookup is not None:
         if not verified:
@@ -111,7 +130,7 @@ def review_inputs(graph, plan, spec, facts, root, lookup, profile):
         profile["source_lookup"] = checked
         notes.extend(f"{side} ({item['status']}): {item['impact']}" for side, item in checked.items()
                      if side != "training")
-    if not verified:
+    if not verified or (view and not facts.original and not facts.target):
         notes.append("No independent training facts supplied; using the provided graph and plan.")
     # Record all effective values that have no verified origin, including dataclass defaults.
     fields = {k: v for k, v in plan.to_dict().items()

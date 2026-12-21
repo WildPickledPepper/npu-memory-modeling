@@ -144,12 +144,29 @@ def check_release_sensitivity(
 
     baseline = summary(result.steady_peak)
     base_peak = baseline["peak_bytes"]
-    rules = framework_spec.data["rules"] if framework_spec else {}
+    from .source_events import effective_rules
+    from .source_attention import apply_attention
+    attention = result.framework_profile["audit"].get("attention_source")
+    original_graph = graph
+    graph = apply_attention(graph, attention)
+    source = result.framework_profile["audit"].get("optimizer_source")
+    rules = effective_rules(framework_spec, source) if framework_spec else {}
     checks, joint = [], []
+    if attention:
+        program = (FrameworkSpec({**framework_spec.data, "rules": rules}, framework_spec.evidence_root)
+                   if framework_spec else None)
+        _, _, sweep = _simulate_events(original_graph, plan, program, backend, optimizer_source=source)
+        peak = summary(sweep.steady_peak)
+        delta = peak["peak_bytes"] - base_peak
+        pct = 100 * delta / base_peak if base_peak else 0
+        checks.append(dict(name="Omit inferred attention dropout", mutation="omit_attention_dropout",
+                           storage="attention_dropout", **peak, delta_bytes=delta, delta_pct=round(pct, 2),
+                           trigger_changed=(peak["phase"], peak["op"]) != (baseline["phase"], baseline["op"]),
+                           high_risk=delta != 0 and abs(pct) >= warn_threshold_pct))
     base_sites = result.framework_profile["audit"]["peak_impact"]
     if framework_spec is None:
         plan = resolve_mesh(plan, facts)
-        memory, _, sweep = _simulate_events(graph, plan, None, backend)
+        memory, _, sweep = _simulate_events(graph, plan, None, backend, optimizer_source=source)
         for name, count, variant in preset_variants(memory, sweep.rows):
             peak = max((r for r in variant if r["step"] == result.steady_peak["step"]),
                        key=lambda r: r["peak_bytes"])
@@ -190,7 +207,9 @@ def check_release_sensitivity(
         delta = pk["peak_bytes"] - base_peak
         delta_pct = round(delta / base_peak * 100.0, 2) if base_peak else 0.0
         changed = (pk["phase"], pk["op"]) != (baseline["phase"], baseline["op"])
-        high_risk = delta > 0 and delta_pct >= warn_threshold_pct
+        high_risk = (abs(delta_pct) >= warn_threshold_pct and delta != 0
+                     if mutation in ("reuse_main_grad", "restore_optimizer_events")
+                     else delta > 0 and delta_pct >= warn_threshold_pct)
         entry = {
             "name": name,
             "rule_phase": phase,
@@ -204,7 +223,12 @@ def check_release_sensitivity(
             "trigger_changed": changed,
             "high_risk": high_risk,
         }
-        if high_risk:
+        if high_risk and mutation in ("reuse_main_grad", "restore_optimizer_events"):
+            entry["audit_prompt"] = (
+                f"Verify whether '{storage}' shares FP32 main_grad storage through a view or .float(). "
+                "Check for explicit copies, device moves and layout changes."
+            )
+        elif high_risk:
             entry["audit_prompt"] = (
                 f"Verify in source that '{storage}' (unit={unit}) is explicitly freed "
                 f"(del / None / resize_(0) / reshard / release) BEFORE subsequent allocations "
@@ -213,13 +237,29 @@ def check_release_sensitivity(
             )
         checks.append(entry)
 
-    for phase in ("pre_forward", "post_forward", "pre_backward", "post_backward", "final_callback"):
+    if framework_spec and source and source.get("applied"):
+        run_variant("Restore supplied optimizer gradient events", "before_optimizer", 0,
+                    source["before"][0], "restore_optimizer_events", framework_spec.data["rules"])
+    if plan.effective_persistent_grad_buffer and (plan.main_grad_dtype or plan.grad_dtype) == "fp32":
+        for idx, ev in enumerate(rules.get("before_optimizer", [])):
+            if (ev["action"] == "allocate" and ev.get("category") == "gradient"
+                    and ev.get("dtype") == "fp32" and not ev["name"].startswith("@")):
+                # A partition view may cover only part of main_grad. It still retains its backing storage.
+                changed_rules = deepcopy(rules)
+                replacement = changed_rules["before_optimizer"][idx]
+                replacement.update(action="alias", source="main_grad")
+                for field in ("bytes", "category", "dtype"):
+                    del replacement[field]
+                run_variant(f"before_optimizer[{idx}].{ev['name']} -> main_grad view",
+                            "before_optimizer", idx, ev, "reuse_main_grad", changed_rules)
+    for phase in ("pre_forward", "post_forward", "pre_backward", "post_backward", "final_callback",
+                  "before_optimizer", "after_optimizer"):
         events = rules.get(phase, [])
         for idx, ev in enumerate(events):
             if ev.get("action") != "release" or ev.get("until"):
                 continue
             storage = ev["name"]
-            if any(e["action"] in ("allocate", "copy_temp") for e in events[idx+1:]):
+            if any(e["action"] in ("allocate", "copy_temp", "cast", "clone") for e in events[idx+1:]):
                 new_rules = deepcopy(rules)
                 new_rules[phase][idx]["until"] = "phase_end"
                 run_variant(

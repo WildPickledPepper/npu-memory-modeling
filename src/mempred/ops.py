@@ -438,10 +438,22 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
                     flat_d *= d
                 out_shape = (*x.shape[:sd], flat_d, *x.shape[ed + 1 :])
             elif op in ("view", "reshape"):
-                raw_s = [int(d) for d in node.attrs["shape"]]
+                raw_s = []
+                for dim in node.attrs.get("source_shape", node.attrs.get("shape", [])):
+                    if isinstance(dim, dict):
+                        ref = ctx.tensors[dim["tensor"]].shape
+                        if dim.get("rank", len(ref)) != len(ref) or not -len(ref) <= dim["axis"] < len(ref):
+                            raise ValueError(f"{pfx}: invalid dimension reference {dim} for {ref}")
+                        raw_s.append(ref[dim["axis"]])
+                    else:
+                        raw_s.append(int(dim))
                 if node.attrs.get("_local_view"):
                     from .parallel import local_view
-                    raw_s = local_view(x.shape, raw_s, node.attrs["_local_view"])
+                    layout = node.attrs["_local_view"]
+                    if "source_shape" in node.attrs and len(raw_s) >= 2 and isinstance(node.attrs["source_shape"][1], dict):
+                        # A sequence length read from a rank-local tensor is already partitioned.
+                        layout = (layout[0], 1, layout[2])
+                    raw_s = local_view(x.shape, raw_s, layout)
                 size = ctx.numel(x.shape)
                 if raw_s.count(-1) > 1 or any(d == 0 or d < -1 for d in raw_s):
                     raise ValueError(f"{pfx}: invalid {op} target {raw_s}")
@@ -454,11 +466,16 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             elif op == "transpose":
                 d0 = int(node.attrs["dim0"])
                 d1 = int(node.attrs["dim1"])
+                if not all(-len(x.shape) <= d < len(x.shape) for d in (d0, d1)):
+                    raise ValueError(f"{pfx}: invalid transpose dimensions for {x.shape}")
                 lst = list(x.shape)
                 lst[d0], lst[d1] = lst[d1], lst[d0]
                 out_shape = tuple(lst)
             elif op == "permute":
                 order = [int(d) for d in node.attrs["dims"]]
+                if (any(not -len(x.shape) <= d < len(x.shape) for d in order)
+                        or sorted(d % len(x.shape) for d in order) != list(range(len(x.shape)))):
+                    raise ValueError(f"{pfx}: invalid permutation for {x.shape}")
                 out_shape = tuple(x.shape[d] for d in order)
             else:
                 dim = int(node.attrs.get("dim", 0))
@@ -564,6 +581,48 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, x.dtype, requires_grad=x.requires_grad)
             saved = [x.block_id] if x.block_id is not None else []
 
+        elif op == "dropout":
+            x = ctx.tensors[node.inputs[0]]
+            prob = node.attrs.get("p")
+            unknown = prob is None and node.attrs.get("assume_active") is True
+            training = node.attrs.get("training", not ctx.plan.inference_only)
+            if (not unknown and (type(prob) not in (int, float) or not 0 <= prob <= 1)) or type(training) is not bool:
+                raise ValueError(f"{pfx}: invalid dropout probability or training flag")
+            extra["active"] = training and (unknown or prob > 0)
+            if not extra["active"]:
+                ctx.g.emit(pfx + ".identity", module=module, inputs=[x.block_id])
+                ctx.tensors[node.outputs[0]] = x
+            else:
+                outputs = [(pfx, "activation", ctx.nbytes(x.shape, x.dtype), x.shape, x.dtype)]
+                if unknown or prob < 1:
+                    # Logical eager mask. Packed native masks require a separate backend contract.
+                    outputs.append((pfx + ".mask", "activation", ctx.numel(x.shape), x.shape, "bool"))
+                    ctx.g.backend.assumptions["Dropout uses one logical bool per element. Backend mask packing unverified."] = None
+                bid, *saved = ctx.g.emit(pfx, module=module, inputs=[x.block_id], outputs=outputs)
+                ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, x.dtype, requires_grad=x.requires_grad)
+
+        elif op in ("mul", "weight_mul", "scalar_pointwise", "square", "rsqrt", "mean_last", "clone"):
+            x = ctx.tensors[node.inputs[0]]
+            shape = _norm_shape_tail(x.shape) if op == "mean_last" else x.shape
+            args = [ctx.tensors[n] for n in node.inputs]
+            if op == "mul":
+                y = args[1]
+                if x.dtype != y.dtype or len(x.shape) != len(y.shape) or any(
+                        a != b and min(a, b) != 1 for a, b in zip(x.shape, y.shape)):
+                    raise ValueError(f"{pfx}: unsupported multiply {x.shape}/{x.dtype}, {y.shape}/{y.dtype}")
+                shape = tuple(max(a, b) for a, b in zip(x.shape, y.shape))
+            if op == "weight_mul" and ctx.effective_param_shape(node.params[0]) != x.shape[-1:]:
+                raise ValueError(f"{pfx}: expected one scale per feature")
+            ids = [t.block_id for t in args]
+            bid = ctx.g.temp(pfx, ctx.nbytes(shape, x.dtype), module=module, inputs=[*ids, *w_ids],
+                             shape=shape, dtype=x.dtype)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, shape, x.dtype, requires_grad=bool(
+                node.params or any(t.requires_grad for t in args)))
+            if op == "rsqrt":
+                saved = [bid]
+            elif op in ("square", "weight_mul", "mul"):
+                saved = [i for i in ids if i is not None]
+
         elif op == "silu_mul":
             gate = ctx.tensors[node.inputs[0]]
             up = ctx.tensors[node.inputs[1]]
@@ -577,7 +636,8 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
         elif op == "add":
             a = ctx.tensors[node.inputs[0]]
             b = ctx.tensors[node.inputs[1]]
-            if a.shape != b.shape and (ctx.plan.tp_size > 1 or ctx.plan.cp_size > 1):
+            if a.shape != b.shape and (ctx.plan.tp_size > 1 or ctx.plan.cp_size > 1
+                                        or node.attrs.get("require_same_shape")):
                 raise ValueError(f"{pfx}: inconsistent local residual shapes {a.shape}, {b.shape}")
             inplace = bool(node.attrs.get("inplace", False))
             if inplace:
@@ -589,7 +649,9 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
 
         elif op == "cast":
             x = ctx.tensors[node.inputs[0]]
-            target_dt = ctx.resolve_dtype(str(node.attrs["dtype"]))
+            target_dt = (ctx.tensors[node.attrs["dtype_from"]].dtype if "dtype_from" in node.attrs
+                         else ctx.resolve_dtype(str(node.attrs["dtype"])))
+            extra["target_dtype"] = target_dt
             if target_dt == x.dtype:
                 ctx.g.emit(f"{pfx}(noop)", module=module, inputs=[x.block_id])
                 ctx.tensors[node.outputs[0]] = TensorState(x.block_id, x.shape, x.dtype, requires_grad=x.requires_grad)
@@ -901,6 +963,29 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
             ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
         return
 
+    if op == "weight_mul":
+        x = ctx.tensors[node.inputs[0]]
+        _emit_param_grads_for_node(ctx, node, module, pfx, [d_out, *state.saved_ids, *w_ids], [],
+                                   [(node.inputs[0], x.shape, x.dtype)] if x.requires_grad else [])
+        return
+
+    if op in ("dropout", "clone", "mul", "scalar_pointwise", "square", "rsqrt", "mean_last"):
+        for idx, name in enumerate(node.inputs):
+            x = ctx.tensors[name]
+            if not x.requires_grad:
+                continue
+            dx = d_out
+            if not (op == "clone" or (op == "dropout" and not state.extra["active"])
+                    or (op == "scalar_pointwise" and node.attrs.get("identity_grad"))):
+                shape = ctx.tensors[out_name].shape if op == "mul" else x.shape
+                dx = ctx.g.temp(f"{pfx}.backward.{idx}", ctx.nbytes(shape, x.dtype), module=module,
+                                inputs=[d_out, *state.saved_ids], shape=shape, dtype=x.dtype)
+                if shape != x.shape:
+                    dx = ctx.g.temp(f"{pfx}.sum_to_size", ctx.nbytes(x.shape, x.dtype), module=module,
+                                    inputs=[dx], shape=x.shape, dtype=x.dtype)
+            ctx.accumulate_tensor_grad(name, dx, module)
+        return
+
     if op == "expand":
         x = ctx.tensors[node.inputs[0]]
         if x.requires_grad:
@@ -960,7 +1045,7 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
 
     if op == "cast":
         x = ctx.tensors[node.inputs[0]]
-        target_dt = ctx.resolve_dtype(str(node.attrs["dtype"]))
+        target_dt = state.extra["target_dtype"]
         if target_dt == x.dtype:
             ctx.accumulate_tensor_grad(node.inputs[0], d_out, module)
         else:

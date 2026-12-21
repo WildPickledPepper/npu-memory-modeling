@@ -421,13 +421,14 @@ def run_prediction(
     evidence_root: Path | None = None, source_lookup: dict | None = None,
 ) -> PredictionResult:
     """Predict once, keeping all assumptions and failed lookups visible."""
-    if options is not None or global_batch is not None:
-        from .configuration import prepare_configuration
-        graph_spec, plan = prepare_configuration(graph_spec, plan, {} if options is None else options, global_batch)
-    elif isinstance(graph_spec, dict):
-        graph_spec = ModelGraphSpec.from_dict(graph_spec)
-    result = _simulate(graph_spec, plan, framework_spec=framework_spec, facts=facts,
-                       evidence_root=evidence_root, source_lookup=source_lookup)
+    from .prediction import prepare_prediction_context, predict_rank
+    context = prepare_prediction_context(
+        graph_spec, plan, global_batch=global_batch, framework_spec=framework_spec,
+        facts=facts, evidence_root=evidence_root, source_lookup=source_lookup)
+    return predict_rank(context, options, rank=plan.rank)
+
+
+def _complete_review(result, graph_spec, plan, framework_spec, facts, evidence_root, options):
     audit = result.framework_profile["audit"]
     audit["purpose"] = "prediction"
     if options is not None:
@@ -457,6 +458,14 @@ def _simulate(
     evidence_root: Path | None = None, source_lookup: dict | None = None,
 ) -> PredictionResult:
     """Shared simulator. Internal sweeps alone are not sealed predictions."""
+    inputs = _prepare_simulation(graph_spec, plan, framework_spec=framework_spec, facts=facts,
+                                 evidence_root=evidence_root, source_lookup=source_lookup)
+    return _execute_simulation(*inputs)
+
+
+def _prepare_simulation(graph_spec, plan, *, framework_spec=None, facts=None,
+                        evidence_root=None, source_lookup=None):
+    """Resolve the actual execution inputs before computing either bound or peak."""
     if framework_spec is None:
         plan = resolve_mesh(plan, facts)
     profile = get_framework_profile(plan.framework_profile, plan.runtime_spec)
@@ -466,8 +475,19 @@ def _simulate(
     audit = review_inputs(graph_spec, plan, framework_spec, facts, evidence_root, source_lookup, report_profile)
     audit["purpose"] = "diagnostic"
     plan = resolve_execution(plan, graph_spec.manifest, facts, evidence_root, audit["assumptions"])
+    if getattr(facts, "default_main_grad_from_reduction", False) and plan.main_grad_dtype is None:
+        from dataclasses import replace
+        plan = replace(plan, main_grad_dtype=plan.reduce_dtype)
+        audit["assumptions"].append(f"Using baseline main_grad_dtype={plan.reduce_dtype} from reduce_dtype.")
+    from .references import classify_paths
+    classify_paths(audit["source_analysis"]["reference_paths"], plan.main_grad_dtype or plan.grad_dtype)
+    from .source_events import derive_optimizer_events
+    framework_spec = derive_optimizer_events(plan, framework_spec, audit)
+    from .source_attention import resolve_attention
+    graph_spec = resolve_attention(graph_spec, plan, facts, evidence_root, audit)
     report_profile["runtime_spec"] = plan.resolved_runtime_spec().to_dict()
-    if framework_spec and plan.effective_persistent_grad_buffer and plan.main_grad_dtype == "fp32":
+    if (framework_spec and plan.effective_persistent_grad_buffer
+            and (plan.main_grad_dtype or plan.grad_dtype) == "fp32"):
         for event in framework_spec.data["rules"].get("before_optimizer", []):
             if event["action"] == "allocate" and event["category"] == "gradient" and event["dtype"] == "fp32":
                 audit["warnings"].append(f"{event['name']}: explicit FP32 allocation alongside FP32 main_grad. "
@@ -481,7 +501,15 @@ def _simulate(
     from .backend import validate_backend
     validate_backend(backend)
     audit["backend"] = backend
-    g, ledger, sweep = _simulate_events(graph_spec, plan, framework_spec, backend)
+    return graph_spec, plan, framework_spec, report_profile
+
+
+def _execute_simulation(graph_spec, plan, framework_spec, report_profile, *, ledger=None, layout=None):
+    report_profile = deepcopy(report_profile)
+    audit = report_profile["audit"]
+    backend = audit["backend"]
+    g, ledger, sweep = _simulate_events(graph_spec, plan, framework_spec, backend, ledger=ledger, layout=layout,
+                                         optimizer_source=audit.get("optimizer_source"))
     steady_pk = sweep.steady_peak["peak_bytes"]
     res_lower = {
         "lower_bound_bytes": steady_pk,
@@ -532,15 +560,16 @@ def _simulate(
     )
 
 
-def _simulate_events(graph_spec, plan, framework_spec, backend):
+def _simulate_events(graph_spec, plan, framework_spec, backend, *, optimizer_source=None, ledger=None, layout=None):
     """Execute a checked baseline or an internal change to its release schedule."""
     profile = get_framework_profile(plan.framework_profile, plan.runtime_spec)
     rs = plan.resolved_runtime_spec()
     if plan.activation_offload and not any(b.checkpoint for b in graph_spec.blocks):
         raise ValueError("activation_offload=True requires at least one checkpoint=True ModuleBlock in ModelGraphSpec")
 
-    graph_spec, parallel_notes, auto_cp = lower_parallel(graph_spec, plan)
-    ledger = compute_static_ledger(graph_spec.manifest, plan)
+    graph_spec, parallel_notes, auto_cp = layout if layout is not None else lower_parallel(graph_spec, plan)
+    if ledger is None:
+        ledger = compute_static_ledger(graph_spec.manifest, plan)
     g = MemoryGraph(backend)
     for note in parallel_notes:
         g.backend.assumptions[note] = None
@@ -549,16 +578,22 @@ def _simulate_events(graph_spec, plan, framework_spec, backend):
     hooks = RuntimeHookExecutor(g, plan, ledger, rs, units)
     args = (g, graph_spec.manifest, plan, ledger, units)
     if framework_spec is not None:
+        if plan.grad_bucket_elements:
+            g.backend.assumptions["Gradient bucket placement only. The supplied event program owns communication timing."] = None
         unit_rt = ProgramRuntime(*args, spec=framework_spec, hooks=hooks)
     elif plan.framework_profile == "pytorch_2.10_fsdp1":
         if plan.fsdp_root_unit is not None and plan.fsdp_root_unit not in units:
             raise ValueError("fsdp_root_unit must name an active FlatParameter group")
-        g.backend.assumptions["FSDP1: one flat handle per module group, per-parameter shard padding "
-                              "approximates flat alignment. Root=" + str(plan.fsdp_root_unit)] = None
+        g.backend.assumptions["FSDP1: one flat handle per module group in manifest order, tail padding only. "
+                              "Root=" + str(plan.fsdp_root_unit)] = None
         unit_rt = FSDP1Runtime(*args, hooks=hooks)
     else:
+        if plan.grad_bucket_elements:
+            g.backend.assumptions["Gradient buckets use reverse manifest order, in-place communication and "
+                                  "unit-level readiness. Overlapped work waits at the backward callback."] = None
         unit_rt = FSDP2Runtime(*args, hooks=hooks, eager_sharded_reduction=profile.eager_sharded_reduction)
     opt_rt = OptimizerRuntime(g, graph_spec.manifest, plan, ledger, hooks=hooks)
+    opt_rt.source_main_grad = bool(optimizer_source and optimizer_source["applied"])
     act_offload = ActivationOffloadRuntime(g, plan)
     ep_rt = EPRuntime(g, plan)
 
