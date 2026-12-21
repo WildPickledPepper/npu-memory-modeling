@@ -1,5 +1,15 @@
 # 更新记录
 
+## 2026-12-18（框架生命周期与局部精度）
+
+- 补充缺证 ACLNN 分支的条件推断、专家模块归约精度、主梯度独立存储和 ZeRO-1/2 更新前释放。增加 FSDP1 预设、DDP 桶视图识别、FSDP2 共享组最后使用检查及输入一致性报告。
+- [回放记录](experiments/2026-12-18-expanded-blind/README.md#四类通用修复后的回放)保留原盲测结果，分列原程序回放与替代策略试算。Skill 只包含建模方法和输入示例。
+
+## 2026-12-18（104 例扩大独立盲测对账与归因）
+
+- 完成 [104 例扩大独立盲测](experiments/2026-12-18-expanded-blind/README.md) 对账与 10 个重启子智能体的全量防泄漏审计（0 例暴露）。严格核验口径（90/104）MAPE 为 3.598%、中位 APE 为 0.973%；全量密码学封存口径（104/104）MAPE 为 4.266%、中位 APE 为 1.629%（26 例单卡配置 MAPE 0.456%）。
+- 完善并运行 [score_expanded.py](experiments/2026-12-18-expanded-blind/score_expanded.py)，修复 R7/R8 包摘要覆盖并保存双重口径与分层对账成果至 [2026-12-18-expanded-blind](evidence/2026-12-18-expanded-blind/report.md)；汇总并定位了 ACLNN 派发开关缺省、MindSpeed FP32 `main_grad`、DeepSpeed ZeRO-1/2 更新前梯度清理、FSDPTurbo 专家分片局部 `reduce_dtype=fp32` 覆盖以及无内置 `FSDP1` 预设等 6 类通用原因，保留原始盲测结果未改写引擎与测试。
+
 ## 2026-12-18（存储引用与峰值复核）
 
 - [源码核验](docs/显存建模.md#动态存储的源码核验)增加缺行补读、跨函数引用追踪和网格维数检查。原生 FSDP2 按通信组持有关系释放分片，支持广播视图与反向求和。
