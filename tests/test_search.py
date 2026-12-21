@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mempred import ModelGraphSpec, TrainingPlan, search_configurations
+from mempred import ModelGraphSpec, TrainingPlan, run_prediction, search_configurations
 from mempred.cli import main
 from mempred.engine import _simulate
 
@@ -40,6 +40,179 @@ def model():
 def base():
     return TrainingPlan(framework_profile="pytorch_2.10_fsdp2", world_size=4, fsdp_size=2,
                         sharding_strategy="hsdp", bwd_prefetch=0)
+
+
+STRATEGIES = {
+    "ddp": ("pytorch_2.x_ddp", 1),
+    "fsdp1": ("pytorch_2.10_fsdp1", 4),
+    "fsdp2": ("pytorch_2.10_fsdp2", 4),
+    "hsdp": ("pytorch_2.10_fsdp2", 2),
+    "zero1": ("deepspeed_zero1", 4),
+    "zero2": ("deepspeed_zero2", 4),
+    "zero3": ("deepspeed_zero3", 4),
+}
+
+
+def test_strategy_peaks_match_independent_plans_and_option_replay(model):
+    plan = replace(base(), grad_accum_steps=2, compute_dtype="fp16")
+    space = {"sharding_strategy": list(STRATEGIES)}
+    report = search_configurations(model, plan, space=space, prune=False)
+    assert report["complete"] and report["evaluated"] == len(STRATEGIES)
+    assert any(f["axis"] == "sharding_strategy" for f in report["feedback"])
+    for row in report["history"]:
+        strategy = row["choice"]["sharding_strategy"]
+        profile, shard = STRATEGIES[strategy]
+        assert (row["framework_profile"], row["fsdp_size"]) == (profile, shard)
+        assert row["dp_size"] * row["micro_batch"] * row["grad_accum_steps"] == 16
+        for rank, peak in enumerate(row["rank_peaks_bytes"]):
+            independent = replace(plan, rank=rank, framework_profile=profile,
+                                  sharding_strategy=strategy, fsdp_size=shard)
+            expected = run_prediction(model, independent)
+            replay = run_prediction(model, replace(plan, rank=rank), options=row["choice"])
+            assert replay.event_table == expected.event_table
+            assert peak == max(e["peak_bytes"] for e in expected.event_table)
+    for solution in report["solutions"].values():
+        exported = TrainingPlan.from_dict(solution["plan"])
+        assert exported.sharding_strategy == solution["choice"]["sharding_strategy"]
+        assert exported.compute_dtype == plan.compute_dtype and exported.optimizer == plan.optimizer
+        assert exported.trainable_scope == plan.trainable_scope
+        assert exported.framework_profile == STRATEGIES[exported.sharding_strategy][0]
+
+
+@pytest.mark.parametrize("mode", [None, "auto"])
+def test_strategy_seeds_from_ddp_and_capabilities(model, mode):
+    ddp = TrainingPlan(framework_profile="pytorch_2.x_ddp", sharding_strategy="ddp",
+                       world_size=4, gradient_as_bucket_view=True)
+    result = search_configurations(model, ddp, space=mode, budget=12, prune=False)
+    rows = [r for r in result["history"] if "peak_bytes" in r]
+    assert set(STRATEGIES) <= {r["sharding_strategy"] for r in rows}
+    assert {r["reshard_after_forward"] for r in rows if r["sharding_strategy"] == "fsdp1"} == {False, True}
+    restricted = search_configurations(model, cards=4, space=mode, budget=3, prune=False,
+                                       capabilities={"sharding_strategy": ["zero2", "ddp"]})
+    assert {r["sharding_strategy"] for r in restricted["history"] if "peak_bytes" in r} == {"zero2", "ddp"}
+
+
+def test_strategy_constraints_and_group_sizes(model):
+    report = search_configurations(model, base(), space={
+        "sharding_strategy": ["ddp", "hsdp", "zero2"], "fsdp_size": [1, 2, 4],
+        "reshard_after_forward": [True, False]}, prune=False)
+    assert report["complete"] and report["prefiltered"] == 14
+    assert report["predict_calls"] == 4
+    assert {(r["sharding_strategy"], r["fsdp_size"]) for r in report["history"] if "peak_bytes" in r} == {
+        ("ddp", 1), ("hsdp", 2), ("zero2", 4)}
+    with pytest.raises(ValueError, match="sharding_strategy"):
+        search_configurations(model, base(), space={"sharding_strategy": ["zero4"]})
+    with pytest.raises(ValueError, match="framework_factory"):
+        search_configurations(model, base(), space={"sharding_strategy": ["ddp"]},
+                              framework_factory=lambda g, p: None)
+
+
+PINS = {"pytorch": "2.10", "deepspeed": "0.19.9",
+        "megatron_core": "0.12.1", "mindspeed": "26.1.0_core_r0.12.1"}
+
+
+def test_framework_branches_and_all_rank_replay(model):
+    plan = replace(base(), master_dtype="fp32", moment_dtype="fp32")
+    r = search_configurations(model, plan, space={"framework": list(PINS)}, prune=False)
+    assert r["complete"] and r["framework_versions"] == PINS
+    assert r["predict_calls"] == r["evaluated"] == 11
+    expected = {"pytorch": {"fsdp1", "fsdp2", "hsdp", "ddp"},
+                "deepspeed": {"zero1", "zero2", "zero3"},
+                "megatron_core": {"distributed_optimizer", "ddp"},
+                "mindspeed": {"distributed_optimizer", "ddp"}}
+    for framework, rid in r["framework_best_ids"].items():
+        rows = [row for row in r["history"] if row.get("framework") == framework]
+        assert {row["sharding_strategy"] for row in rows} == expected[framework]
+        assert {row["framework_version"] for row in rows} == {PINS[framework]}
+        solution = r["solutions"][str(rid)]
+        assert solution["peak_bytes"] == min(row["peak_bytes"] for row in rows)
+        exported = TrainingPlan.from_dict(json.loads(json.dumps(solution["plan"])))
+        assert exported.resolved_runtime_spec().version == PINS[framework]
+        assert (exported.master_dtype, exported.moment_dtype) == ("fp32", "fp32")
+        for rank, peak in enumerate(solution["rank_peaks_bytes"]):
+            single = run_prediction(model, replace(plan, rank=rank), options=solution["choice"])
+            replay = run_prediction(solution["graph"], replace(exported, rank=rank))
+            assert single.event_table == replay.event_table
+            assert max(e["peak_bytes"] for e in single.event_table) == peak
+        if framework in ("megatron_core", "mindspeed"):
+            distributed = next(row for row in rows if row["sharding_strategy"] == "distributed_optimizer")
+            ddp = next(row for row in rows if row["sharding_strategy"] == "ddp")
+            def ledger(row):
+                return run_prediction(model, plan, options=row["choice"]).static_ledger
+            a, b = ledger(distributed), ledger(ddp)
+            assert a.y1_weight == b.y1_weight and a.y4_grad_buffer == b.y4_grad_buffer > 0
+            assert a.y2_master < b.y2_master and a.y3_optimizer < b.y3_optimizer
+
+
+def test_framework_filters_versions_and_resume(model, monkeypatch):
+    from mempred.frameworks.baselines import VERSIONS
+    start = search_configurations(model, cards=4, space="auto", budget=6)
+    assert set(start["framework_versions"]) == set(PINS)
+    assert all(i is not None for i in start["framework_best_ids"].values())
+    r = search_configurations(model, cards=4, space="auto", budget=4,
+                              capabilities={"framework": ["deepspeed"]})
+    assert r["axes"]["framework"] == ["deepspeed"]
+    assert set(r["axes"]["sharding_strategy"]) == {"zero1", "zero2", "zero3"}
+    assert "reshard_after_forward" not in r["axes"]
+    assert all(row["framework"] == "deepspeed" for row in r["history"] if "peak_bytes" in row)
+    offload = search_configurations(model, cards=4, space="auto", budget=20, allow_offload=True, prune=False)
+    assert any(row.get("framework") == "deepspeed" and row["choice"]["cpu_offload_optimizer"]
+               and not row["choice"]["cpu_offload_params"] for row in offload["history"] if "peak_bytes" in row)
+    for space in ({"framework": ["missing"]}, {"framework_version": ["2.10", "2.9"]}):
+        with pytest.raises(ValueError):
+            search_configurations(model, cards=4, space=space)
+    monkeypatch.setitem(VERSIONS, "deepspeed", "other")
+    with pytest.raises(ValueError, match="No framework baseline"):
+        search_configurations(model, cards=4, space="auto", budget=10, resume_from=start)
+
+
+def test_framework_baselines_are_model_independent_and_traceable(model, capsys):
+    from mempred.frameworks.baselines import get_baseline
+    assert main(["framework-baselines", "--framework", "mindspeed"]) == 0
+    inventory = json.loads(capsys.readouterr().out)
+    rule = get_baseline("mindspeed", "distributed_optimizer")
+    assert inventory[rule.key]["inherits"] == "megatron_core@0.12.1/distributed_optimizer"
+    assert inventory[rule.key]["review"] and inventory[rule.key]["profile"]["source_references"]
+    with pytest.raises(ValueError, match="No framework baseline"):
+        get_baseline("mindspeed", "distributed_optimizer", version="unknown")
+    for dtype in ("bf16", "fp32"):
+        plan = replace(base(), reduce_dtype=dtype)
+        result = search_configurations(model, plan, space={"framework": ["mindspeed"]}, prune=False)
+        assert result["framework_baselines"] == inventory
+        for row in result["history"]:
+            assert inventory[row["framework_baseline"]]["strategy"] == row["choice"]["sharding_strategy"]
+        assert result["best"]["plan"]["main_grad_dtype"] == dtype
+        result["framework_baselines"][rule.key]["review"].clear()
+    assert rule.bind(replace(base(), main_grad_dtype="bf16", reduce_dtype="fp32"))["main_grad_dtype"] == "bf16"
+
+
+def test_resume_invalidates_changed_framework_rules_even_at_same_version(model, monkeypatch):
+    from mempred.frameworks import baselines
+    space = {"framework": ["mindspeed"]}
+    report = search_configurations(model, cards=4, space=space, budget=1)
+    rule = baselines.get_baseline("mindspeed", "distributed_optimizer")
+    changed = replace(rule, overlay=replace(rule.overlay, persistent_grad_buffer=False))
+    monkeypatch.setitem(baselines._BASELINES, (rule.framework, rule.version, rule.strategy), changed)
+    with pytest.raises(ValueError, match="same workload"):
+        search_configurations(model, cards=4, space=space, resume_from=report)
+
+
+def test_ddp_implementation_options_and_framework_export(tmp_path, model):
+    (tmp_path / "model.json").write_text(json.dumps(model))
+    space = {"framework": ["pytorch", "megatron_core", "deepspeed"],
+             "sharding_strategy": ["ddp"], "gradient_as_bucket_view": [True, False]}
+    (tmp_path / "space.json").write_text(json.dumps(space))
+    out = tmp_path / "plans"
+    assert main(["search", "--cards", "4", "--model-graph", str(tmp_path / "model.json"),
+                 "--space", str(tmp_path / "space.json"), "--export-dir", str(out),
+                 "--out", str(tmp_path / "report.json")]) == 0
+    report = json.loads((tmp_path / "report.json").read_bytes())
+    assert report["evaluated"] == report["prefiltered"] == 3
+    assert report["framework_best_ids"]["deepspeed"] is None
+    for f in ("pytorch", "megatron_core"):
+        exported = TrainingPlan.from_json(out / f"framework_{f}" / "plan.json")
+        assert exported.resolved_runtime_spec().version == PINS[f]
+    assert not (out / "framework_deepspeed").exists()
 
 
 def test_matches_cartesian_product_and_uneven_shards(model):

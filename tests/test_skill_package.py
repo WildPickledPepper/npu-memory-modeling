@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import os
@@ -12,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL_DIR = ROOT / "skills" / "npu-memory-modeling"
+SEARCH_DIR = ROOT / "skills" / "npu-memory-search"
 
 
 def test_prediction_skill_contains_only_reviewed_inputs_and_instructions():
@@ -75,18 +77,37 @@ def test_skill_manifest_and_frontmatter_and_links():
     entry_paths = [e["path"] for e in manifest.get("entries", [])]
     assert "skills" in entry_paths
 
-    skill_md = SKILL_DIR / "SKILL.md"
-    assert skill_md.is_file()
-    text = skill_md.read_text(encoding="utf-8")
-    fm = _parse_frontmatter(text)
-    assert fm["name"] == "npu-memory-modeling"
-    assert len(fm["description"]) >= 40
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for skill in (SKILL_DIR, SEARCH_DIR):
+        skill_md = skill / "SKILL.md"
+        assert skill_md.relative_to(ROOT).as_posix() in readme
+        text = skill_md.read_text(encoding="utf-8")
+        fm = _parse_frontmatter(text)
+        assert fm["name"] == skill.name
+        assert len(fm["description"]) >= 40
+        assert "$" + skill.name in (skill / "agents/openai.yaml").read_text(encoding="utf-8")
+        rel_links = re.findall(r"\[[^\]]+\]\((\.{1,2}/[^)]+)\)", text)
+        assert rel_links, "Expected progressive-disclosure links inside SKILL.md"
+        for rel in rel_links:
+            target = (skill / rel.split("#", 1)[0]).resolve()
+            assert target.is_relative_to(ROOT) and target.is_file(), f"Missing skill link target: {rel}"
 
-    rel_links = re.findall(r"\[[^\]]+\]\((\./[^)]+)\)", text)
-    assert rel_links, "Expected progressive-disclosure links inside SKILL.md"
-    for rel in rel_links:
-        target = (SKILL_DIR / rel.split("#", 1)[0]).resolve()
-        assert target.is_file(), f"Missing skill link target: {rel}"
+
+def test_search_skill_exports_a_replayable_prediction(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PYTHONPATH"}
+    graph = SKILL_DIR / "examples/deepseek_mla_moe_4l_graph.json"
+    subprocess.run([sys.executable, SEARCH_DIR / "scripts/search_config.py", "--model-graph", graph,
+                    "--cards", "4", "--global-batch", "8", "--auto", "--budget", "3",
+                    "--export-dir", "plans", "--out", "search.json"],
+                   cwd=tmp_path, env=env, check=True)
+    report = json.loads((tmp_path / "search.json").read_bytes())
+    assert report["evaluated"] == 3 and report["best"]
+    subprocess.run([sys.executable, SKILL_DIR / "scripts/predict_memory.py", "predict",
+                    "--model-graph", "plans/minimum/graph.json", "--plan", "plans/minimum/plan.json",
+                    "--out", "replay"], cwd=tmp_path, env=env, check=True)
+    with (tmp_path / "replay/event_table.csv").open(encoding="utf-8-sig", newline="") as stream:
+        peak = max(int(row["peak_bytes"]) for row in csv.DictReader(stream))
+    assert peak == report["best"]["rank_peaks_bytes"][0]
 
 
 def test_skill_cli_script_runs_diverse_examples_without_pythonpath(tmp_path: Path):

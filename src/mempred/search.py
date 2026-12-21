@@ -6,11 +6,14 @@ from dataclasses import replace
 
 from .config import TrainingPlan
 from .engine import _simulate
-from .configuration import (_AXES, _BOOL, _SIZES, _PREFETCH, _data_parallel,
-                            _positive, checkpoint_names, prepare_configuration)
+from .configuration import (_AXES, _BOOL, _SIZES, _PREFETCH, _FSDP, _INACTIVE_FSDP,
+                            _sharding_changes, _strategy_shards,
+                            _data_parallel, _positive, checkpoint_names, prepare_configuration)
 from .ir import ModelGraphSpec
 from .optimizer import DeferredPeak, InvalidConfiguration, UnmodeledConfiguration, optimize_configurations
 from .parallel import cp_policy
+from .frameworks.baselines import (ALL_STRATEGIES, STRATEGIES, VERSIONS, default_framework,
+                                   describe_baselines, framework_for_plan, get_baseline)
 from .static_model import compute_static_ledger
 
 
@@ -23,7 +26,7 @@ def _plan_dict(plan):
     return {k: v for k, v in plan.to_dict().items() if k in TrainingPlan.__dataclass_fields__}
 
 
-def _automatic_space(graph, plan, total, symbolic, allow_offload):
+def _automatic_space(graph, plan, total, symbolic, allow_offload, strategies, frameworks):
     """Discover transformations from graph operations, never from model names."""
     from .configuration import _fuse_attention, _tile_loss
     from .parallel import _attention_sites, sequence_length
@@ -36,14 +39,25 @@ def _automatic_space(graph, plan, total, symbolic, allow_offload):
         space["checkpoint"] = ["original", "none", len(eligible) // 2, "all"]
         if allow_offload or plan.activation_offload:
             space["activation_offload"] = [False, True]
-    if plan.sharding_strategy in ("fsdp2", "hsdp"):
+    if strategies:
+        space["sharding_strategy"] = strategies
+        space["framework"] = frameworks
+        if "pytorch" in frameworks and "ddp" in strategies:
+            space["gradient_as_bucket_view"] = [True, False]
+        if "deepspeed" in frameworks and (allow_offload or plan.cpu_offload_optimizer):
+            space["cpu_offload_optimizer"] = [False, True]
+        if "mindspeed" in frameworks and any(
+                n.op == "rmsnorm" and n.attrs.get("upcast_dtype") == "fp32" for n in nodes):
+            space["use_fused_rmsnorm"] = [False, True]
+    fsdp = bool(_FSDP.intersection(strategies)) if strategies else plan.sharding_strategy in ("fsdp2", "hsdp")
+    if fsdp:
         space.update(fsdp_size=divisors, reshard_after_forward=[True, False],
                      fwd_prefetch=[plan.fwd_prefetch, 0, 1], bwd_prefetch=[plan.effective_bwd_prefetch, 0, 1],
                      async_reduce_scatter_overlap=[True, False])
         if len(eligible) > 1 and not plan.wrap_units and not plan.pp_stage_groups and plan.trainable_scope == "full":
             space["wrap_blocks"] = [1, 2]
-        if allow_offload or plan.cpu_offload_params:
-            space["cpu_offload_params"] = [False, True]
+    if (allow_offload or plan.cpu_offload_params) and (fsdp or "zero3" in strategies or plan.cpu_offload_params):
+        space["cpu_offload_params"] = [False, True]
     if symbolic:
         space["micro_batch"] = _divisors(total)
     if any(p.tp_axis for p in graph.manifest.parameters):
@@ -80,48 +94,99 @@ def _automatic_space(graph, plan, total, symbolic, allow_offload):
     return space
 
 
+def _fit_strategy(candidate, axes, dp):
+    """Link a strategy edit to its dependent axes without leaving the declared space."""
+    strategy = candidate["sharding_strategy"]
+    framework = candidate.get("framework", default_framework(strategy))
+    if strategy not in STRATEGIES[framework]:
+        return False
+    sizes = _strategy_shards(strategy, dp)
+    if "fsdp_size" in axes:
+        sizes = [s for s in sizes if s in axes["fsdp_size"]]
+    if not sizes:
+        return False
+    if "fsdp_size" in axes and candidate["fsdp_size"] not in sizes:
+        candidate["fsdp_size"] = sizes[-1]
+    if strategy not in _FSDP:
+        candidate.update({k: v for k, v in _INACTIVE_FSDP.items() if k in axes})
+    if strategy not in _FSDP | {"zero3"} and "cpu_offload_params" in axes:
+        candidate["cpu_offload_params"] = False
+    if framework != "deepspeed" and "cpu_offload_optimizer" in axes:
+        candidate["cpu_offload_optimizer"] = False
+    if "gradient_as_bucket_view" in axes and (framework, strategy) != ("pytorch", "ddp"):
+        candidate["gradient_as_bucket_view"] = True
+    if "use_fused_rmsnorm" in axes and framework != "mindspeed":
+        candidate["use_fused_rmsnorm"] = False
+    return all(v in axes[k] for k, v in candidate.items())
+
+
+def _edits(axes, choice):
+    for framework in axes.get("framework", (None,)):
+        strategies = axes.get("sharding_strategy", ())
+        for strategy in STRATEGIES[framework] if framework else strategies:
+            if strategy not in strategies:
+                continue
+            edit = dict(sharding_strategy=strategy)
+            if framework:
+                edit["framework"] = framework
+            yield "framework" if framework != choice.get("framework") else "sharding_strategy", edit
+    for key in ("tp_size", "cp_size", "pp_size", "ep_size", "micro_batch"):
+        for value in axes.get(key, ()):
+            if value != choice[key]:
+                yield key, {key: value}
+
+
 def _linked_neighbors(axes, keys, choice, plan, total):
     """Seed compatible topology changes that cannot be reached by one legal edit."""
-    for axis in ("tp_size", "cp_size", "pp_size", "ep_size", "micro_batch"):
-        for value in axes.get(axis, ()):
-            if value == choice[axis]:
+    for axis, edit in _edits(axes, choice):
+        candidate = {**choice, **edit}
+        width = math.prod(candidate.get(k, getattr(plan, k)) for k in ("tp_size", "cp_size", "pp_size"))
+        if plan.world_size % width:
+            continue
+        dp = plan.world_size // width
+        if total % dp:
+            continue
+        if "sharding_strategy" in axes:
+            if not _fit_strategy(candidate, axes, dp):
                 continue
-            candidate = {**choice, axis: value}
-            width = math.prod(candidate.get(k, getattr(plan, k)) for k in ("tp_size", "cp_size", "pp_size"))
-            if plan.world_size % width:
+        elif "fsdp_size" in axes:
+            compatible = [v for v in axes["fsdp_size"] if dp % v == 0]
+            if not compatible:
                 continue
-            dp = plan.world_size // width
-            if total % dp:
-                continue
-            if "fsdp_size" in axes:
-                compatible = [v for v in axes["fsdp_size"] if dp % v == 0]
-                if not compatible:
-                    continue
-                candidate["fsdp_size"] = max(compatible)
-            if "pp_schedule" in axes:
-                candidate["pp_schedule"] = "none" if candidate["pp_size"] == 1 else "1f1b"
-            if "micro_batch" in axes and (total // dp) % candidate["micro_batch"]:
-                candidate["micro_batch"] = 1
-            if "ep_size" in axes and dp % candidate["ep_size"]:
-                continue
-            if all(v in axes[k] for k, v in candidate.items()):
-                yield axis, tuple(axes[k].index(candidate[k]) for k in keys)
+            candidate["fsdp_size"] = max(compatible)
+        if "pp_schedule" in axes and axis == "pp_size":
+            candidate["pp_schedule"] = "none" if candidate["pp_size"] == 1 else "1f1b"
+        if "micro_batch" in axes and (total // dp) % candidate["micro_batch"]:
+            candidate["micro_batch"] = 1
+        if "ep_size" in axes and dp % candidate["ep_size"]:
+            continue
+        if candidate != choice and all(v in axes[k] for k, v in candidate.items()):
+            yield axis, tuple(axes[k].index(candidate[k]) for k in keys)
 
 
-def _axes(graph, plan, space, batch, total, symbolic):
+def _axes(graph, plan, space, batch, total, symbolic, strategies, frameworks):
     dp = _data_parallel(plan)
     original = tuple(b.name for b in graph.blocks if b.checkpoint)
     fsdp = plan.sharding_strategy in ("fsdp2", "hsdp")
     if space is None:
         space = {"checkpoint": ["original", "all", "none"]}
-        if fsdp:
+        if strategies:
+            space["sharding_strategy"] = strategies
+            space["framework"] = frameworks
+        if (_FSDP.intersection(strategies) if strategies else fsdp):
             space.update(fsdp_size=_divisors(dp), reshard_after_forward=[True, False],
                          bwd_prefetch=[0, plan.effective_bwd_prefetch], fwd_prefetch=[0, plan.fwd_prefetch])
         if symbolic:
             space["micro_batch"] = _divisors(total // dp)
     if not isinstance(space, dict) or set(space) - _AXES:
         raise ValueError(f"Search space must be a mapping of these axes: {sorted(_AXES)}")
-    if not fsdp and set(space) & {"fsdp_size", "reshard_after_forward", *_PREFETCH}:
+    if "framework" in space:
+        names = space["framework"]
+        if not isinstance(names, list) or not names or any(not isinstance(f, str) or f not in STRATEGIES for f in names):
+            raise ValueError(f"framework requires a nonempty list from {list(STRATEGIES)}")
+        if "sharding_strategy" not in space:
+            space = {**space, "sharding_strategy": [s for f in names for s in STRATEGIES[f]]}
+    if "sharding_strategy" not in space and not fsdp and set(space) & {"fsdp_size", "reshard_after_forward", *_PREFETCH}:
         raise ValueError("Sharding and prefetch axes require an FSDP2/HSDP plan")
     if ("pp_size" in space or "pp_cuts" in space) and plan.pp_stage_groups is not None:
         raise ValueError("Changing pp_size requires automatic stage placement")
@@ -135,7 +200,9 @@ def _axes(graph, plan, space, batch, total, symbolic):
             raise ValueError(f"{key} requires a non-empty list")
         normalized = []
         for v in values:
-            if (key in _BOOL or key == "flash_attention") and type(v) is not bool:
+            if key == "sharding_strategy" and (not isinstance(v, str) or v not in ALL_STRATEGIES):
+                raise ValueError(f"Unknown sharding_strategy: {v!r}")
+            if (key in _BOOL or key in ("flash_attention", "use_fused_rmsnorm")) and type(v) is not bool:
                 raise ValueError(f"{key} requires booleans")
             if key in _SIZES:
                 _positive(key, v)
@@ -160,6 +227,8 @@ def _axes(graph, plan, space, batch, total, symbolic):
             if v not in normalized:
                 normalized.append(v)
         initial = {"flash_attention": False, "loss_tile_tokens": 0, "pp_cuts": "auto", "wrap_blocks": 1, "checkpoint": original, "micro_batch": batch, "bwd_prefetch": plan.effective_bwd_prefetch}
+        initial["framework"] = framework_for_plan(plan)
+        initial["use_fused_rmsnorm"] = False
         preferred = initial[key] if key in initial else getattr(plan, key)
         axes[key] = sorted(normalized, key=lambda v: v != preferred)
     return axes
@@ -195,6 +264,7 @@ def _cost(result, plan):
     # Count actual simulated operations in one update. No latency coefficients.
     steady = [e for e in result.event_table if e["step"] == plan.num_steps]
     communication = ("fsdp.all_gather.", "fsdp.prefetch.", "fsdp.reduce_scatter.", "hsdp.all_reduce",
+                     "dp.all_reduce.", "fsdp1.reduce_scatter.", "fsdp1.d2h_grad_shard.",
                      "h2d.staging.", "fsdp.d2h", "act_offload.d2h.", "act_offload.h2d", "ep.all_to_all", "pp.send", "pp.recv", "tp.all_reduce", "tp.all_gather", "cp.")
     return {
         "communication_events": sum(e["op"].removeprefix("recompute.").startswith(communication)
@@ -250,9 +320,10 @@ def _topology_check(choice, plan, total, batch):
         return "Model parallel size must divide card count"
     if total % (dp * choice.get("micro_batch", batch)):
         return "Global batch must be divisible by DP size times micro_batch"
-    shard = choice.get("fsdp_size", plan.fsdp_size)
-    if "fsdp_size" not in choice and plan.sharding_strategy in ("fsdp2", "hsdp") and dp != _data_parallel(plan):
-        shard = math.gcd(dp, shard)
+    try:
+        shard = _sharding_changes(plan, choice, dp).get("fsdp_size", plan.fsdp_size)
+    except ValueError as exc:
+        return str(exc)
     ep = choice.get("ep_size", plan.ep_size)
     if dp % shard or dp % ep or (ep > 1 and shard > 1 and shard % ep):
         return "DP must divide into whole shard and expert groups; EP must fit within sharded groups"
@@ -276,6 +347,7 @@ def _priority(row, key, old, new, *, layers=None):
         "checkpoint": ("activation",),
         "loss_tile_tokens": ("logits", "loss_buf"),
         "flash_attention": ("activation", "workspace"),
+        "use_fused_rmsnorm": ("activation", "workspace"),
         "cp_size": active,
         "cp_comm_type": active + gathered,
         "tp_size": state + active + gathered,
@@ -287,6 +359,9 @@ def _priority(row, key, old, new, *, layers=None):
         "activation_offload": ("checkpoint",),
         "cpu_offload_params": state,
         "micro_batch": active,
+        "sharding_strategy": state + gathered,
+        "framework": state + gathered,
+        "gradient_as_bucket_view": ("gradient", "grad_buffer", "full_grad"),
         "fsdp_size": state,
         "pp_size": state + active,
         "ep_size": state + gathered,
@@ -298,7 +373,7 @@ def _priority(row, key, old, new, *, layers=None):
         direction = len(new) > len(old)
     elif key == "loss_tile_tokens":
         direction = new > 0 and (old == 0 or new < old)
-    elif key in ("pp_cuts", "pp_schedule", "cp_comm_type"):
+    elif key in ("pp_cuts", "pp_schedule", "cp_comm_type", "sharding_strategy", "framework"):
         direction = True
     elif key in _PREFETCH or key in ("micro_batch", "async_reduce_scatter_overlap", "wrap_blocks"):
         direction = new < old
@@ -306,7 +381,10 @@ def _priority(row, key, old, new, *, layers=None):
         direction = new > old
     exposed = sum(cats.get(c, 0) for c in targets[key]) if direction else 0
     saving = exposed
-    if exposed and key in ("tp_size", "cp_size", "pp_size", "ep_size", "fsdp_size"):
+    if key == "framework":
+        # Switching implementation cannot eliminate the entire model state.
+        saving = exposed // 2
+    elif exposed and key in ("tp_size", "cp_size", "pp_size", "ep_size", "fsdp_size"):
         saving = exposed * (new - old) // new
     elif exposed and key == "checkpoint" and layers:
         # Allow one block of live activations during recomputation.
@@ -337,15 +415,13 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
     if plan is None:
         _positive("cards", cards)
         plan = TrainingPlan(framework_profile="pytorch_2.10_fsdp2", world_size=cards, fsdp_size=cards)
-        assumptions.append("No plan supplied: PyTorch 2.10 FSDP2, BF16, fused AdamW, full training, no CPU offload.")
+        assumptions.append("Starting plan: PyTorch 2.10 FSDP2, BF16, fused AdamW, full training, no CPU offload.")
     elif cards is not None and plan.world_size != cards:
         raise ValueError("cards conflicts with plan.world_size")
     if plan.inference_only or plan.num_steps < 2:
         raise ValueError("Search requires training with at least two simulated steps")
     if plan.framework_profile.startswith("custom") and not framework_factory and plan.runtime_spec is None:
         raise ValueError("Custom training requires a runtime_spec or a framework_factory")
-    if framework_factory is None:
-        assumptions.append(f"Using {plan.framework_profile} runtime rules without a source-verified event program.")
     raw = model_graph if isinstance(model_graph, dict) else model_graph.to_dict()
     graph = ModelGraphSpec.from_dict(raw) if isinstance(model_graph, dict) else model_graph
     if not graph.blocks or len(set(b.name for b in graph.blocks)) != len(graph.blocks):
@@ -362,11 +438,22 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
     if total % dp and space != "auto" and (space is None or not set(space).intersection({"tp_size", "cp_size", "pp_size"})):
         raise ValueError("Global batch must be divisible by data parallel size")
     automatic = space == "auto"
+    fixed_runtime = framework_factory is not None or plan.runtime_spec is not None or plan.framework_profile.startswith("custom")
+    strategies = []
+    frameworks = []
+    if (automatic or space is None) and not fixed_runtime and plan.world_size > 1:
+        allowed = capabilities.get("sharding_strategy", ALL_STRATEGIES)
+        frameworks = [f for f in STRATEGIES if f in capabilities.get("framework", STRATEGIES)]
+        strategies = [s for s in ALL_STRATEGIES if s in allowed and any(s in STRATEGIES[f] for f in frameworks) and
+                      (_strategy_shards(s, plan.world_size if automatic else dp) or (automatic and s == "none"))]
+        frameworks = [f for f in frameworks if set(strategies).intersection(STRATEGIES[f])]
+        if not strategies:
+            raise ValueError("No supported framework and sharding_strategy for the requested topology")
     if automatic:
         if budget is None:
             budget = 32
             assumptions.append("Automatic search defaults to 32 successful simulations. Set budget explicitly to change it.")
-        space = _automatic_space(graph, plan, total, symbolic, allow_offload)
+        space = _automatic_space(graph, plan, total, symbolic, allow_offload, strategies, frameworks)
         assumptions.append("Automatic exploration uses graph structure and assumed implementation variants. "
                            "Only a completed run ranks the entire declared space.")
         for key, allowed in capabilities.items():
@@ -374,7 +461,29 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                 space[key] = [v for v in space[key] if v in allowed]
     elif allow_offload:
         raise ValueError("allow_offload requires automatic search. For explicit spaces list the offload axes.")
-    axes = _axes(graph, plan, space, batch, total, symbolic)
+    axes = _axes(graph, plan, space, batch, total, symbolic, strategies, frameworks)
+    pins = {}
+    baselines = {}
+    if "sharding_strategy" in axes:
+        if fixed_runtime:
+            raise ValueError("Cannot switch sharding_strategy with a fixed custom runtime or framework_factory")
+        selected = axes.get("framework", [default_framework(s) for s in axes["sharding_strategy"]])
+        pins = {f: VERSIONS[f] for f in selected}
+        baselines = describe_baselines(pins, axes["sharding_strategy"])
+        assumptions.append("Fixed framework search targets: " + ", ".join(f"{f} {v}" for f, v in pins.items())
+                           + ". Presets approximate release behavior. Target support is unverified.")
+        if "deepspeed" in pins:
+            assumptions.append("ZeRO models state placement without exact bucket timing.")
+        if {"megatron_core", "mindspeed"} & pins.keys():
+            assumptions.append("MCore and MindSpeed use the same MCore 0.12.1 buffer model at workload precision. "
+                               "Main gradients default to reduction precision. Distributed optimizer uses "
+                               "per-tensor partitioning instead of flat bucket offsets. In-place collectives, "
+                               "bucket timing and other vendor-specific buffers are not individually modeled.")
+        if "use_fused_rmsnorm" in axes:
+            assumptions.append("MindSpeed fused RMSNorm retains the input and FP32 inverse RMS. "
+                               "Verify kernel workspace, epsilon and numerical equivalence on the target.")
+    elif framework_factory is None:
+        assumptions.append(f"Using {plan.framework_profile} runtime rules without a source-verified event program.")
     if plan.op_workspace_bytes == 0:
         assumptions.append("No extra plan-level op_workspace_bytes. Operator-specific graph allocations still apply.")
     if "ep_size" in axes or plan.ep_size > 1:
@@ -402,7 +511,7 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
         assumptions.append("Positive loss tiles require equivalent fused linear cross entropy with FP32 loss tiles.")
     if global_batch is None:
         assumptions.append(f"Global batch inferred from starting microbatch, DP and accumulation: {total}.")
-    if set(axes) & {"tp_size", "cp_size", "pp_size"}:
+    if "sharding_strategy" not in axes and set(axes) & {"tp_size", "cp_size", "pp_size"}:
         assumptions.append("Changing model parallelism also changes DP and accumulation. When omitted, "
                            "the FSDP shard size is the GCD of the original group size and new DP.")
     graph_cache = {"original": graph}
@@ -416,7 +525,8 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
         try:
             candidate, local = materialize(choice)
             policy = cp_policy(candidate, local)
-            settings = {**_plan_dict(local), **choice, "micro_batch": micro,
+            framework = framework_for_plan(local)
+            settings = {**_plan_dict(local), **choice, "framework": framework, "micro_batch": micro,
                         "checkpoint": [b.name for b in candidate.blocks if b.checkpoint],
                         "cpu_offload_optimizer": local.effective_cpu_offload_optimizer,
                         "bwd_prefetch": local.effective_bwd_prefetch}
@@ -424,7 +534,8 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
             for k, allowed in capabilities.items():
                 if k == "cp_comm_type" and local.cp_size == 1:
                     continue
-                value = settings.get(k, {"loss_tile_tokens": 0, "wrap_blocks": 1, "pp_cuts": (), "flash_attention": False}.get(k))
+                value = settings.get(k, {"loss_tile_tokens": 0, "wrap_blocks": 1, "pp_cuts": (),
+                                         "flash_attention": False, "use_fused_rmsnorm": False}.get(k))
                 if isinstance(value, tuple):
                     value = list(value)
                 if not any(type(a) is type(value) and a == value for a in allowed):
@@ -434,8 +545,14 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
             bound = max(r[1] for r in placements)
             host = sum(r[2] for r in placements)
             metadata = dict(micro_batch=micro, grad_accum_steps=local.grad_accum_steps,
+                            framework=framework, framework_version=local.resolved_runtime_spec().version,
+                            sharding_strategy=choice.get("sharding_strategy", local.sharding_strategy),
+                            framework_profile=local.framework_profile,
+                            fsdp_size=local.fsdp_size, reshard_after_forward=local.reshard_after_forward,
                             dp_size=_data_parallel(local), uses_offload=offload, host_static_budget_bytes=host)
             metadata["cp_policy"] = policy
+            if pins:
+                metadata["framework_baseline"] = get_baseline(framework, metadata["sharding_strategy"]).key
             if not framework_factory:
                 metadata["lower_bound_bytes"] = bound
             if host_capacity_bytes is not None and host > host_capacity_bytes:
@@ -466,39 +583,82 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
     initial = (0,) * len(keys)
     seeds = []
     linked = None
-    if automatic:
+    if automatic or "sharding_strategy" in axes:
         def linked(choice):
             return _linked_neighbors(axes, keys, choice, plan, total)
 
         origin = {k: axes[k][0] for k in keys}
+        covered = set()
+        if "framework" in axes and _topology_check(origin, plan, total, batch) is True:
+            covered.add(origin["framework"])
+        seeded = set()
+        trials = [initial]
+        for axis, neighbor in linked(origin):
+            if automatic and axis in ("tp_size", "cp_size", "pp_size", "ep_size") and axis not in seeded:
+                seeds.append((axis, neighbor, 1))
+                seeded.add(axis)
+            if axis in ("framework", "sharding_strategy"):
+                family = axes["framework"][neighbor[keys.index("framework")]] if "framework" in axes else None
+                first = family and family not in covered
+                seeds.append((axis, neighbor, 2 if first else 3))
+                trials.append(neighbor)
+                covered.add(family)
+        # Include a framework-specific alternative before focusing the remaining
+        # budget on the most promising branch. Keep each trial in its own family.
+        if automatic and "framework" in axes:
+            for trial in trials:
+                family = axes["framework"][trial[keys.index("framework")]]
+                strategy = axes["sharding_strategy"][trial[keys.index("sharding_strategy")]]
+                options = []
+                if family == "mindspeed":
+                    options.append("use_fused_rmsnorm")
+                if family == "deepspeed":
+                    options.append("cpu_offload_optimizer")
+                    if strategy == "zero3":
+                        options.append("cpu_offload_params")
+                if family == "pytorch" and strategy == "ddp":
+                    options.append("gradient_as_bucket_view")
+                for key in options:
+                    if key in seeded or len(axes.get(key, ())) < 2:
+                        continue
+                    j = keys.index(key)
+                    point = trial[:j] + (1 - trial[j],) + trial[j+1:]
+                    candidate = {k: axes[k][i] for k, i in zip(keys, point)}
+                    if _topology_check(candidate, plan, total, batch) is True:
+                        # Trial the graph variant before additional placement variants.
+                        seeds.append((key, point, 2 if key == "use_fused_rmsnorm" else 3))
+                        seeded.add(key)
         # Seed alternative operator implementations even when the starting
         # peak occurs outside the loss / attention region.
         for key in ("cpu_offload_params", "flash_attention", "loss_tile_tokens"):
-            if len(axes.get(key, ())) > 1:
+            if automatic and len(axes.get(key, ())) > 1:
                 j = keys.index(key)
                 seeds.append((key, initial[:j] + (1,) + initial[j+1:], 2))
-        seeded = set()
-        for axis, neighbor in linked(origin):
-            # Give each family an early trial under a limited budget. The
-            # unchanged baseline runs first. Remaining trials use peak feedback.
-            if axis in ("tp_size", "cp_size", "pp_size", "ep_size") and axis not in seeded:
-                seeds.append((axis, neighbor, 1))
-                # One seed per family. Avoid filling the budget with large groups.
-                seeded.add(axis)
+        # FSDP1 exposes both FULL_SHARD and SHARD_GRAD_OP through reshard_after_forward.
+        if "fsdp1" in axes.get("sharding_strategy", ()) and len(axes.get("reshard_after_forward", ())) > 1:
+            other = {**origin, "sharding_strategy": "fsdp1", "reshard_after_forward": axes["reshard_after_forward"][1]}
+            if "framework" in axes:
+                other["framework"] = "pytorch"
+            width = math.prod(other.get(k, getattr(plan, k)) for k in ("tp_size", "cp_size", "pp_size"))
+            if plan.world_size % width == 0 and _fit_strategy(other, axes, plan.world_size // width):
+                seeds.append(("reshard_after_forward", tuple(axes[k].index(other[k]) for k in keys), 2))
 
     layers = len(checkpoint_names(graph, "all"))
 
     def priority(row, key, old, new):
-        return _priority(row, key, old, new, layers=layers)
+        prior, weight = _priority(row, key, old, new, layers=layers)
+        # Reserve priorities 0..3 for the baseline and initial coverage trials.
+        return max(4, prior), weight
 
     if resume_from is not None and framework_factory and context_id is None:
         raise ValueError("Supply a stable context_id when resuming with a custom framework_factory")
-    context = [raw, _plan_dict(plan), total, host_capacity_bytes, capabilities, automatic,
+    context = [raw, _plan_dict(plan), total, host_capacity_bytes, capabilities, automatic, pins, baselines,
                framework_factory is not None, context_id]
     report = optimize_configurations(
         {}, axes, predict, budget=budget, capacity_bytes=capacity_bytes, top_k=top_k, prune=prune,
         attempt_limit=max(128, 16 * budget) if automatic else None, priority_fn=priority, linked=linked, seeds=seeds,
         is_valid=lambda choice: _topology_check(choice, plan, total, batch),
+        group_by="framework" if pins else None,
         resume_from=resume_from, stop_on_unresolved=stop_on_unresolved, context_id=context)
     report.update({
         "workload": {"sequence_length": graph.dims.get("S"), "trainable_scope": plan.trainable_scope,
@@ -508,7 +668,8 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                      "parameter_elements": graph.manifest.summary()["device_parameter_elements"]},
         "model": graph.manifest.name, "cards": plan.world_size, "global_batch": total, "base_plan": _plan_dict(plan),
         "automatic": automatic, "host_capacity_bytes": host_capacity_bytes, "capabilities": capabilities,
-        "assumptions": assumptions,
+        "assumptions": assumptions, "framework_versions": pins, "framework_baselines": baselines,
+        "framework_best_ids": {f: report.get("group_minimum_ids", {}).get(f) for f in pins},
     })
     for solution in report["solutions"].values():
         candidate, local = materialize(solution["choice"])

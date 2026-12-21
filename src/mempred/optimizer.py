@@ -85,7 +85,7 @@ class _Feedback:
 def optimize_configurations(fixed, space, predict, *, budget=None, capacity_bytes=None, top_k=5,
                             prune=True, attempt_limit=None, priority_fn=None, linked=None, seeds=(),
                             is_valid=None, resume_from=None, stop_on_unresolved=False,
-                            resolve=None, mechanism_key=None, context_id=None):
+                            resolve=None, mechanism_key=None, context_id=None, group_by=None):
     """Minimize the peak returned by predict(config) over a discrete space.
 
     fixed and space are disjoint. Return peak bytes (maximum over ranks and
@@ -94,6 +94,8 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
     points. Optional uses_offload and cost_proxy enable secondary rankings.
 
     is_valid(config) may return False or a rejection reason before prediction.
+    group_by names a prediction field whose feasible group minima must also
+    survive pruning. Provide it in DeferredPeak metadata for early pruning.
     resolve(config, error) may supply a predictor for the missing mechanism.
     It is reused only within this run and only for an explicit mechanism_key.
     For an external agent, pause on unresolved and resume with the saved
@@ -126,8 +128,10 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
     queued = {}
     # Include axis order because it controls deterministic tie breaking.
     try:
-        signature = _digest([1, fixed, list(axes.items()), capacity_bytes, top_k, prune,
-                             is_valid is not None, context_id])
+        inputs = [1, fixed, list(axes.items()), capacity_bytes, top_k, prune, is_valid is not None, context_id]
+        if group_by is not None:
+            inputs.append(group_by)
+        signature = _digest(inputs)
     except (ValueError, TypeError):
         signature = None  # Opaque Python values can be searched in memory only.
     if mechanism_key is not None and resolve is None:
@@ -163,6 +167,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
     winners = []
     best_score = no_host_score = None
     scores = {}
+    group_scores = {}
     evaluated = pruned = unresolved = 0
     paused_on_unresolved = False
 
@@ -179,6 +184,10 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
                  row.get("grad_accum_steps", 1), point)
         scores[rid] = score
         if row["within_capacity"]:
+            if group_by is not None:
+                group = row[group_by]
+                if group not in group_scores or score < group_scores[group][0]:
+                    group_scores[group] = (score, rid)
             if best_score is None or score < best_score:
                 best_score = score
             if row.get("uses_offload") is False and (no_host_score is None or score < no_host_score):
@@ -264,6 +273,9 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         cutoff = capacity_bytes
         if cutoff is None and best_score and len(winners) == top_k and (offload is True or no_host_score):
             cutoff = max(best_score[0] * 11 // 10, winners[-1][0][0], 0 if offload else no_host_score[0])
+            if group_by is not None:
+                incumbent = group_scores.get(row.get(group_by))
+                cutoff = max(cutoff, incumbent[0][0]) if incumbent else None
         if prune and best_score and cutoff is not None and bound > cutoff:
             row["pruned_above_bytes"] = cutoff
             pruned += 1
@@ -359,6 +371,8 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         minimum = min(scores, key=scores.get)
         report["minimum_evaluated_id"] = minimum
         report["minimum_evaluated_peak_bytes"] = scores[minimum][0]
+    if group_by is not None:
+        report["group_minimum_ids"] = {group: rid for group, (_, rid) in group_scores.items()}
     recommendations = dict(minimum=None, no_offload=None, balanced=None)
     if winners:
         limit = capacity_bytes or best_score[0] * 11 // 10
@@ -372,7 +386,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         report["balanced_limit_bytes"] = limit
     report["recommendations"] = recommendations
     report["solutions"] = {}
-    for i in dict.fromkeys(recommendations.values()):
+    for i in dict.fromkeys([*recommendations.values(), *report.get("group_minimum_ids", {}).values()]):
         if i is not None:
             row = history[i]
             report["solutions"][str(i)] = {**row, "config": {**fixed, **row["choice"]}}

@@ -12,6 +12,7 @@ from .config import TrainingPlan
 from .engine import run_prediction
 from .facts import apply_facts, extract_facts, verify_facts
 from .review import review_framework
+from .frameworks.baselines import STRATEGIES, describe_baselines
 from .framework_spec import FrameworkSpec, inspect_framework, _file
 from .source_integrity import source_window
 from .ir import ModelGraphSpec
@@ -190,6 +191,8 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     window.add_argument("--seen", nargs=2, type=int, action="append", default=[])
     window.add_argument("--excerpt", type=Path, help="Numbered terminal output, including any truncation markers")
     window.add_argument("--out", type=Path, required=True)
+    p_base = sub.add_parser("framework-baselines", help="Show reusable placement presets and source checks")
+    p_base.add_argument("--framework", choices=tuple(STRATEGIES))
     p_ins_fw = sub.add_parser("inspect-framework", help="Index trainer files and create an unresolved FrameworkSpec")
     p_ins_fw.add_argument("--source", action="append", default=[], help="Relative to --evidence-root; repeat as needed")
     p_ins_fw.add_argument("--out", type=Path, required=True)
@@ -228,6 +231,9 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         p_pub.add_argument("--cache-dir", type=Path, default=None)
 
     args = parser.parse_args(argv)
+    if args.cmd == "framework-baselines":
+        print(json.dumps(describe_baselines([args.framework] if args.framework else None), indent=2))
+        return 0
 
     if args.cmd == "search":
         try:
@@ -268,10 +274,18 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         for name, number in report["recommendations"].items():
             print(name, "unavailable" if number is None else
                   f"#{number} {report['history'][number]['peak_bytes'] / GIB:.5f} GiB")
+        for framework, number in report["framework_best_ids"].items():
+            label = f"{framework} {report['framework_versions'][framework]}"
+            if number is None:
+                print(label, "no feasible candidate evaluated")
+            else:
+                row = report["history"][number]
+                print(label, row["sharding_strategy"], f"#{number} {row['peak_bytes'] / GIB:.5f} GiB")
         print(f"Best evaluated peak: {best['peak_bytes'] / GIB:.5f} GiB on rank {best['worst_rank']} "
               f"at {best['trigger']['op']}")
         print(f"Cards {report['cards']}, global batch {report['global_batch']}, microbatch {best['micro_batch']}, "
-              f"accumulation {best['grad_accum_steps']}, strategy {best['plan']['sharding_strategy']}, "
+              f"accumulation {best['grad_accum_steps']}, framework {best['framework']} {best['framework_version']}, "
+              f"strategy {best['sharding_strategy']}, "
               f"shard size {best['plan']['fsdp_size']}, "
               f"checkpointed blocks {sum(b['checkpoint'] for b in best['graph']['blocks'])}")
         print(f"Parameter CPU offload: {best['plan']['cpu_offload_params']}, "

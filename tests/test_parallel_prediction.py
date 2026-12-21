@@ -21,7 +21,7 @@ def decoder():
     config = json.loads((EX / "qwen3_32b_config.json").read_bytes())
     config.update(hidden_size=16, num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=2,
                   head_dim=8, intermediate_size=32, vocab_size=64)
-    return runpy.run_path(str(SKILL / "scripts/search_qwen3.py"))["build_graph"](config, 16)
+    return runpy.run_path(str(SKILL.parent / "npu-memory-search/scripts/search_qwen3.py"))["build_graph"](config, 16)
 
 
 def base(cards=4):
@@ -85,6 +85,28 @@ def test_moe_and_dense_automatic_space():
     dense = search_configurations(decoder(), cards=4, space="auto", budget=6)
     assert "ep_size" not in dense["axes"] and "cpu_offload_params" not in dense["axes"]
     assert {"flash_attention", "loss_tile_tokens", "async_reduce_scatter_overlap", "wrap_blocks"} <= dense["axes"].keys()
+
+
+def test_mindspeed_fused_rmsnorm_is_conditional_and_replayable():
+    raw = decoder()
+    before = deepcopy(raw)
+    report = search_configurations(raw, base(), prune=False, space={
+        "framework": ["megatron_core", "mindspeed"], "sharding_strategy": ["distributed_optimizer"],
+        "use_fused_rmsnorm": [False, True]})
+    assert report["evaluated"] == 3 and report["prefiltered"] == 1
+    rows = {(r["framework"], r["choice"]["use_fused_rmsnorm"]): r
+            for r in report["history"] if "peak_bytes" in r}
+    normal = rows["mindspeed", False]
+    fused = rows["mindspeed", True]
+    assert normal["rank_peaks_bytes"] == rows["megatron_core", False]["rank_peaks_bytes"]
+    plain = run_prediction(raw, base(), options=normal["choice"])
+    result = run_prediction(raw, base(), options=fused["choice"])
+    assert result.event_table != plain.event_table
+    assert max(e["peak_bytes"] for e in result.event_table) == fused["rank_peaks_bytes"][0]
+    assert raw == before
+    auto = search_configurations(raw, cards=4, space="auto", budget=18, prune=False)
+    assert any(r.get("framework") == "mindspeed" and r["choice"]["use_fused_rmsnorm"]
+               for r in auto["history"] if "peak_bytes" in r)
 
 
 def test_reject_invalid_shapes_both_paths():

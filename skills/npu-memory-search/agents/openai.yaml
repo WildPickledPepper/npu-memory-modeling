@@ -1,0 +1,4 @@
+interface:
+  display_name: "训练配置寻优"
+  short_description: "根据模型和算力资源比较训练配置，寻找单卡显存峰值最低的可行方案"
+  default_prompt: "用 $npu-memory-search 为 8 张昇腾卡训练 Qwen3-32B 搜索显存峰值最低的配置。"

@@ -7,6 +7,22 @@ import pytest
 from mempred import DeferredPeak, InvalidConfiguration, UnmodeledConfiguration, optimize_configurations
 
 
+def test_group_minimum_survives_global_pruning_and_resume():
+    def predict(choice):
+        peak = choice["cost"]
+        return DeferredPeak(dict(framework="a" if peak < 50 else "b", lower_bound_bytes=peak,
+                                 uses_offload=False), lambda: peak)
+
+    space = {"cost": [10, 100, 80, 200]}
+    args = dict(group_by="framework", top_k=1)
+    start = optimize_configurations({}, space, predict, budget=2, **args)
+    result = optimize_configurations({}, space, predict, resume_from=start, **args)
+    assert result["best"]["peak_bytes"] == 10
+    assert result["reused"] == 2 and result["pruned"] == 1
+    assert {k: result["solutions"][str(i)]["peak_bytes"] for k, i in
+            result["group_minimum_ids"].items()} == {"a": 10, "b": 80}
+
+
 def test_single_input_fixed_requirements_and_unique_points():
     fixed = {"model": "example", "task": {"scope": "full"}, "batch": 32}
     space = {"placement": ["left", "right", "left"], "degree": [1, 2, 4]}

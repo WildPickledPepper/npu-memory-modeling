@@ -5,15 +5,80 @@ from dataclasses import replace
 
 from .ir import ModelGraphSpec, OpNode
 from .parallel import validate_parallel
+from .frameworks.baselines import ALL_STRATEGIES, default_framework, get_baseline
 from .static_model import group_pp_stage_map
 
 
-_BOOL = {"reshard_after_forward", "cpu_offload_params", "activation_offload",
+_BOOL = {"reshard_after_forward", "cpu_offload_params", "activation_offload", "gradient_as_bucket_view",
          "cpu_offload_optimizer", "async_reduce_scatter_overlap"}
 _SIZES = {"fsdp_size", "micro_batch", "ep_size", "pp_size", "tp_size", "cp_size"}
 _PREFETCH = {"fwd_prefetch", "bwd_prefetch"}
-_GRAPH_AXES = {"checkpoint", "micro_batch", "loss_tile_tokens", "pp_cuts", "wrap_blocks", "flash_attention"}
-_AXES = _BOOL | _SIZES | _PREFETCH | _GRAPH_AXES | {"pp_schedule", "cp_comm_type"}
+_GRAPH_AXES = {"checkpoint", "micro_batch", "loss_tile_tokens", "pp_cuts", "wrap_blocks", "flash_attention",
+               "use_fused_rmsnorm"}
+_AXES = _BOOL | _SIZES | _PREFETCH | _GRAPH_AXES | {"pp_schedule", "cp_comm_type", "sharding_strategy", "framework"}
+_FSDP = {"fsdp1", "fsdp2", "hsdp"}
+_INACTIVE_FSDP = dict(reshard_after_forward=True, fwd_prefetch=0, bwd_prefetch=0,
+                      async_reduce_scatter_overlap=True, wrap_blocks=1)
+
+
+def _strategy_shards(strategy, dp):
+    """Legal group sizes for an explicitly selected data-parallel strategy."""
+    if not isinstance(strategy, str) or strategy not in ALL_STRATEGIES:
+        raise ValueError(f"Unknown sharding_strategy: {strategy!r}")
+    if strategy == "none":
+        return [1] if dp == 1 else []
+    if strategy == "hsdp":
+        return [d for d in range(2, dp // 2 + 1) if dp % d == 0]
+    if dp == 1 and strategy != "fsdp2":
+        return []
+    return [1 if strategy == "ddp" else dp]
+
+
+def _sharding_changes(plan, choice, dp):
+    """Derive placement and matching runtime together, before building the ledger."""
+    if choice.get("use_fused_rmsnorm") and choice.get("framework") != "mindspeed":
+        raise ValueError("use_fused_rmsnorm requires the MindSpeed branch")
+    if "sharding_strategy" not in choice:
+        if "framework" in choice:
+            raise ValueError("A single framework choice must include sharding_strategy")
+        if plan.sharding_strategy not in ("fsdp2", "hsdp"):
+            return {}
+        shard = choice.get("fsdp_size", math.gcd(dp, plan.fsdp_size))
+        changes = dict(fsdp_size=shard, sharding_strategy="fsdp2" if shard == dp else "hsdp")
+        if shard != dp and plan.fsdp_mesh_ndim == 1:
+            changes["fsdp_mesh_ndim"] = 2
+        return changes
+
+    strategy = choice["sharding_strategy"]
+    sizes = _strategy_shards(strategy, dp)
+    if plan.runtime_spec is not None or plan.framework_profile.startswith("custom"):
+        raise ValueError("Cannot switch sharding_strategy with a fixed custom runtime")
+    if not sizes or ("fsdp_size" in choice and choice["fsdp_size"] not in sizes):
+        raise ValueError(f"Incompatible fsdp_size for sharding_strategy={strategy} and DP={dp}")
+    inherited = plan.fsdp_size if plan.sharding_strategy == strategy and plan.fsdp_size in sizes else sizes[-1]
+    framework = choice.get("framework", default_framework(strategy))
+    changes = get_baseline(framework, strategy).bind(plan)
+    changes["fsdp_size"] = choice.get("fsdp_size", inherited)
+    if strategy not in _FSDP:
+        for key, neutral in _INACTIVE_FSDP.items():
+            if choice.get(key, neutral) != neutral:
+                raise ValueError(f"{key} is inactive for {strategy}")
+            if key != "wrap_blocks":
+                changes[key] = neutral
+    if strategy not in _FSDP | {"zero3"} and choice.get("cpu_offload_params", plan.cpu_offload_params):
+        raise ValueError(f"Parameter offload is unsupported for {strategy}")
+    if (framework != "deepspeed" and choice.get("cpu_offload_optimizer", plan.cpu_offload_optimizer)
+            and not choice.get("cpu_offload_params", plan.cpu_offload_params)):
+        raise ValueError(f"Optimizer offload is unsupported for {strategy}")
+    if strategy != "ddp" or framework != "pytorch":
+        if choice.get("gradient_as_bucket_view") is False:
+            raise ValueError("Separate parameter gradient copies require PyTorch DDP")
+        changes["gradient_as_bucket_view"] = None
+    if strategy != "fsdp1":
+        changes["fsdp_root_unit"] = None
+    if strategy != plan.sharding_strategy or strategy not in ("fsdp2", "hsdp"):
+        changes.update(fsdp_mesh_ndim=None, hsdp_defer_replica_sync=None)
+    return changes
 
 
 def _positive(name, n):
@@ -84,6 +149,24 @@ def _tile_loss(graph, tile):
                   params=proj.params, attrs={"tile_tokens": tile, "dual_dw_buffer": True}, phase=ce.phase)
     merged = replace(loss, inputs=node.inputs, ops=(node,), wrap_unit=head.wrap_unit)
     return replace(graph, blocks=graph.blocks[:-2] + (merged,))
+
+
+def _fuse_rmsnorm(graph):
+    """Select the existing single-op RMSNorm path with FP32 inverse RMS."""
+    changed = False
+    blocks = []
+    for block in graph.blocks:
+        ops = []
+        for node in block.ops:
+            if (node.op == "rmsnorm" and node.attrs.get("upcast_dtype") == "fp32"
+                    and len(node.params) == len(node.inputs) == len(node.outputs) == 1):
+                node = replace(node, attrs={k: v for k, v in node.attrs.items() if k != "upcast_dtype"})
+                changed = True
+            ops.append(node)
+        blocks.append(replace(block, ops=tuple(ops)))
+    if not changed:
+        raise ValueError("No compatible unfused RMSNorm with FP32 upcast")
+    return replace(graph, blocks=tuple(blocks))
 
 
 def _fuse_attention(graph):
@@ -183,7 +266,7 @@ def prepare_configuration(model_graph, plan, choice, global_batch=None, *, cache
     if not isinstance(choice, dict) or set(choice) - _AXES:
         raise ValueError("Only tunable configuration fields may be changed")
     choice = dict(choice)
-    if (plan.sharding_strategy not in ("fsdp2", "hsdp")
+    if ("sharding_strategy" not in choice and plan.sharding_strategy not in ("fsdp2", "hsdp")
             and set(choice) & {"fsdp_size", "reshard_after_forward", *_PREFETCH}):
         raise ValueError("Sharding and prefetch axes require an FSDP2/HSDP plan")
     if "pp_cuts" in choice and choice["pp_cuts"] not in ("auto", "earlier", "later") and (not isinstance(choice["pp_cuts"], (tuple, list))
@@ -199,7 +282,7 @@ def prepare_configuration(model_graph, plan, choice, global_batch=None, *, cache
             _positive(name, value)
         if name in _PREFETCH | {"loss_tile_tokens"} and (type(value) is not int or value < 0):
             raise ValueError(f"{name} requires a nonnegative integer")
-        if name in _BOOL | {"flash_attention"} and type(value) is not bool:
+        if name in _BOOL | {"flash_attention", "use_fused_rmsnorm"} and type(value) is not bool:
             raise ValueError(f"{name} requires a boolean")
     if "checkpoint" in choice:
         choice["checkpoint"] = checkpoint_names(graph, choice["checkpoint"])
@@ -214,9 +297,8 @@ def prepare_configuration(model_graph, plan, choice, global_batch=None, *, cache
     accum, rem = divmod(total, dp * micro)
     if rem or not accum:
         raise ValueError("Global batch must be divisible by DP size times micro_batch")
-    shard = choice.get("fsdp_size", plan.fsdp_size)
-    if "fsdp_size" not in choice and plan.sharding_strategy in ("fsdp2", "hsdp") and dp != _data_parallel(plan):
-        shard = math.gcd(dp, shard)
+    sharding = _sharding_changes(plan, choice, dp)
+    shard = sharding.get("fsdp_size", plan.fsdp_size)
     ep = choice.get("ep_size", plan.ep_size)
     if dp % shard or dp % ep or (ep > 1 and shard > 1 and shard % ep):
         raise ValueError("DP must divide into whole shard and expert groups; EP must fit within sharded groups")
@@ -225,12 +307,8 @@ def prepare_configuration(model_graph, plan, choice, global_batch=None, *, cache
     if key not in cache:
         cache[key] = _scale(raw, graph, *key)
     graph = cache[key]
-    changes = {k: v for k, v in choice.items() if k not in _GRAPH_AXES}
-    if plan.sharding_strategy in ("fsdp2", "hsdp"):
-        changes["fsdp_size"] = shard
-        changes["sharding_strategy"] = "fsdp2" if shard == dp else "hsdp"
-        if shard != dp and plan.fsdp_mesh_ndim == 1:
-            changes["fsdp_mesh_ndim"] = 2
+    changes = {k: v for k, v in choice.items() if k not in _GRAPH_AXES and k != "framework"}
+    changes.update(sharding)
     schedule = "none" if pp == 1 else ("1f1b" if plan.pp_schedule == "none" else plan.pp_schedule)
     schedule = changes.pop("pp_schedule", schedule)
     if (pp == 1) != (schedule == "none"):
@@ -265,6 +343,8 @@ def prepare_configuration(model_graph, plan, choice, global_batch=None, *, cache
         raise ValueError("Activation offload requires checkpointed blocks")
     if choice.get("flash_attention"):
         transform("flash_attention", True, _fuse_attention)
+    if choice.get("use_fused_rmsnorm"):
+        transform("use_fused_rmsnorm", True, _fuse_rmsnorm)
     if choice.get("loss_tile_tokens"):
         tile = choice["loss_tile_tokens"]
         transform("loss_tile_tokens", tile, lambda g: _tile_loss(g, tile))

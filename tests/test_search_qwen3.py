@@ -10,8 +10,17 @@ from mempred import ModelGraphSpec
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills/npu-memory-modeling"
-PLANNER = SKILL / "scripts/search_qwen3.py"
-LAUNCHER = SKILL / "scripts/train_qwen3.py"
+SEARCH = ROOT / "skills/npu-memory-search"
+PLANNER = SEARCH / "scripts/search_qwen3.py"
+LAUNCHER = SEARCH / "scripts/train_qwen3.py"
+
+
+@pytest.mark.parametrize("script", [PLANNER, LAUNCHER])
+def test_old_script_paths_still_accept_the_same_arguments(script, tmp_path):
+    legacy = SKILL / "scripts" / script.name
+    def help_text(path):
+        return subprocess.check_output([sys.executable, str(path), "--help"], cwd=tmp_path)
+    assert help_text(legacy) == help_text(script)
 
 
 def test_qwen3_geometry():

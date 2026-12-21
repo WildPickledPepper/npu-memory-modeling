@@ -1,5 +1,6 @@
 {
-  "fsdp_size": [2, 4],
+  "framework": ["pytorch", "deepspeed", "megatron_core", "mindspeed"],
+  "sharding_strategy": ["ddp", "fsdp1", "fsdp2", "hsdp", "zero1", "zero2", "zero3", "distributed_optimizer"],
   "micro_batch": [1, 2],
   "checkpoint": ["original", "none", "all"],
   "reshard_after_forward": [true, false],

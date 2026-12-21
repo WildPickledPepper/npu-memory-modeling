@@ -124,7 +124,9 @@ def resolve_workload(graph, plan, cards, total, root, config, trainer, entry):
 def export_solutions(report, directory):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=False)
-    for name, number in report["recommendations"].items():
+    exports = dict(report["recommendations"])
+    exports.update({f"framework_{name}": number for name, number in report.get("framework_best_ids", {}).items()})
+    for name, number in exports.items():
         if number is None:
             continue
         solution = report["solutions"][str(number)]

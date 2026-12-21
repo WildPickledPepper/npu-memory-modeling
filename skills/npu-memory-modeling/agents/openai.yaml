@@ -1,0 +1,4 @@
+interface:
+  display_name: "显存峰值预测"
+  short_description: "根据给定模型和完整配置预测每卡显存峰值，定位触发事件和存活张量"
+  default_prompt: "用 $npu-memory-modeling 预测这份训练配置的每卡显存峰值，说明峰值出现在哪里。"
