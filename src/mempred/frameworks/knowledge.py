@@ -6,6 +6,7 @@ Use legal_shards for topology-dependent domains and prepare_candidate for graph 
 from copy import deepcopy
 from ..config import TrainingPlan
 from .baselines import STRATEGIES, VERSIONS, get_baseline
+from .execution import baseline_layers, compose
 
 
 def legal_shards(strategy, dp):
@@ -57,6 +58,9 @@ def _strategy(rule):
     if framework == "deepspeed" or fsdp:
         axes["cpu_offload_optimizer"] = _domain("boolean", False, requires=None if framework == "deepspeed"
                                                  else "cpu_offload_params")
+    if framework == "deepspeed":
+        axes["async_reduce_scatter_overlap"] = _domain("boolean", defaults.async_reduce_scatter_overlap,
+                                                       source="zero_optimization.overlap_comm")
     if (framework, strategy) == ("pytorch", "ddp"):
         axes["gradient_as_bucket_view"] = _domain("boolean", None, fallback="trainer or RuntimeSpec")
     if framework == "mindspeed":
@@ -67,6 +71,8 @@ def _strategy(rule):
     else:
         constraints.append("ep_size divides dp and any nontrivial sharding group")
     profile = data["profile"]
+    layers = baseline_layers(rule.profile, framework, rule.version, strategy, rule.inherits)
+    execution = compose(layers)
     collectives = {
         "none": [], "ddp": ["all_reduce"], "zero1": ["all_reduce"], "zero2": ["reduce_scatter"],
         "hsdp": ["all_gather", "reduce_scatter", "replica_all_reduce"],
@@ -76,7 +82,7 @@ def _strategy(rule):
                 derived_parameters=["grad_accum_steps", "pp_stage", "dp_replicas"],
                 source_references=profile["source_references"],
                 execution=dict(runtime=profile["runtime_spec"], lifecycle=profile["semantics_notes"],
-                               implementation="FSDP1Runtime" if strategy == "fsdp1" else "FSDP2Runtime",
+                               implementation=execution["rules"]["runtime"], rule_set=execution,
                                communication=collectives.get(strategy, ["all_gather", "reduce_scatter"]),
                                implicit_backward_window=profile["implicit_backward_window"],
                                eager_sharded_reduction=profile["eager_sharded_reduction"],

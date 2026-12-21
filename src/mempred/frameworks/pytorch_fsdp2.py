@@ -5,58 +5,23 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Tuple
 
 from ..schema import dtype_width
-from .base import LedgerRuntime
+from .buckets import BucketRuntime
 
 
-class FSDP2Runtime(LedgerRuntime):
-    def __init__(self, *args, eager_sharded_reduction=False, **kwargs):
+class FSDP2Runtime(BucketRuntime):
+    def __init__(self, *args, eager_sharded_reduction=False, execution=None, **kwargs):
         super().__init__(*args, **kwargs)
+        execution = execution or {}
+        self.registered_targets = execution.get("targets", {})
+        self.wrapped_units = set(execution.get("wrapped_units", ()))
+        self.root_backward_prefetch = execution.get("root_backward_prefetch", ())
+        self.replace_window = execution.get("replace_window", False)
+        self.retain_reduce = execution.get("reduce_input") == "next_reduce_or_last_callback"
         self.eager_sharded_reduction = eager_sharded_reduction
         self.pending_hsdp_shards: Dict[str, int] = {}
         self._pending_async_reduce: List[int] = []
         self._all_reduce_refs: Dict[str, List[int]] = {}
         self._unsharded_state: Dict[str, Tuple[List[int], List[int]]] = {}
-        self.buckets = [b for b in self.ledger.storage_layouts if b["kind"] == "gradient_bucket"]
-        self.ready_units = set()
-        self.in_flight = {}
-        self.next_bucket = 0
-
-    def _launch_ready(self, flush=False):
-        if self.p.dp_replicas * self.p.fsdp_size == 1:
-            return
-        # Issue collectives in bucket order, even when a later bucket is ready first.
-        while self.next_bucket < len(self.buckets):
-            b = self.buckets[self.next_bucket]
-            units = {part["unit"] for part in b["spans"]}
-            if not units <= self.ready_units:
-                if flush:
-                    raise ValueError(f"{b['name']}: missing gradient producers {sorted(units - self.ready_units)}")
-                return
-            dtypes = {self.p.reduction_dtype(u) for u in units}
-            if len(dtypes) != 1:
-                raise ValueError("Mixed reduction dtypes in one gradient bucket")
-            dtype = dtypes.pop()
-            name = b["name"]
-            ids = [self.resident_grad_bufs[s["name"] + ".grad_buf"] for s in b["spans"]]
-            if name + ".padding" in self.resident_grad_bufs:
-                ids.append(self.resident_grad_bufs[name + ".padding"])
-            staging = []
-            if dtype != (self.p.main_grad_dtype or self.p.grad_dtype):
-                staging.append(self.g.temp("dp.cast." + name, b["padded_elements"] * dtype_width(dtype),
-                                           module=name, inputs=ids, category="comm_buffer",
-                                           dtype=dtype, external=True, pinned=True))
-            collective = "reduce_scatter" if b["shards"] > 1 else "all_reduce"
-            self.g.emit(f"dp.{collective}.launch.{name}", module=name, inputs=staging or ids, external=True)
-            self.in_flight[name] = (ids, staging)
-            self.next_bucket += 1
-            if not self.p.overlap_grad_reduce:
-                self._finish_bucket(name)
-
-    def _finish_bucket(self, name):
-        ids, staging = self.in_flight.pop(name)
-        self.g.emit("dp.wait." + name, module=name, inputs=staging or ids, external=True)
-        if staging:
-            self.g.emit("dp.copy_back." + name, module=name, inputs=staging + ids, free_ids=staging, external=True)
 
     def finish_step(self):
         if self.p.inference_only:
@@ -66,12 +31,12 @@ class FSDP2Runtime(LedgerRuntime):
     def boundary(self, phase: str):
         if phase == "final_callback":
             if self.last_micro or self.p.grad_sync_mode == "every_microbatch":
-                self._launch_ready(flush=True)
-                for name in list(self.in_flight):
-                    self._finish_bucket(name)
-                self.ready_units.clear()
-                self.next_bucket = 0
-                self.final_callback()
+                self._drain_buckets()
+                keep = self.retain_reduce and not self.last_micro
+                if keep and self._pending_async_reduce:
+                    self.g.emit("fsdp.retain_reduce_scatter_state", module="runtime",
+                                inputs=list(self._pending_async_reduce), external=True)
+                self.final_callback(clear_async_reduce=not keep)
             else:
                 self.flush_async_reduce()
 
@@ -95,7 +60,12 @@ class FSDP2Runtime(LedgerRuntime):
             return 1
         return self.p.fsdp_size
 
-    def unshard(self, uname: str, *, prefetch: bool = False) -> Tuple[List[int], List[int]]:
+    def issue_prefetch(self, target, pending):
+        if target not in self.units or target in self._unsharded_state:
+            return
+        pending[target] = self.unshard(target, prefetch=True, defer_copy=True)
+
+    def unshard(self, uname: str, *, prefetch: bool = False, defer_copy: bool = False) -> Tuple[List[int], List[int]]:
         """Unshard a wrap unit uniformly (supports offload, cast, and dual-buffer AllGather)."""
         if uname not in self.units:
             return [], []
@@ -174,7 +144,7 @@ class FSDP2Runtime(LedgerRuntime):
                 self.g.release(f"fsdp.free_local_staging.{uname}", [bid], module=uname, external=True)
         if comm_id is None:
             return [], []
-        if bwd_copy and prefetch:
+        if prefetch and (bwd_copy or defer_copy):
             return [], [comm_id]
         return self._copy_out(uname, comm_id, release_comm=bwd_copy or not self.p.all_gather_dual_buffer)
 
@@ -207,11 +177,14 @@ class FSDP2Runtime(LedgerRuntime):
         if self.hooks is not None:
             self.hooks.run("pre_forward", module=uname)
         if prefetched is not None and prefetched[0] == uname:
+            weights, comm = prefetched[1]
+            if not weights and comm:
+                return self._copy_out(uname, comm[0], release_comm=not self.p.all_gather_dual_buffer)
             return prefetched[1]
         return self.unshard(uname, prefetch=False)
 
     def post_forward(self, uname: Optional[str], *, is_loss=False) -> None:
-        if is_loss or uname is None or uname not in self.units:
+        if (is_loss and uname not in self.wrapped_units) or uname is None or uname not in self.units:
             return
         if self.p.reshard_after_forward:
             self.reshard(uname)
@@ -489,7 +462,7 @@ class FSDP2Runtime(LedgerRuntime):
 
             def _enqueue_or_release_rs_buf() -> None:
                 if rs_buf is not None and rs_buf not in shard_outs:
-                    if self.p.async_reduce_scatter_overlap and hold_async_reduce:
+                    if self.p.async_reduce_scatter_overlap and (hold_async_reduce or self.retain_reduce):
                         self._pending_async_reduce.append(rs_buf)
                     else:
                         self.g.release(f"fsdp.free_rs_buf.{uname}", [rs_buf], module=uname, external=True)

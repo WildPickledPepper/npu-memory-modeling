@@ -14,7 +14,7 @@ from .ir import ModelGraphSpec
 from .optimizer import DeferredPeak, InvalidConfiguration, UnmodeledConfiguration, optimize_configurations
 from .parallel import cp_policy
 from .frameworks.baselines import (ALL_STRATEGIES, default_framework,
-                                   describe_baselines, framework_for_plan, get_baseline)
+                                   describe_baselines, framework_for_plan, get_baseline, source_version)
 from .frameworks.knowledge import framework_capabilities, legal_shards
 
 
@@ -253,6 +253,7 @@ def _evaluate(point, host):
     ranks = result["ranks"]
     return {
         "peak_bytes": result["peak_bytes"], "worst_rank": result["worst_rank"],
+        "nearest_workspace": result["nearest_workspace"],
         "trigger": result["peak_attribution"], "rank_peaks_bytes": result["rank_peaks"],
         "cold_bytes": result["cold_bytes"], "steady_bytes": result["steady_bytes"],
         "rank_sweeps": len(ranks), "cpu_resident_bytes_per_rank_max": result["cpu_memory_bytes"],
@@ -425,6 +426,14 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
         raise ValueError("Global batch must be divisible by data parallel size")
     automatic = space == "auto"
     catalog = framework_capabilities()
+    for family in catalog:
+        report = ctx.facts if family == framework_for_plan(plan) else ctx.framework_sources.get(family)
+        version = source_version(family, report)
+        if version:
+            try:
+                catalog[family] = framework_capabilities(family, version=version)
+            except ValueError:
+                assumptions.append(f"Unregistered {family} {version}. Strategy changes require source review.")
     registered = registered_overlay(plan)
     fixed_runtime = (framework_factory is not None or framework_spec is not None or
                      (not registered and (plan.runtime_spec is not None or plan.framework_profile.startswith("custom"))))
@@ -532,7 +541,8 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                             dp_size=_data_parallel(local), uses_offload=offload, host_static_budget_bytes=host)
             metadata["cp_policy"] = policy
             if pins:
-                metadata["framework_baseline"] = get_baseline(framework, metadata["sharding_strategy"]).key
+                metadata["framework_baseline"] = get_baseline(
+                    framework, metadata["sharding_strategy"], version=pins[framework]).key
                 rule = catalog[framework]["strategies"][metadata["sharding_strategy"]]
                 if "fsdp_implementation" in rule:
                     metadata[framework] = dict(

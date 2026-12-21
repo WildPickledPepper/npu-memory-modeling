@@ -107,6 +107,20 @@ python scripts/predict_memory.py predict --model-graph examples/qwen25_0.5b_grap
   --plan examples/demo_plan.json --framework-spec examples/demo_framework.json --out ../../outputs/my-run/demo-output
 ```
 
-`check-framework` checks syntax and provenance; `predict` also executes the event sequence, catches invalid reads, duplicate ownership and leaks, and seals the program in the summary. Inspect the peak's live storage, nearby release events and all assumptions and coverage gaps before reporting. A named preset runs its own legacy schedule. In program mode event order, not legacy `RuntimeSpec` collective flags (`release_backward_ag_after_copy`, `defer_dp_allreduce_to_root`, `custom_hooks`), determines retention; setting those legacy flags alongside a `FrameworkSpec` is rejected.
+`check-framework` checks syntax and provenance. `predict` also executes the event sequence, catches invalid reads, duplicate ownership and leaks, and seals the program in the summary. Inspect the peak's live storage, nearby release events and all assumptions and coverage gaps before reporting. A reviewed `FrameworkSpec` owns the schedule. Combining it with legacy `RuntimeSpec` collective flags (`release_backward_ag_after_copy`, `defer_dp_allreduce_to_root`, `custom_hooks`) is rejected.
+
+## Inspect the selected execution rules
+
+For PyTorch FSDP1, supply the active trainer mode and matching framework sources. Inspect `flat_handle`, the child path, root ownership and `storage_layouts` before using the estimate. Check parameter registration order against the actual model. Labels that describe storage sharding alone do not identify the trainer.
+
+For DeepSpeed, inspect the active ZeRO stage, `contiguous_gradients`, `overlap_comm`, the communication precision and the bucket size in elements. Check `zero_bucket` for the selected lifetime and copies. Avoid adding the same allocation through a custom hook. For Megatron Core and MindSpeed, inspect `gradient_layout` and verify bucket geometry and final synchronization separately from main-gradient precision. Review the selected runtime when using an overlay or a bound event program.
+
+`nearest_workspace` identifies the unmatched workspace event requiring the least additional live storage to exceed the modeled peak. `additional_bytes_to_exceed` is a sensitivity threshold. Use `peak_impact` to inspect other sites, including less frequent large operators. Obtain the actual allocation from source or a matching independent workspace record before including it in a prediction.
+
+For a preset, supply the actual training entry, package initializer, patch installer, selected methods, registration helpers and environment profile. Keep the graph in model execution order. Preserve separate module boundaries when an output is consumed by a loss outside the wrapped module.
+
+Read `framework_profile.audit.execution_rules` in the prediction summary. `layers` records version and source dependencies, `owners` identifies the layer responsible for each field, and `rules` contains the effective choices. Check the active backend, the forward and backward `targets`, and `reduce_input`. A prefetch can target a module whose forward already ran. Verify that the corresponding communication storage survives until its next consumer. Inspect both gradient synchronization and the last-backward flag during accumulation.
+
+The FSDP2 analyzer recognizes literal prefetch lists, selected wrapper registration patterns and guarded reduction-state waits. Dynamic registration, an unsupported patch branch or missing source requires review. Inspect `lifecycle_pending`, `assumptions`, `release_impact` and `review_queue`. Verify the launcher's environment overrides and any model-defined registration methods. Supply a reviewed event program for unsupported lifetimes.
 
 Scope: ordered block boundaries, a bounded lookahead, `1f1b` / `fill_drain` pipeline schedules (when per-microbatch buffers are released or guarded across in-flight microbatches), and existing static placement, checkpoint, optimizer and graph primitives. No automatic discovery of kernel allocations, host RAM peaks, arbitrary mid-op callbacks or stream timing. Describe missing semantics instead of forcing a fit.

@@ -11,6 +11,7 @@ from .framework_spec import _digest, _file
 from .schema import normalize_dtype
 from .source_integrity import read_complete
 from .mesh import indexed_mesh_sites, infer_mesh, infer_wrapper_mesh
+from .source_placement import placement_defaults, fsdp1_evidence, zero_bucket_evidence
 from .model_config import config_path
 
 
@@ -357,6 +358,7 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
             raise ValueError(f"Conflicting facts for {key}: {locked[key]} vs {source}={value}")
         locked.setdefault(key, {"value": value, "sources": []})["sources"].append(source)
 
+    case = {}
     if case_index or case_id is not None:
         if not case_index or case_id is None:
             raise ValueError("Provide case_index and case_id together")
@@ -571,6 +573,16 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
                 body = funcs[0].body
         infer_mesh(trainer, body, sites, derived, review)
         infer_wrapper_mesh(trainer_tree, mesh_sites, derived)
+        if "mode" in cfg and "mode" in case and cfg["mode"] != case["mode"]:
+            raise ValueError("Trainer mode conflicts with case index")
+        wrapper = fsdp1_evidence(trainer, trainer_tree, cfg.get("mode", case.get("mode")), files, read,
+                                 environment.get("torch", cfg.get("torch_version")))
+        if wrapper:
+            derived["placement:fsdp1"] = wrapper
+        from .source_lifecycle import lifecycle_evidence
+        lifecycle = lifecycle_evidence(root, trainer, trainer_tree, body, cfg, environment, files, read, manifest)
+        if lifecycle:
+            derived["execution:lifecycle"] = lifecycle
         if pipeline_sites:
             imports = {(n.module, a.name): a.asname or a.name for n in ast.walk(trainer_tree)
                        if isinstance(n, ast.ImportFrom) for a in n.names}
@@ -587,6 +599,9 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
                 review.append(f"Verify fill/drain branch at {file}:{line}: {fill_count} backwards per update")
         _trainer(body, dict(env), lambda k, v, line: lock(k, v, f"{trainer}:{line}"), review, zero_defaults)
     _zero_precision(cfg, defaults, selectors, lock, review, derived)
+    bucket = zero_bucket_evidence(cfg, files, read, environment.get("deepspeed", cfg.get("deepspeed_version")))
+    if bucket:
+        derived["placement:zero_bucket"] = bucket
     if cli_mb and "grad_accum_steps" not in locked and not any(q.startswith("grad_accum_steps:") for q in review):
         review.append(f"grad_accum_steps: CLI args imply num_microbatches={cli_mb[0]}. "
                       "Verify the active batch and data parallel group against the trainer.")
@@ -708,7 +723,7 @@ def verify_facts(report: dict, root: Path) -> dict:
 
 def apply_facts(raw: dict, report: dict) -> dict:
     """Fill absent plan fields before dataclass defaults; never silently replace a conflict."""
-    result = dict(raw)
+    result = placement_defaults(dict(raw), report)
     for field, fact in report["locked"].items():
         if field in raw:
             value = normalize_dtype(raw[field]) if field.endswith("_dtype") else raw[field]

@@ -471,7 +471,9 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     if args.cmd == "static":
         manifest = ModelManifest.from_json(args.model_graph)
         from .execution_policy import resolve_execution
+        from .source_placement import flat_groups
         notes = []
+        manifest, plan, _ = flat_groups(manifest, plan, facts, notes)
         plan = resolve_execution(plan, manifest, facts, root, notes)
         ledger = compute_static_ledger(manifest, plan)
         msum = manifest.summary()

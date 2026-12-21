@@ -6,7 +6,7 @@ from .framework_spec import _digest
 
 # Other locks (including optimizer, precision, hardware and card count) stay fixed.
 _TOPOLOGY = {"fsdp_size", "ep_size", "pp_size", "tp_size", "cp_size"}
-_PLACEMENT = {"fsdp_mesh_ndim", "gradient_as_bucket_view", "reshard_after_forward",
+_PLACEMENT = {"sharding_strategy", "fsdp_mesh_ndim", "gradient_as_bucket_view", "reshard_after_forward",
               "async_reduce_scatter_overlap", "main_grad_dtype", "cpu_offload_optimizer",
               "cpu_offload_params", "cp_comm_type"}
 

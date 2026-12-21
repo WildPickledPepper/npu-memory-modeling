@@ -22,13 +22,15 @@ from .configuration import _AXES, candidate_base_plan, prepare_configuration
 from .engine import _complete_review, _execute_simulation, _prepare_simulation
 from .facts import apply_facts, extract_facts, verify_facts, check_model_config
 from .framework_spec import FrameworkSpec, _digest, _file
-from .frameworks.baselines import ALL_STRATEGIES, STRATEGIES, default_framework, framework_for_plan, get_baseline
+from .frameworks.baselines import (ALL_STRATEGIES, STRATEGIES, default_framework, framework_for_plan,
+                                   get_baseline, source_version)
 from .frameworks.knowledge import legal_shards
 from .ir import ModelGraphSpec
 from .optimizer import UnmodeledConfiguration
 from .parallel import lower_parallel
 from .schema import StaticLedger
 from .source_integrity import read_complete
+from .source_placement import placement_defaults
 from .static_model import compute_static_ledger
 
 
@@ -129,6 +131,7 @@ class PreparedCandidate:
     def resolved_config(self):
         graph, plan, _, profile = self._ranks[0].inputs
         return dict(framework=self.framework, version=profile["version"],
+                    execution_sha256=profile["audit"]["execution_rules"]["sha256"],
                     plan=deepcopy(plan.to_dict()), dims=dict(graph.dims),
                     backend=deepcopy(profile["audit"]["backend"]), choice=self.choice or {},
                     overrides=deepcopy(profile["audit"].get("candidate", {}).get("overrides", {})),
@@ -202,6 +205,8 @@ def _base_plan(plan, fixed, reports, original):
         if key in TrainingPlan.__dataclass_fields__:
             values.setdefault(key, value)
     family = fixed.get("framework")
+    if family in (None, "pytorch", "deepspeed"):
+        values = placement_defaults(values, original or reports.get(family))
     strategy = values.get("sharding_strategy")
     if "framework_profile" not in values and strategy in ALL_STRATEGIES:
         rule = get_baseline(family or default_framework(strategy), strategy)
@@ -388,6 +393,22 @@ def prepare_candidate(context, candidate_config=None, *, rank=None):
     target = context.framework_sources.get(framework)
     original = context.facts
     selected = target if switched else original
+    if switched and selected:
+        # An explicit candidate wins over the target trainer's tunable defaults.
+        target_defaults = placement_defaults({}, selected)
+        if (plan.framework_profile == "pytorch_2.10_fsdp1" and "reshard_after_forward" not in choice
+                and "reshard_after_forward" in target_defaults):
+            plan = replace(plan, reshard_after_forward=target_defaults["reshard_after_forward"])
+        overlap = selected["locked"].get("async_reduce_scatter_overlap")
+        if framework == "deepspeed" and overlap and "async_reduce_scatter_overlap" not in choice:
+            plan = replace(plan, async_reduce_scatter_overlap=overlap["value"])
+    version = source_version(framework, selected)
+    if version and "sharding_strategy" in choice:
+        try:
+            rule = get_baseline(framework, choice["sharding_strategy"], version=version)
+        except ValueError as exc:
+            raise UnmodeledConfiguration(f"Verify {framework} {version} execution before changing strategy") from exc
+        plan = replace(plan, runtime_spec=rule.overlay)
     if (selected and "mesh:replica_axis" in selected["derived"] and not switched
             and plan.dp_replicas != context.plan.dp_replicas):
         plan = replace(plan, fsdp_mesh_ndim=None)
@@ -480,7 +501,8 @@ def _event_counts(result, plan):
     # Count actual simulated operations in one update. No latency coefficients.
     steady = [e for e in result.event_table if e["step"] == plan.num_steps]
     communication = ("fsdp.all_gather.", "fsdp.prefetch.", "fsdp.reduce_scatter.", "hsdp.all_reduce",
-                     "dp.all_reduce.", "fsdp1.reduce_scatter.", "fsdp1.d2h_grad_shard.",
+                     "zero.all_reduce.", "zero.reduce_scatter.",
+                     "dp.all_reduce.", "dp.reduce_scatter.", "fsdp1.reduce_scatter.", "fsdp1.d2h_grad_shard.",
                      "h2d.staging.", "fsdp.d2h", "act_offload.d2h.", "act_offload.h2d", "ep.all_to_all", "pp.send", "pp.recv", "tp.all_reduce", "tp.all_gather", "cp.")
     return {
         "communication_events": sum(e["op"].removeprefix("recompute.").startswith(communication)
@@ -499,12 +521,17 @@ def _summary(row):
     trigger["rank"] = result.rank
     assumptions = audit["assumptions"]
     unknown = list(dict.fromkeys([*(s for s in result.unknown_items if s not in assumptions), *_pending(audit)]))
+    evidence = {k: audit[k] for k in ("candidate", "optimizer_source", "attention_source") if k in audit}
+    if any(key in audit["execution_rules"]["rules"] for key in (
+            "methods", "targets", "reduce_owner", "flat_handle", "zero_bucket", "gradient_layout")):
+        evidence["execution_rules"] = audit["execution_rules"]
     return dict(rank=result.rank, stage=row.plan.pp_stage, peak_bytes=peak["peak_bytes"], trigger=trigger,
+                nearest_workspace=audit["nearest_workspace"],
                 **_event_counts(result, row.plan),
                 cold_bytes=result.cold_peak["peak_bytes"], steady_bytes=result.steady_peak["peak_bytes"],
                 cpu_memory_bytes=result.static_ledger.cpu_resident_bytes, resident_lower_bound=row.bound,
                 assumptions=assumptions, unresolved=unknown,
-                evidence={k: audit[k] for k in ("candidate", "optimizer_source", "attention_source") if k in audit})
+                evidence=evidence)
 
 
 def predict(context, candidate_config=None):
@@ -519,7 +546,11 @@ def predict(context, candidate_config=None):
                     resident_lower_bound=None, cpu_memory_bytes=None, resolved_config=None,
                     assumptions=[], unresolved=[str(exc)])
     worst = max(rows, key=lambda r: r["peak_bytes"])
+    competitors = [dict(r["nearest_workspace"], rank=r["rank"],
+                        additional_bytes_to_exceed=worst["peak_bytes"] - r["nearest_workspace"]["event_peak_bytes"] + 1)
+                   for r in rows if r["nearest_workspace"]]
     result = dict(point.static, status="estimated", metric_scope="logical_device_allocated_bytes",
+                  nearest_workspace=min(competitors, key=lambda r: r["additional_bytes_to_exceed"], default=None),
                   peak_bytes=worst["peak_bytes"], worst_rank=worst["rank"],
                   rank_peaks=[r["peak_bytes"] for r in rows], peak_attribution=worst["trigger"],
                   cold_bytes=max(r["cold_bytes"] for r in rows), steady_bytes=max(r["steady_bytes"] for r in rows),

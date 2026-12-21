@@ -8,6 +8,7 @@ from .framework_spec import FrameworkSpec, _digest
 from .lifetime_review import joint_impacts, preset_variants
 from .mesh import resolve_mesh
 from .execution_policy import resolve_execution
+from .source_placement import bind_flat_graph
 
 
 def _candidates(plan, facts, program):
@@ -115,7 +116,7 @@ def prioritize_reviews(result, graph, plan, program, facts, root):
             queue.append(dict(kind=kind, index=i, name=row["name"], delta_bytes=delta,
                               stress_test=row.get("stress_test", False),
                               window=row.get("window", "steady"), headroom_bytes=row.get("headroom_bytes")))
-    for i, note in enumerate(audit["source_analysis"]["pending"]):
+    for i, note in enumerate([*audit["source_analysis"]["pending"], *audit.get("lifecycle_pending", [])]):
         queue.append(dict(kind="source", index=i, name=note, delta_bytes=None))
     queue.sort(key=lambda row: (row.get("stress_test", False), row["delta_bytes"] is None, -abs(row["delta_bytes"] or 0),
                                 row.get("headroom_bytes") or 0))
@@ -137,6 +138,7 @@ def check_release_sensitivity(
                                           evidence_root=evidence_root)
     backend = result.framework_profile["audit"]["backend"]
     graph = _graph_with_contract(graph, plan, facts)
+    graph, plan = bind_flat_graph(graph, plan, facts, [])
     plan = resolve_execution(plan, graph.manifest, facts, evidence_root, [])
 
     def summary(pk):
@@ -150,12 +152,14 @@ def check_release_sensitivity(
     original_graph = graph
     graph = apply_attention(graph, attention)
     source = result.framework_profile["audit"].get("optimizer_source")
+    execution = result.framework_profile["audit"].get("execution_rules", {}).get("rules")
     rules = effective_rules(framework_spec, source) if framework_spec else {}
     checks, joint = [], []
     if attention:
         program = (FrameworkSpec({**framework_spec.data, "rules": rules}, framework_spec.evidence_root)
                    if framework_spec else None)
-        _, _, sweep = _simulate_events(original_graph, plan, program, backend, optimizer_source=source)
+        _, _, sweep = _simulate_events(original_graph, plan, program, backend, optimizer_source=source,
+                                      execution=execution)
         peak = summary(sweep.steady_peak)
         delta = peak["peak_bytes"] - base_peak
         pct = 100 * delta / base_peak if base_peak else 0
@@ -166,7 +170,27 @@ def check_release_sensitivity(
     base_sites = result.framework_profile["audit"]["peak_impact"]
     if framework_spec is None:
         plan = resolve_mesh(plan, facts)
-        memory, _, sweep = _simulate_events(graph, plan, None, backend, optimizer_source=source)
+        variants = []
+        if execution and execution.get("reduce_input") == "next_reduce_or_last_callback":
+            variants.append(("flush_each_microbatch", "reduce_scatter_state",
+                             dict(execution, reduce_input="microbatch_callback")))
+        elif execution and result.framework_profile["audit"].get("review_reduce_retention"):
+            variants.append(("retain_until_next_reduce", "reduce_scatter_state",
+                             dict(execution, reduce_input="next_reduce_or_last_callback")))
+        if execution and execution.get("targets"):
+            variants.append(("execution_order_prefetch", "all_gather_result",
+                             dict(execution, targets={}, replace_window=False)))
+        for name, storage, policy in variants:
+            _, _, alternative = _simulate_events(graph, plan, None, backend, optimizer_source=source,
+                                                  execution=policy)
+            pk = summary(alternative.steady_peak)
+            delta = pk["peak_bytes"] - base_peak
+            pct = 100 * delta / base_peak if base_peak else 0
+            checks.append(dict(name=name, mutation=name, storage=storage, **pk, delta_bytes=delta,
+                               delta_pct=round(pct, 2), high_risk=bool(delta) and abs(pct) >= warn_threshold_pct,
+                               trigger_changed=(pk["phase"], pk["op"]) != (baseline["phase"], baseline["op"])))
+        memory, _, sweep = _simulate_events(graph, plan, None, backend, optimizer_source=source,
+                                           execution=execution)
         for name, count, variant in preset_variants(memory, sweep.rows):
             peak = max((r for r in variant if r["step"] == result.steady_peak["step"]),
                        key=lambda r: r["peak_bytes"])

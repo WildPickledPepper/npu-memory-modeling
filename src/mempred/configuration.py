@@ -57,7 +57,8 @@ def candidate_base_plan(base, choice, target):
     if switched:
         # Never carry the previous runtime overlay, source-derived mesh or per-unit rules into a different family.
         base = replace(base, framework_profile="pytorch_2.10_fsdp2", runtime_spec=None,
-                       fsdp_root_unit=None, fsdp_mesh_ndim=None, hsdp_defer_replica_sync=None,
+                       fsdp_root_unit=None, fsdp_flat_alignment=None, zero_ipg_elements=None,
+                       fsdp_mesh_ndim=None, hsdp_defer_replica_sync=None,
                        gradient_as_bucket_view=None, main_grad_dtype=None, unit_reduce_dtypes=None,
                        grad_bucket_elements=None, grad_bucket_alignment=None, overlap_grad_reduce=None,
                        sharding_strategy="hsdp" if base.sharding_strategy == "hsdp" else "fsdp2",
@@ -110,6 +111,8 @@ def _sharding_changes(plan, choice, dp):
     changes["fsdp_size"] = choice.get("fsdp_size", inherited)
     if strategy not in _FSDP:
         for key, neutral in _INACTIVE_FSDP.items():
+            if key == "async_reduce_scatter_overlap" and framework == "deepspeed":
+                continue
             if choice.get(key, neutral) != neutral:
                 raise ValueError(f"{key} is inactive for {strategy}")
             if key != "wrap_blocks":
@@ -125,6 +128,9 @@ def _sharding_changes(plan, choice, dp):
         changes["gradient_as_bucket_view"] = None
     if strategy != "fsdp1":
         changes["fsdp_root_unit"] = None
+        changes["fsdp_flat_alignment"] = None
+    if plan.sharding_strategy != strategy:
+        changes["zero_ipg_elements"] = None
     if strategy != plan.sharding_strategy or strategy not in ("fsdp2", "hsdp"):
         changes.update(fsdp_mesh_ndim=None, hsdp_defer_replica_sync=None)
     if framework == "fsdpturbo":

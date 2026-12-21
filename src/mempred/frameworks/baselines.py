@@ -152,6 +152,13 @@ _RULES = (
     *(_fsdpturbo(base) for base in _PYTORCH if base.strategy in ("fsdp2", "hsdp")),
 )
 _BASELINES = {(r.framework, r.version, r.strategy): r for r in _RULES}
+# Keep the default search pin unchanged. The newer implementation is selected
+# by an indexed source contract or an explicit version query.
+for _strategy in ("zero1", "zero2", "zero3"):
+    _baseline = _preset("deepspeed", "0.20.3", _strategy)
+    _BASELINES[("deepspeed", "0.20.3", _strategy)] = replace(
+        _baseline, inherits=f"deepspeed@0.19.9/{_strategy}",
+        review=_baseline.review + ("Check indexed contiguous-gradient bucket allocation and cleanup.",))
 VERSIONS = {r.framework: r.version for r in _RULES}
 STRATEGIES = {f: tuple(r.strategy for r in _RULES if (r.framework, r.version) == (f, v))
               for f, v in VERSIONS.items()}
@@ -168,12 +175,20 @@ def get_baseline(framework, strategy, *, version=None):
     return rule
 
 
+def source_version(framework, facts):
+    if framework == "deepspeed":
+        rule = (facts or {}).get("derived", {}).get("placement:zero_bucket", {}).get("value", {})
+        return rule.get("version")
+    return None
+
+
 def describe_baselines(frameworks=None, strategies=None):
     """Return independent copies suitable for inspection and resume checks."""
     summaries = {}
     for framework in STRATEGIES if frameworks is None else frameworks:
         for strategy in STRATEGIES[framework]:
             if strategies is None or strategy in strategies:
-                rule = get_baseline(framework, strategy)
+                version = frameworks.get(framework) if isinstance(frameworks, dict) else None
+                rule = get_baseline(framework, strategy, version=version)
                 summaries[rule.key] = rule.describe()
     return summaries

@@ -17,6 +17,15 @@ _KEYS = {"hardware", "arch", "cann", "torch_npu", "dispatch", "tied_grad_add", "
 MATRIX_OPS = {"linear", "conv1d", "conv2d", "grouped_matmul"}
 
 
+def backend_dependencies(config):
+    """Describe which existing device rule revision a candidate can use, without guessing dispatch."""
+    version = config.get("cann")
+    revisions = {v: data[0] for v, data in _CANN.items() if version is None or v == version}
+    return dict(hardware=config.get("hardware"), arch=config.get("arch", _ARCH.get(config.get("hardware"))),
+                cann=version, torch_npu=config.get("torch_npu"), dispatch=config.get("dispatch"),
+                embedding_revisions=revisions, workspace_count=len(config.get("workspaces", [])))
+
+
 def _missing_fields(sig):
     return [k for k in ("hardware", "cann", "torch_npu", "dispatch", "layout")
             if not isinstance(sig.get(k), str) or sig[k].strip() in ("", "unspecified")]
@@ -187,3 +196,20 @@ class BackendAllocations:
                            "review": "unbounded" if change is None else "changes_peak" if change else "no_change"})
         return sorted(ranked, key=lambda r: ({"changes_peak": 0, "unbounded": 1, "no_change": 2}[r["review"]],
                                              -abs(r["peak_delta_bytes"] or 0), r["headroom_bytes"], r["name"]))
+
+
+def nearest_workspace(rows, impacts):
+    """Minimum additional live bytes at an unmatched workspace site to exceed the all-step peak."""
+    candidates = ((i, item) for item in impacts if item["review"] == "unbounded" and item.get("signature")
+                  for i in item["events"])
+    hit = max(candidates, key=lambda pair: rows[pair[0]]["peak_bytes"], default=None)
+    if hit is None:
+        return None
+    i, item = hit
+    event = rows[i]
+    peak = max(row["peak_bytes"] for row in rows)
+    return dict(name=item["name"], event_id=event["event_id"], step=event["step"],
+                microbatch=event["microbatch"], phase=event["phase"], module=event["module"],
+                event_peak_bytes=event["peak_bytes"], assumed_bytes=item["bytes"],
+                additional_bytes_to_exceed=peak - event["peak_bytes"] + 1,
+                missing_signature_fields=item["missing_signature_fields"])

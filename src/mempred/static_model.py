@@ -389,7 +389,8 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
         opt_idx = fsdp_idx % opt_div if opt_div > 1 else 0
         _, padded_opt_numel = chunk_dim0_numel(eff_shape, opt_div, opt_idx)
         if p.name in flat:
-            padded_opt_numel = flat[p.name][1]
+            # With original parameters the optimizer sees views of real elements only.
+            padded_opt_numel = flat[p.name][0 if plan.fsdp_flat_alignment else 1]
         elif p.name in opt_counts:
             padded_opt_numel = opt_counts[p.name]
         opt_dev = "cpu" if plan.effective_cpu_offload_optimizer else "device"

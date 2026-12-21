@@ -48,6 +48,8 @@ class TrainingPlan:
     world_size: int = 1
     fsdp_size: int = 1
     fsdp_root_unit: Optional[str] = None
+    fsdp_flat_alignment: Optional[int] = None  # elements between original parameter starts
+    zero_ipg_elements: Optional[int] = None  # temporary ZeRO-1/2 reduction bucket
     fsdp_mesh_ndim: Optional[int] = None  # A 1 x N mesh still creates a replica process group.
     tp_size: int = 1
     pp_size: int = 1
@@ -225,6 +227,15 @@ class TrainingPlan:
                 not isinstance(self.fsdp_root_unit, str) or not self.fsdp_root_unit.strip()
                 or self.framework_profile != "pytorch_2.10_fsdp1"):
             raise ValueError("fsdp_root_unit requires an FSDP1 root group name")
+        if self.fsdp_flat_alignment is not None and (
+                type(self.fsdp_flat_alignment) is not int or self.fsdp_flat_alignment < 1
+                or self.framework_profile != "pytorch_2.10_fsdp1"):
+            raise ValueError("fsdp_flat_alignment requires an FSDP1 profile and positive element count")
+        if self.zero_ipg_elements is not None and (
+                type(self.zero_ipg_elements) is not int or self.zero_ipg_elements < 1
+                or self.framework_profile not in ("deepspeed_zero1", "deepspeed_zero2")
+                or self.framework_profile != f"deepspeed_{self.sharding_strategy}"):
+            raise ValueError("zero_ipg_elements requires a matching ZeRO-1/2 profile and positive element count")
         if self.framework_profile == "pytorch_2.10_fsdp1":
             if self.sharding_strategy not in ("fsdp1", "fsdp2", "zero3") or self.dp_replicas != 1:
                 raise ValueError("FSDP1 preset requires fully sharded placement without replicas")
@@ -323,6 +334,7 @@ class TrainingPlan:
         if self.accumulation_is_default:
             d["grad_accum_steps"] = int(self.grad_accum_steps)
         for key in ("main_grad_dtype", "unit_reduce_dtypes", "gradient_as_bucket_view", "fsdp_root_unit",
+                    "fsdp_flat_alignment", "zero_ipg_elements",
                     "grad_bucket_elements", "grad_bucket_alignment", "overlap_grad_reduce"):
             if d[key] is None:
                 d.pop(key)

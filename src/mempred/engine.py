@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .config import TrainingPlan
 from .execution_policy import resolve_execution
+from .source_placement import bind_flat_graph
 from .mesh import resolve_mesh
 from .parallel import lower_parallel
 from .review import review_inputs
@@ -23,7 +24,10 @@ from .frameworks import (
     get_framework_profile,
 )
 from .frameworks.program import ProgramRuntime
+from .frameworks.execution import execution_plan, runtime_name
 from .frameworks.pytorch_fsdp1 import FSDP1Runtime
+from .frameworks.deepspeed import ZeroRuntime
+from .frameworks.megatron import CoreRuntime
 from .graph import MemoryGraph
 from .ir import ModelGraphSpec, ModuleBlock
 from .ops import GraphExecContext, OpSavedState, TensorState, emit_backward, emit_forward
@@ -115,7 +119,7 @@ def _collect_live_saved_block_ids(saved_blocks: Dict[str, List[OpSavedState]]) -
 
 def _prepare_wrap_units(
     ctx: GraphExecContext,
-    runtime: FSDP2Runtime | ProgramRuntime,
+    runtime: FSDP2Runtime | CoreRuntime | ProgramRuntime,
     block_units: List[List[str]],
     pos: int,
     pending: Dict[str, Tuple[List[int], List[int]]],
@@ -131,6 +135,19 @@ def _prepare_wrap_units(
         weights, _ = enter(unit, prefetched=ready)
         ctx.unit_weight_ids[unit] = weights
 
+    phase = "backward" if backward else "forward"
+    edges = getattr(runtime, "registered_targets", {}).get(phase, {})
+    if edges and (getattr(runtime, "replace_window", False) or any(u in edges for u in current)):
+        for owner in current:
+            for target in edges.get(owner, ()):
+                if target in current or target in pending:
+                    continue
+                if backward and not any(target in group for group in block_units[:pos]):
+                    runtime.g.backend.assumptions[
+                        f"Skipped backward prefetch {owner} -> {target} without a remaining consumer."] = None
+                    continue
+                runtime.issue_prefetch(target, pending)
+        return
     if len(pending) >= depth or (backward and not current):
         return
     ahead = range(pos - 1, -1, -1) if backward else range(pos + 1, len(block_units))
@@ -150,7 +167,7 @@ def _run_micro_forward(
     stage_blocks: List[ModuleBlock],
     plan: TrainingPlan,
     g: MemoryGraph,
-    unit_rt: FSDP2Runtime | ProgramRuntime,
+    unit_rt: FSDP2Runtime | CoreRuntime | ProgramRuntime,
     act_offload: ActivationOffloadRuntime,
     ep_rt: EPRuntime,
     units: Dict[str, WrapUnit],
@@ -289,6 +306,7 @@ def _run_micro_forward(
         "ctx": ctx,
         "stage_blocks": stage_blocks,
         "block_units_list": block_units_list,
+        "outstanding_gathers": prefetched_fwd,
         "checkpoints": checkpoints,
         "ckpt_boundary_specs": ckpt_boundary_specs,
         "saved_blocks": saved_blocks,
@@ -303,7 +321,7 @@ def _run_micro_backward(
     graph_spec: ModelGraphSpec,
     plan: TrainingPlan,
     g: MemoryGraph,
-    unit_rt: FSDP2Runtime | ProgramRuntime,
+    unit_rt: FSDP2Runtime | CoreRuntime | ProgramRuntime,
     act_offload: ActivationOffloadRuntime,
     is_last_micro: bool,
 ) -> None:
@@ -342,8 +360,12 @@ def _run_micro_backward(
     ckpt_block_order = [stage_blocks[p].name for p in reversed(range(len(stage_blocks))) if stage_blocks[p].checkpoint]
     ckpt_pos_map = {name: idx for idx, name in enumerate(ckpt_block_order)}
 
-    prefetched_bwd: Dict[str, Tuple[List[int], List[int]]] = {}
+    prefetched_bwd = state["outstanding_gathers"]
     bwd_positions = list(reversed(range(len(stage_blocks))))
+    g.phase = "backward"
+    for target in getattr(unit_rt, "root_backward_prefetch", ()):
+        if target not in prefetched_bwd:
+            unit_rt.issue_prefetch(target, prefetched_bwd)
 
     for b_idx, pos in enumerate(bwd_positions):
         blk = stage_blocks[pos]
@@ -411,6 +433,8 @@ def _run_micro_backward(
                     external=True,
                 )
 
+    if prefetched_bwd:
+        raise ValueError(f"Unconsumed registered prefetch: {sorted(prefetched_bwd)}")
     unit_rt.boundary("final_callback")
 
 
@@ -474,7 +498,15 @@ def _prepare_simulation(graph_spec, plan, *, framework_spec=None, facts=None,
     graph_spec = _graph_with_contract(graph_spec, plan, facts)
     audit = review_inputs(graph_spec, plan, framework_spec, facts, evidence_root, source_lookup, report_profile)
     audit["purpose"] = "diagnostic"
-    plan = resolve_execution(plan, graph_spec.manifest, facts, evidence_root, audit["assumptions"])
+    graph_spec, plan = bind_flat_graph(graph_spec, plan, facts, audit["assumptions"])
+    if plan.fsdp_root_unit:
+        from .framework_spec import _digest
+        audit["graph"]["effective_graph_sha256"] = _digest(graph_spec.to_dict())
+    plan = resolve_execution(plan, graph_spec.manifest, facts, evidence_root, audit["assumptions"], audit=audit)
+    if plan.framework_profile.startswith("deepspeed_zero"):
+        bucket = (facts or {}).get("derived", {}).get("placement:zero_bucket", {}).get("value")
+        if bucket and bucket["version"] and plan.sharding_strategy == f"zero{bucket['stage']}":
+            report_profile["version"] = bucket["version"]
     if getattr(facts, "default_main_grad_from_reduction", False) and plan.main_grad_dtype is None:
         from dataclasses import replace
         plan = replace(plan, main_grad_dtype=plan.reduce_dtype)
@@ -501,6 +533,9 @@ def _prepare_simulation(graph_spec, plan, *, framework_spec=None, facts=None,
     from .backend import validate_backend
     validate_backend(backend)
     audit["backend"] = backend
+    active = set(plan.wrap_units) if plan.wrap_units is not None else set(graph_spec.manifest.module_groups())
+    blocks = [_block_wrap_units(b, graph_spec.manifest, active) for b in graph_spec.blocks]
+    audit["execution_rules"] = execution_plan(plan, report_profile, framework_spec, facts, graph_spec, blocks, audit)
     return graph_spec, plan, framework_spec, report_profile
 
 
@@ -509,6 +544,7 @@ def _execute_simulation(graph_spec, plan, framework_spec, report_profile, *, led
     audit = report_profile["audit"]
     backend = audit["backend"]
     g, ledger, sweep = _simulate_events(graph_spec, plan, framework_spec, backend, ledger=ledger, layout=layout,
+                                         execution=audit["execution_rules"]["rules"],
                                          optimizer_source=audit.get("optimizer_source"))
     steady_pk = sweep.steady_peak["peak_bytes"]
     res_lower = {
@@ -531,7 +567,9 @@ def _execute_simulation(graph_spec, plan, framework_spec, report_profile, *, led
         for r in sweep.rows
     ]
 
+    from .backend import nearest_workspace
     audit["peak_impact"] = g.backend.impact(sweep.rows)
+    audit["nearest_workspace"] = nearest_workspace(sweep.rows, audit["peak_impact"])
     audit["assumptions"].extend(g.backend.assumptions)
     audit["warnings"].extend(note for note in g.backend.assumptions if "backward_accum_dtype" in note)
     unused = sorted(set(range(len(backend.get("workspaces", [])))) - g.backend.used)
@@ -560,7 +598,8 @@ def _execute_simulation(graph_spec, plan, framework_spec, report_profile, *, led
     )
 
 
-def _simulate_events(graph_spec, plan, framework_spec, backend, *, optimizer_source=None, ledger=None, layout=None):
+def _simulate_events(graph_spec, plan, framework_spec, backend, *, optimizer_source=None, ledger=None,
+                     layout=None, execution=None):
     """Execute a checked baseline or an internal change to its release schedule."""
     profile = get_framework_profile(plan.framework_profile, plan.runtime_spec)
     rs = plan.resolved_runtime_spec()
@@ -577,21 +616,30 @@ def _simulate_events(graph_spec, plan, framework_spec, backend, *, optimizer_sou
     units = build_wrap_units(graph_spec.manifest, plan, ledger)
     hooks = RuntimeHookExecutor(g, plan, ledger, rs, units)
     args = (g, graph_spec.manifest, plan, ledger, units)
-    if framework_spec is not None:
+    runtime = runtime_name(plan.framework_profile, framework_spec is not None, plan)
+    if execution and execution["runtime"] != runtime:
+        raise ValueError("Execution rules and reviewed runtime disagree")
+    if runtime == "ProgramRuntime":
         if plan.grad_bucket_elements:
             g.backend.assumptions["Gradient bucket placement only. The supplied event program owns communication timing."] = None
         unit_rt = ProgramRuntime(*args, spec=framework_spec, hooks=hooks)
-    elif plan.framework_profile == "pytorch_2.10_fsdp1":
+    elif runtime == "FSDP1Runtime":
         if plan.fsdp_root_unit is not None and plan.fsdp_root_unit not in units:
             raise ValueError("fsdp_root_unit must name an active FlatParameter group")
-        g.backend.assumptions["FSDP1: one flat handle per module group in manifest order, tail padding only. "
+        g.backend.assumptions["FSDP1: one flat handle per module group in manifest order. "
+                              f"Start alignment={plan.fsdp_flat_alignment or 1} element(s). "
                               "Root=" + str(plan.fsdp_root_unit)] = None
         unit_rt = FSDP1Runtime(*args, hooks=hooks)
+    elif runtime == "ZeroRuntime":
+        unit_rt = ZeroRuntime(*args, hooks=hooks, execution=execution)
+    elif runtime == "CoreRuntime":
+        unit_rt = CoreRuntime(*args, hooks=hooks)
     else:
         if plan.grad_bucket_elements:
             g.backend.assumptions["Gradient buckets use reverse manifest order, in-place communication and "
                                   "unit-level readiness. Overlapped work waits at the backward callback."] = None
-        unit_rt = FSDP2Runtime(*args, hooks=hooks, eager_sharded_reduction=profile.eager_sharded_reduction)
+        unit_rt = FSDP2Runtime(*args, hooks=hooks, eager_sharded_reduction=profile.eager_sharded_reduction,
+                               execution=execution)
     opt_rt = OptimizerRuntime(g, graph_spec.manifest, plan, ledger, hooks=hooks)
     opt_rt.source_main_grad = bool(optimizer_source and optimizer_source["applied"])
     act_offload = ActivationOffloadRuntime(g, plan)

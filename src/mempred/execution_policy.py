@@ -1,12 +1,14 @@
 """Resolve execution-local policies after checking the original plan and program binding."""
 import ast
 from dataclasses import replace
+from functools import lru_cache
 import json
 import re
 from pathlib import Path
 
 from .framework_spec import _file
 from .source_integrity import read_complete
+from .source_placement import bind_zero_bucket
 
 
 def _expert_dtype(source):
@@ -50,21 +52,20 @@ def _ddp_view(source):
 
 
 def _main_grad(args):
-    if not isinstance(args, list) or "--use-mcore-models" not in args or "--bf16" not in args:
+    if "--bf16" not in args:
         return None
-    if "--grad-reduce-in-bf16" in args:
-        return "bf16"
+    selected = {"bf16"} if "--grad-reduce-in-bf16" in args else set()
     for i, arg in enumerate(args):
         if arg == "--main-grads-dtype":
-            return args[i + 1] if i + 1 < len(args) else None
+            selected.add(args[i + 1] if i + 1 < len(args) else None)
         if isinstance(arg, str) and arg.startswith("--main-grads-dtype="):
-            return arg.split("=", 1)[1]
-    return "fp32"
+            selected.add(arg.split("=", 1)[1])
+    if len(selected) > 1 or selected - {"fp32", "bf16", "fp16"}:
+        raise ValueError("Conflicting or unsupported main gradient precision in trainer arguments")
+    return next(iter(selected), "fp32")
 
 
 def _bucket_options(args, notes):
-    if not isinstance(args, list) or "--use-mcore-models" not in args:
-        return {}
     sizes = []
     for i, arg in enumerate(args):
         if arg == "--ddp-bucket-size":
@@ -83,7 +84,30 @@ def _bucket_options(args, notes):
     return dict(grad_bucket_elements=int(sizes[0]), overlap_grad_reduce=True)
 
 
-def resolve_execution(plan, manifest, facts, root, notes):
+@lru_cache(maxsize=64)
+def _core_layout(version, flags):
+    """Memoize only the version and launch flags that affect gradient storage."""
+    if version != "0.12.1" or "--use-mcore-models" not in flags:
+        return None, (), ()
+    notes = []
+    return _main_grad(flags), tuple(_bucket_options(flags, notes).items()), tuple(notes)
+
+
+def _layout_flags(args):
+    if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        return ()
+    selected = []
+    for i, arg in enumerate(args):
+        if arg in ("--use-mcore-models", "--bf16", "--overlap-grad-reduce", "--grad-reduce-in-bf16"):
+            selected.append(arg)
+        elif arg.partition("=")[0] in ("--main-grads-dtype", "--ddp-bucket-size"):
+            if "=" not in arg:
+                arg += "=" + (args[i+1] if i+1 < len(args) else "")
+            selected.append(arg)
+    return tuple(selected)
+
+
+def resolve_execution(plan, manifest, facts, root, notes, *, audit=None):
     """Keep inferred choices separate from the signed inputs. Read only hash-checked files."""
     facts = facts or {}
     files, request = facts.get("files", {}), facts.get("request", {})
@@ -91,21 +115,32 @@ def resolve_execution(plan, manifest, facts, root, notes):
     def read(name):
         return read_complete(_file(root or Path.cwd(), name), files[name])
 
+    plan = bind_zero_bucket(plan, facts, notes)
     rs = plan.resolved_runtime_spec()
     config = request.get("config")
     if (config in files and plan.effective_persistent_grad_buffer
-            and ("megatron" in rs.framework.lower() or "mindspeed" in rs.framework.lower())
-            and re.search(r"(?<![0-9.])0\.12\.1(?![0-9.])", rs.version)):
-        args = json.loads(read(config)).get("args")
-        dtype = _main_grad(args)
-        if plan.main_grad_dtype is None and dtype in ("fp32", "bf16"):
+            and ("megatron" in rs.framework.lower() or "mindspeed" in rs.framework.lower())):
+        flags = _layout_flags(json.loads(read(config)).get("args"))
+        version = "0.12.1" if re.search(r"(?<![0-9.])0\.12\.1(?![0-9.])", rs.version) else None
+        dtype, bucket, issues = _core_layout(version, flags)
+        if version is None and "--use-mcore-models" in flags:
+            notes.append("Unverified Megatron Core version. Review gradient precision and bucket layout.")
+        if plan.main_grad_dtype is None and dtype:
             plan = replace(plan, main_grad_dtype=dtype)
             notes.append(f"Assuming Megatron Core 0.12.1 main_grad_dtype={dtype} from {config} CLI. "
                          "Local patches and independent bucket padding unverified.")
-        if plan.grad_bucket_elements is None and not plan.inference_only:
-            options = _bucket_options(args, notes)
-            if options:
-                plan = replace(plan, **options)
+        elif dtype and dtype != plan.main_grad_dtype:
+            notes.append(f"Explicit main_grad_dtype={plan.main_grad_dtype} differs from {config} CLI default {dtype}.")
+        if not plan.inference_only:
+            notes.extend(issues)
+            if bucket and plan.grad_bucket_elements is None:
+                plan = replace(plan, **dict(bucket))
+            elif bucket and any(getattr(plan, k) != v for k, v in bucket):
+                notes.append("Explicit gradient bucket settings differ from indexed launch arguments.")
+        if audit is not None and version and (dtype or bucket):
+            audit["gradient_layout"] = dict(version=version, flags=list(flags),
+                main_grad_dtype=plan.main_grad_dtype, grad_bucket_elements=plan.grad_bucket_elements,
+                overlap_grad_reduce=plan.overlap_grad_reduce, file=config, sha256=files[config])
     if plan.framework_profile == "pytorch_2.x_ddp" and plan.gradient_as_bucket_view is None:
         trainer = request.get("trainer")
         view = _ddp_view(read(trainer)) if trainer in files else None

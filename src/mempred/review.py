@@ -36,7 +36,9 @@ def review_framework(plan, spec, facts, root):
         if key not in cache:
             cache[key] = CallIndex(indexed_inputs(facts, root)).trace({}, rules, _find_implicit_temp_ops, request=request)
         info = deepcopy(cache[key])
-        schedule = ("Using FSDP2Runtime collective scheduling with custom RuntimeSpec placement and hooks."
+        from .frameworks.execution import runtime_name
+        selected_runtime = runtime_name(plan.framework_profile, plan=plan)
+        schedule = (f"Using {selected_runtime} collective scheduling with custom RuntimeSpec placement and hooks."
                     if plan.framework_profile.startswith("custom") else
                     f"Using {plan.framework_profile} schedule without a reviewed event program.")
         audit = {"source_analysis": info, "source_hashes": facts.get("files", {}),

@@ -100,6 +100,8 @@ def resolve_workload(graph, plan, cards, total, root, config, trainer, entry, *,
     # actual CLI batch implies another accumulation count. Do not re-lock them.
     cfg = {k: v for k, v in cfg.items() if k not in ("grad_accum_steps", "gradient_accumulation_steps")
            or f"config:{k}" not in facts["derived"]}
+    if raw.get("sharding_strategy") == "fsdp1" and "placement:fsdp1" in facts["derived"]:
+        cfg.pop("sharding_strategy", None)
     cfg = _training_values(cfg, root, trainer or cfg.get("train_script_path"), entry, notes)
     for key in ("fp16", "bf16"):
         if cfg.get(key) is True and raw.setdefault("compute_dtype", key) != key:

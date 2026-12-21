@@ -1,5 +1,17 @@
 # 更新记录
 
+## 2026-12-21（按框架源码推导分片与梯度存储）
+
+- [源码布局分析](src/mempred/source_placement.py)识别 FSDP1 层和根包装、原始参数对齐，以及 DeepSpeed 不同阶段的梯度桶。缓存按相关函数及启动选项复用。
+- 新增 ZeRO 和 Megatron Core 的执行路径。支持按证据选择 DeepSpeed 0.20.3，原有查询默认版本保持不变。预测与搜索均提供未知工作区改变峰值的最低增量。
+- 新增[跨入口测试](tests/test_source_placement.py)及[多卡历史回放](experiments/2026-12-21-source-placement/README.md)。原始预测、快照和手工事件程序保持原样。
+
+## 2026-12-21（框架执行规则与通信存储生命周期）
+
+- 增加[执行规则依赖与覆盖检查](src/mempred/frameworks/execution.py)，规则随候选解析，记录生效来源、函数摘要、后端与版本。显式事件程序优先。
+- 新增[源码检查](src/mempred/source_lifecycle.py)，识别受支持的补丁安装、模块预取注册和末次反向标记。允许已发起的聚合在反向消费，归约输入可由通信上下文跨微批次持有。原生默认调度保留。
+- 增加[正反例与缓存检查](tests/test_framework_lifecycle.py)，对不同释放时机做整步试算。[历史快照复核](experiments/2026-12-21-framework-lifecycle/README.md)单列模型图修正与执行规则的影响。
+
 ## 2026-12-21（训练批量与预测一致性）
 
 - 统一固定工作量的解析，区分省略累积次数与显式指定 1，修复搜索入口重新锁定旧配置的问题。新增[可调参数与跨入口回归](tests/test_prediction_consistency.py)。
