@@ -279,6 +279,35 @@ def _matrix_scratch(ctx, node, phase, event, scratch=None, replaced_bytes=0):
     ctx.g.scratch(event, name, size)
 
 
+def _vocab_loss(ctx, node, module, pfx):
+    """MCore unsmoothed CE reuses the local float logits for probabilities and gradients."""
+    logits, labels = (ctx.tensors[name] for name in node.inputs)
+    if logits.shape[:-1] != labels.shape:
+        raise ValueError(f"{pfx}: expected integer targets for local vocabulary logits")
+
+    def allocate(key, shape, dtype, *inputs):
+        return ctx.g.temp(f"{pfx}.{key}", ctx.nbytes(shape, dtype), module=module, inputs=inputs,
+                          category="loss_buf", shape=shape, dtype=dtype)
+
+    def reduce(key, *inputs):
+        bid = allocate(key, labels.shape, "fp32", *inputs)
+        if node.attrs.get("_vocab_parallel", 1) > 1:
+            ctx.g.emit(f"tp.all_reduce.ce.{key}", module=module, inputs=[bid], external=True)
+        return bid
+
+    probs = logits.block_id
+    if logits.dtype != "fp32":
+        probs = allocate("local_float", logits.shape, "fp32", logits.block_id)
+    maximum = reduce("max", probs)
+    mask = allocate("target_mask", labels.shape, "bool", labels.block_id)
+    indices = allocate("masked_target", labels.shape, "int64", labels.block_id, mask)
+    target = reduce("target", probs, maximum, indices)
+    total = reduce("sum", probs, maximum)
+    loss = allocate("token_loss", labels.shape, "fp32", total, target, probs)
+    ctx.tensors[node.outputs[0]] = TensorState(loss, labels.shape, "fp32", requires_grad=False)
+    return [x for x in (probs, mask, indices) if x is not None], {"local_probs": probs}
+
+
 def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: str = "") -> OpSavedState:
     """Emit forward storage blocks and record exact tensors needed for reverse-mode AD."""
     op = node.op
@@ -294,7 +323,25 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
         w_ids = ctx.active_weight_inputs(node.params)
         b_ids = ctx.active_buffer_inputs(node.buffers)
 
-        if op == "parallel_gather":
+        if op == "cp_exchange":
+            x = ctx.tensors[node.inputs[0]]
+            cp, seq = node.attrs["size"], node.attrs["seq"]
+            if len(x.shape) != 4:
+                raise ValueError(f"{pfx}: Ulysses expects [batch, heads, sequence, width]")
+            b, heads, tokens, d = x.shape
+            if node.attrs["reverse"]:
+                if tokens != seq or tokens % cp:
+                    raise ValueError(f"{pfx}: invalid full sequence length")
+                shape = (b, heads * cp, tokens // cp, d)
+            else:
+                if heads % cp or tokens * cp != seq:
+                    raise ValueError(f"{pfx}: invalid Ulysses partition {x.shape}")
+                shape = (b, heads // cp, tokens * cp, d)
+            bid = ctx.g.temp(pfx, ctx.nbytes(shape, x.dtype), module=module, inputs=[x.block_id],
+                             category="comm_buffer", shape=shape, dtype=x.dtype, external=True)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, shape, x.dtype, requires_grad=x.requires_grad)
+
+        elif op == "parallel_gather":
             x = ctx.tensors[node.inputs[0]]
             shape = list(x.shape)
             axis = -2 if node.attrs["group"] == "cp" else -1
@@ -575,11 +622,12 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
                 ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, x.dtype, requires_grad=x.requires_grad)
                 saved = [bid] if bid is not None else []
 
-        elif op in ("silu", "gelu"):
+        elif op in ("silu", "gelu", "sigmoid"):
             x = ctx.tensors[node.inputs[0]]
             bid = ctx.g.temp(pfx, ctx.nbytes(x.shape, x.dtype), module=module, inputs=[x.block_id], shape=x.shape, dtype=x.dtype)
             ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, x.dtype, requires_grad=x.requires_grad)
-            saved = [x.block_id] if x.block_id is not None else []
+            keep = bid if op == "sigmoid" else x.block_id
+            saved = [keep] if keep is not None else []
 
         elif op == "dropout":
             x = ctx.tensors[node.inputs[0]]
@@ -701,6 +749,9 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             )
             ctx.tensors[node.outputs[0]] = TensorState(out_id, out_shape, c_dt, requires_grad=True)
             saved = [tid for tid in (q.block_id, k.block_id, v.block_id, out_id, lse_id) if tid is not None]
+
+        elif op == "cross_entropy" and node.attrs.get("vocab_parallel"):
+            saved, extra = _vocab_loss(ctx, node, module, pfx)
 
         elif op == "cross_entropy":
             logits = ctx.tensors[node.inputs[0]]
@@ -843,6 +894,15 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
 
     if op in ("cross_entropy", "chunked_cross_entropy", "square_mean_loss"):
         ctx.g.phase = "backward"
+        if op == "cross_entropy" and "local_probs" in state.extra:
+            x = ctx.tensors[node.inputs[0]]
+            ctx.g.emit(f"{pfx}.local_softmax_grad_inplace", module=module, inputs=state.saved_ids)
+            dx = state.extra["local_probs"]
+            if x.dtype != "fp32":
+                dx = ctx.g.temp(f"{pfx}.local_grad_cast", ctx.nbytes(x.shape, x.dtype), module=module,
+                                inputs=[dx], category="logits", shape=x.shape, dtype=x.dtype)
+            ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+            return
         if op == "cross_entropy":
             ex = state.extra
             l_shape = ex["logits_shape"]
@@ -952,6 +1012,14 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
     if d_out is None:
         return
 
+    if op == "cp_exchange":
+        x = ctx.tensors[node.inputs[0]]
+        if x.requires_grad:
+            dx = ctx.g.temp(f"{pfx}.backward", ctx.nbytes(x.shape, x.dtype), module=module,
+                            inputs=[d_out], category="comm_buffer", shape=x.shape, dtype=x.dtype, external=True)
+            ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+        return
+
     if op == "parallel_gather":
         x = ctx.tensors[node.inputs[0]]
         if x.requires_grad:
@@ -999,8 +1067,13 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
     if op in ("flatten", "view", "reshape", "transpose", "permute", "slice"):
         x = ctx.tensors[node.inputs[0]]
         if x.requires_grad:
-            ctx.g.emit(f"{pfx}.backward(view)", module=module, inputs=[d_out])
-            ctx.accumulate_tensor_grad(node.inputs[0], d_out, module)
+            if op == "slice" and node.attrs.get("scatter_backward"):
+                dx = ctx.g.temp(f"{pfx}.backward.scatter", ctx.nbytes(x.shape, x.dtype), module=module,
+                                inputs=[d_out], shape=x.shape, dtype=x.dtype)
+            else:
+                ctx.g.emit(f"{pfx}.backward(view)", module=module, inputs=[d_out])
+                dx = d_out
+            ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
         return
 
     if op == "contiguous":
@@ -1060,7 +1133,7 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
         ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
         return
 
-    if op in ("relu", "silu", "gelu"):
+    if op in ("relu", "silu", "gelu", "sigmoid"):
         x = ctx.tensors[node.inputs[0]]
         if op == "relu" and bool(node.attrs.get("inplace", False)):
             dx = ctx.g.temp(f"{pfx}.backward", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[d_out, *state.saved_ids], shape=x.shape, dtype=x.dtype)

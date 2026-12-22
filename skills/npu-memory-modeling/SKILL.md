@@ -8,7 +8,7 @@ description: >-
 
 # Source-Driven NPU / GPU Peak Memory Modeling
 
-For a blind prediction, read only the pre-run inputs and modeling guides. Skip Step 6 and all historical validation files, benchmark results and previous predictions. Seal the prediction before looking up measurements. Disclose any accidental exposure and repeat with a fresh agent and isolated inputs.
+For a blind prediction, read only pre-run inputs, implementation sources and modeling guides. Skip Step 6 and all historical validation files, benchmark results and previous predictions. The predicting agent owns source review and corrections **before** sealing. Do not delegate a run-and-seal script followed by spot checks. Permit edits to working copies of the graph, plan and event program. Keep the inputs, engine and Skill unchanged. Seal before looking up measurements. Disclose any accidental exposure and repeat with a fresh agent and isolated inputs.
 
 Predict per-device training or inference memory without running the workload. **Simulation is offline; source lookup is a separate step.** Unless network access is restricted, retrieve missing public implementations before estimating. Use the repository containing this Skill and `src/mempred`; the wrapper does not bundle the engine. Run commands below from the Skill directory. Keep it read-only. Create a fresh working directory outside the Skill for each task, for example `../../outputs/my-run`. Write all inputs, generated files and reports there. Never reuse an earlier run directory.
 
@@ -22,7 +22,7 @@ Core formulation:
 
 Never assume the tool already has a hard-coded template for your model OR your distributed trainer:
 
-1. **Model Side (100% Source-Driven via `ModelGraphSpec`)**:
+1. **Model side (source review of `ModelGraphSpec`)**:
    - Read `config.json`, `modeling_*.py`, and `.safetensors` headers offline; construct a `ModelGraphSpec` JSON from 25 PyTorch ATen primitives + `custom_op` (never guess hidden fallback sizes).
 2. **Framework side (audit before simulation)**:
    - Start from the user's actual entry point, installed version, wrappers, patches and config. Never select a preset just because a class or argument has a familiar name.
@@ -40,7 +40,7 @@ Before constructing a new framework model, run `python scripts/predict_memory.py
 - Allocator `reserved` caching/fragmentation is **never fitted empirically**; only the physical lower bound `reserved >= peak_allocated` (`reserved_lower_bound`) is emitted, with fragmentation noted in `unknown_items`.
 - Read [Schema & Field Reference](./references/schema_and_fields.md) for the exact `ModelGraphSpec`, `RuntimeSpec`, and output contracts.
 
-### Step 2: Extract first, interpret only the gaps
+### Step 2: Extract facts and check what the extractor missed
 Follow the [source lookup checklist](./references/fact_pipeline.md). Blindness excludes measurements and prior answers, not public implementation code. Check **training entry/config**, **model implementation**, **framework implementation** and **backend/kernel** separately. A config is not a forward method. A training script is not the implementation of the library it calls.
 
 Inspect supplied and installed files first. If a public implementation is missing, retrieve and read the matching official source (GitHub, GitCode or official release archive), respecting network and workspace restrictions. Use only public identifiers in queries. Record revision and hash, check wrappers and patches, and follow the active branch. Never infer a unique implementation from a package version alone. Do not substitute `main`, a recipe or a preset for source lookup.
@@ -66,7 +66,7 @@ Check `model_source.config_bindings` first. Supply the trainer to check explicit
 Start the graph's parameter list from `model_source.config_bindings.parameter_inventory.parameters`. Check `scope`, `status`, `dtype_source`, `assumptions` and `review` before use. Preserve shared names and `tied_to` links. Treat these rows as pre-sharding candidates. Review additional parameters, buffers, module groups, trainability, parallel placement and lifecycle independently. If expansion is unresolved, use the lexical evidence and document any additions.
 
 ### Step 3: Build a Source-Derived `ModelGraph` JSON (or `ModelGraphBuilder`)
-Try `extract-graph` on supported single-wrap modules first. For unsupported constructs, inspect the indicated source, config and backend kernel, then complete the graph explicitly. Never omit an unrecognized operation.
+Try `extract-graph` first. For a text decoder use `"architecture": "decoder"` in the signature and supply the original model JSON. Check forward sites, active layer types, aggregate operators and `unknown_items` before prediction. For unsupported constructs, inspect the indicated source, config and backend kernel, then complete the graph explicitly. Never omit an unrecognized operation.
 - Follow [Source-to-Graph Guide](./references/source_to_graph_guide.md) for mapping `__init__` -> `manifest.parameters` / `manifest.buffers` and `forward()` -> `blocks` / `ops`.
 - Use `repeat` + `dims` to keep multi-layer graphs compact, and use `custom_op` for any non-standard operator whose exact tensor shapes/dtypes are observed in source.
 - **Backend kernel audit for low-precision embedding**. Check the active backward implementation and any full-size accumulation storage. Supply the indexed kernel citation and dtype described in [the fact pipeline](./references/fact_pipeline.md). Use the original training contract if it explicitly specifies this behavior. Never add a guessed field to the input.
@@ -102,6 +102,12 @@ Answer these **6 Framework Source Audit Questions** by reading the training scri
 
 Check [field names](./references/schema_and_fields.md) and [preset boundaries](./references/framework_profiles.md). Keep `base_runtime_bytes = 0` unless explicitly known. In program mode express transfers, callbacks and scratch as events, not legacy `custom_hooks`.
 
+### Agent review before Step 5
+
+Treat the generated graph as a draft, even when extraction succeeds. The agent must independently walk the active training call path and compare it with the draft. Include missing branches and tensors that produced no warning. Review each distinct implementation and guard, including the input, the first and last layer, transitions between layer types, shared parameters and the loss. Check the exact environment binding, collective groups, and parameters per wrapper. For each aggregate operation derive forward intermediates, saved tensors, aliases, backward scratch and releases from the actual code. Split nodes or correct the working graph whenever evidence permits. Preserve symbolic dimensions. A graph that fails extraction may be built manually.
+
+Use [the graph review procedure](./references/source_to_graph_guide.md#agent-review) with the final plan and the same facts. Rerun review after edits. Keep each unresolved assumption and its possible impact visible. When an active operation cannot be represented or the workload cannot be identified, report a blocker. A baseline run alone cannot satisfy an agent review. Do not call the work complete on the strength of a numerical peak or a hash.
+
 ### Step 5: Compute Static Ledger, Run Timeline Sweep & Seal Artifacts
 `static --compact` keeps the summary and totals but omits `entries` and `group_bytes`. Omit this flag to audit individual storage entries.
 
@@ -114,7 +120,7 @@ python ./scripts/predict_memory.py static \
   [--compact]
 
 python ./scripts/predict_memory.py predict \
-  --model-graph <model_graph.json> \
+  --model-graph <reviewed.json> --require-graph-review \
   --plan <plan.json> \
   --framework-spec <framework.json> --evidence-root <source_root> \
   --facts <facts.json> \

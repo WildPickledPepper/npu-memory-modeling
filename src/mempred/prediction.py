@@ -239,23 +239,33 @@ def prepare_prediction_context(model_graph=None, plan=None, *, global_batch=None
                                evidence_root=None, framework_spec=None, framework_factory=None,
                                framework_sources=None, training_requirements=None, source_lookup=None,
                                model_source=None, signature=None, model_config=None, config_source=None,
-                               config_section=None):
+                               config_section=None, base_model_config=None, module_sources=(), trainer=None):
     """Snapshot one workload. framework_sources maps a framework name to a fact report or extraction kwargs."""
     root = Path(evidence_root or Path.cwd()).resolve()
     model_files = ()
     if model_source is not None:
         if model_graph is not None or signature is None:
             raise ValueError("Use model_source with a signature or an existing model_graph")
-        from .ast_graph import graph_from_source
-        paths = [Path(p).resolve() for p in (model_source, model_config, config_source) if p]
+        from .ast_graph import symbolic_graph_from_source
+        module_sources = tuple(Path(p) for p in module_sources)
+        paths = [Path(p).resolve() for p in (model_source, model_config, config_source, base_model_config,
+                                           trainer, *module_sources) if p]
         model_files = tuple((p, sha256(read_complete(p)).hexdigest()) for p in paths)
-        model_graph = graph_from_source(Path(model_source), signature,
+        model_graph = symbolic_graph_from_source(Path(model_source), signature,
             model_config=Path(model_config) if model_config else None, config_section=config_section,
-            config_source=Path(config_source) if config_source else None).to_dict()
+            config_source=Path(config_source) if config_source else None,
+            base_model_config=Path(base_model_config) if base_model_config else None,
+            module_sources=module_sources, trainer=Path(trainer) if trainer else None)
         for note in model_graph["manifest"]["notes"]:
             if note.startswith("configuration_source_sha256=") and not config_source:
                 name = model_graph["manifest"]["source_files"][-1]
                 model_files += ((paths[0].with_name(name), note.split("=", 1)[1]),)
+        inference = plan.inference_only if isinstance(plan, TrainingPlan) else (plan or {}).get("inference_only")
+        if not signature.get("loss") and not inference:
+            raise ValueError("Supply an explicit training loss in the input signature")
+    elif trainer or base_model_config or module_sources:
+        raise ValueError("Extra source files require model_source")
+    if model_source is not None and signature.get("architecture") != "decoder":
         projections = {name for b in model_graph["blocks"] for n in b["ops"]
                        if n["op"] == "linear" for name in n["params"]}
         for param in model_graph["manifest"]["parameters"]:
@@ -265,9 +275,6 @@ def prepare_prediction_context(model_graph=None, plan=None, *, global_batch=None
             model_graph["unknown_items"].append("Source-only TP assumes column-parallel linear projections and "
                                                 "gathered features before replicated inputs.")
         loss = signature.get("loss")
-        inference = plan.inference_only if isinstance(plan, TrainingPlan) else (plan or {}).get("inference_only")
-        if not loss and not inference:
-            raise ValueError("Supply an explicit training loss in the input signature")
         if loss:
             if loss not in ("square_mean_loss", "cross_entropy"):
                 raise ValueError("Unsupported training loss")
@@ -324,6 +331,9 @@ def prepare_prediction_context(model_graph=None, plan=None, *, global_batch=None
     if original:
         check_model_config(graph.get("manifest", {}).get("notes", []), original, root)
     plan, global_batch = _resolve_batch(graph, plan, original, global_batch)
+    if "agent_review" in graph:
+        from .graph_review import verify_review
+        verify_review(graph, plan, original, root)
     return PredictionContext(graph, deepcopy(plan), global_batch, root, original, reports, fixed,
                              deepcopy(framework_spec), framework_factory, deepcopy(source_lookup), model_files)
 
@@ -410,7 +420,8 @@ def prepare_candidate(context, candidate_config=None, *, rank=None):
             raise UnmodeledConfiguration(f"Verify {framework} {version} execution before changing strategy") from exc
         plan = replace(plan, runtime_spec=rule.overlay)
     if (selected and "mesh:replica_axis" in selected["derived"] and not switched
-            and plan.dp_replicas != context.plan.dp_replicas):
+            and (plan.dp_replicas != context.plan.dp_replicas
+                 or (choice.get("framework") == "fsdpturbo" and context.plan.fsdp_mesh_ndim is None))):
         plan = replace(plan, fsdp_mesh_ndim=None)
     infer_main_grad = False
     if selected and plan.runtime_spec and framework in STRATEGIES:
@@ -443,6 +454,8 @@ def prepare_candidate(context, candidate_config=None, *, rank=None):
         inputs = _prepare_simulation(graph, local, framework_spec=program, facts=view,
                                      evidence_root=context.evidence_root,
                                      source_lookup=None if switched else context.source_lookup)
+        from .graph_review import audit_review
+        audit_review(context.graph, graph, local, inputs[3]["audit"], switched)
         effective_graph, effective_plan, _, _ = inputs
         _validate_fixed(context, effective_graph, effective_plan, framework, choice)
         layout = lower_parallel(effective_graph, effective_plan)
@@ -521,7 +534,7 @@ def _summary(row):
     trigger["rank"] = result.rank
     assumptions = audit["assumptions"]
     unknown = list(dict.fromkeys([*(s for s in result.unknown_items if s not in assumptions), *_pending(audit)]))
-    evidence = {k: audit[k] for k in ("candidate", "optimizer_source", "attention_source") if k in audit}
+    evidence = {k: audit[k] for k in ("candidate", "optimizer_source", "attention_source", "graph_review") if k in audit}
     if any(key in audit["execution_rules"]["rules"] for key in (
             "methods", "targets", "reduce_owner", "flat_handle", "zero_bucket", "gradient_layout")):
         evidence["execution_rules"] = audit["execution_rules"]

@@ -78,6 +78,12 @@ def cp_policy(graph, plan):
         if plan.cp_comm_type and policies != {plan.cp_comm_type}:
             raise UnmodeledConfiguration("Cannot verify cp_comm_type against the supplied CP operations")
         return {"source": "graph", "cp_comm_type": next(iter(policies)) if len(policies) == 1 else None}
+    if plan.cp_comm_type == "ulysses_cp_algo":
+        nodes = [n for b in graph.blocks for n in b.ops]
+        sites = _attention_sites(nodes)
+        if (plan.resolved_runtime_spec().framework == "mindspeed" and sites
+                and all(n.op == "flash_attention" for n in nodes if n.id in sites)):
+            return {"source": "plan", "cp_comm_type": plan.cp_comm_type}
     if plan.cp_comm_type not in (None, "all_gather"):
         raise UnmodeledConfiguration(f"Automatic CP does not model cp_comm_type={plan.cp_comm_type!r}")
     return {"source": "plan" if plan.cp_comm_type else "assumed", "cp_comm_type": "all_gather"}
@@ -122,6 +128,7 @@ def lower_parallel(graph, plan):
     inputs = graph.inputs
     seq = sequence_length(graph)
     sites = {}
+    ulysses = False
     if cp > 1:
         sites = _attention_sites(nodes)
         if not seq or not sites:
@@ -133,10 +140,15 @@ def lower_parallel(graph, plan):
         inputs = tuple(map(split, inputs))
         if inputs == graph.inputs:
             raise UnmodeledConfiguration("No batch-major sequence input for CP")
-        source = cp_policy(graph, plan)["source"]
-        notes.append(f"CP/{cp}: cp_comm_type=all_gather ({source}), contiguous tokens, local queries and loss, full K/V all-gather, "
-                     "backward reduce-scatter and in-place parameter gradient reduction. "
-                     "No causal load balancing or collective library scratch.")
+        policy = cp_policy(graph, plan)
+        ulysses = policy["cp_comm_type"] == "ulysses_cp_algo"
+        if ulysses:
+            notes.append(f"CP/{cp}: Ulysses exchanges head and sequence axes for Q/K/V and output. "
+                         "Assume contiguous balanced shards. Packing, overlap and collective scratch unknown.")
+        else:
+            notes.append(f"CP/{cp}: cp_comm_type=all_gather ({policy['source']}), contiguous tokens, local queries and loss, full K/V all-gather, "
+                         "backward reduce-scatter and in-place parameter gradient reduction. "
+                         "No causal load balancing or collective library scratch.")
     if tp > 1:
         notes.append(f"TP/{tp}: column/row projections, in-place reductions, gathered logits for standard CE, "
                      "vocabulary-parallel statistics for tiled CE. "
@@ -145,7 +157,8 @@ def lower_parallel(graph, plan):
         return graph, notes, False
     rs = plan.resolved_runtime_spec()
     owners = graph.manifest.param_map()
-    ce_inputs = {n.inputs[0] for n in nodes if n.op in ("cross_entropy", "square_mean_loss")}
+    ce_inputs = {n.inputs[0] for n in nodes if n.op in ("cross_entropy", "square_mean_loss")
+                 and not n.attrs.get("vocab_parallel")}
     # An isolated column-parallel projection feeding an unsharded projection
     # must reconstruct the feature axis before the next consumer.
     for n in nodes:
@@ -201,8 +214,41 @@ def lower_parallel(graph, plan):
                             raise ValueError(f"{node.id}: incompatible attention head count")
                         attrs[key] //= factor
             elif node.op == "custom_op" and (factor > 1 or cp > 1):
-                raise UnmodeledConfiguration(f"{node.id}: custom operator lacks a local shape rule")
-            for i in sites.get(node.id, ()):
+                axis_cp = attrs.get("cp_token_axis")
+                if (factor > 1 or axis_cp not in (0, 1) or len(attrs["outputs"]) != 1
+                        or attrs.get("backward_temps") or attrs.get("dx_shapes")):
+                    raise UnmodeledConfiguration(f"{node.id}: custom operator lacks a local shape rule")
+                out = attrs["outputs"][0]
+                shape = list(out["shape"])
+                if len(shape) <= axis_cp or shape[axis_cp] % cp:
+                    raise UnmodeledConfiguration(f"{node.id}: uneven token partition")
+                shape[axis_cp] //= cp
+                attrs["outputs"] = [dict(out, shape=shape)]
+            if ulysses and node.op == "flash_attention":
+                if len(names) != 3 or len(node.outputs) != 1:
+                    raise UnmodeledConfiguration("Ulysses requires three separate Q/K/V tensors and one output")
+                for i, src in enumerate(names):
+                    name = f"__ulysses.{node.id}.{i}"
+                    if name in reserved:
+                        raise ValueError(f"Conflicting generated name {name}")
+                    reserved.add(name)
+                    ops.append(OpNode(f"cp.all_to_all.{node.id}.{i}", "cp_exchange", (src,), (name,),
+                                      attrs=dict(size=cp, seq=seq, reverse=False)))
+                    names[i] = name
+                name = f"__ulysses.{node.id}.out"
+                if name in reserved:
+                    raise ValueError(f"Conflicting generated name {name}")
+                reserved.add(name)
+                if "num_heads" in attrs:
+                    if attrs["num_heads"] % cp:
+                        raise UnmodeledConfiguration("Ulysses requires evenly divisible local heads")
+                    attrs["num_heads"] //= cp
+                ops.append(replace(node, inputs=tuple(names), outputs=(name,), attrs=attrs))
+                ops.append(OpNode(f"cp.all_to_all.{node.id}.out", "cp_exchange", (name,), node.outputs,
+                                  attrs=dict(size=cp, seq=seq, reverse=True)))
+                split_by[node.outputs[0]] = factor
+                continue
+            for i in (() if ulysses else sites.get(node.id, ())):
                 source = names[i]
                 names[i] = f"__cp.{node.id}.{i}"
                 if names[i] in reserved:
@@ -216,6 +262,11 @@ def lower_parallel(graph, plan):
                 attrs["_tp_axis"] = axis
             if node.op == "chunked_cross_entropy" and axis == "col":
                 attrs["_vocab_parallel"] = tp
+            if node.op == "cross_entropy" and attrs.get("vocab_parallel") and tp > 1:
+                if factor != tp:
+                    raise UnmodeledConfiguration("Vocabulary-parallel loss requires partitioned logits")
+                attrs["_vocab_parallel"] = tp
+                factor = 1
             local = replace(node, inputs=tuple(names), attrs=attrs)
             if factor > 1 and node.outputs and node.outputs[0] in ce_inputs:
                 name = f"__tp.{node.id}"

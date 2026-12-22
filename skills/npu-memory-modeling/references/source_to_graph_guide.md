@@ -4,7 +4,44 @@ Instead of hardcoding model templates in Python, `mempred` v2 lets you inspect *
 
 ---
 
+## Agent review
+
+Use `extract-graph --training` for training drafts. For inference, omit the loss. Index model code and the trainer in `extract-facts` and supply `--env-profiles` when the configuration names a profile. Use a fresh working directory outside the Skill.
+
+```bash
+python scripts/predict_memory.py review-graph --model-graph draft.json --plan plan.json --facts facts.json --evidence-root INPUT --out checklist.json
+```
+
+The agent reads source and repairs a separate working copy. Check every `sites` entry, including the members of repeated groups. Trace actual shapes, precision, storage ownership, saved activations and release points, plus missed operations outside the checklist. Keep unsupported branches in `unknown_items`. Never tune a graph to a measurement. If extraction was rejected, build a graph from the underlying source and use it as the first draft.
+
+Compare the entire entry with the graph even if the signature selects a submodule. For `missing_wrapper/` items, check the input producer, branch guard, wrapper registrations and any prefetch that survives the branch. Restore active modules before regenerating the worksheet. For a remaining gap use `inactive` only with evidence that this workload bypasses the module, or `unresolved` when activity is unknown. A general `checked` decision cannot clear a missing module. Include the launcher configuration in the indexed sources when it changes the active path.
+
+```bash
+python scripts/predict_memory.py review-graph --draft draft.json --model-graph revised.json --plan plan.json --facts facts.json --evidence-root INPUT --out final-checks.json
+python scripts/predict_memory.py review-graph --draft draft.json --model-graph revised.json --plan plan.json --facts facts.json --evidence-root INPUT --decisions final-checks.json --out reviewed.json
+```
+
+Between the commands, fill only `decisions` in `final-checks.json`. For each item set `status` to `checked` or `unresolved`, give a specific `note` and cite `sources` as a list of indexed relative paths with one-based lines, e.g. `["model.py:28"]`. Explain each change from the original draft. Cite the nearest known caller when the callee is unavailable and explain the missing information. A source-line check establishes traceability only. Use `reviewed.json` with the same plan and facts, `--require-graph-review` and the normal framework checks. Inspect `framework_profile.audit.graph_review` and `unknown_items`. Keep draft, revisions, evidence and sealed prediction together. A changed candidate needs review of the affected paths before recommendation.
+
 ## 1. Inspecting Source Offline (`inspect-source`)
+
+For supported text decoders, pass this signature to `extract-graph`, `predict` or `search` with `--model-source` and `--model-config`. Replace the example dimensions and flags with the training requirements.
+
+```json
+{
+  "architecture": "decoder",
+  "weight_dtype": "bf16",
+  "inputs": {"input_ids": {"dtype": "int64", "shape": [1, 512]}},
+  "checkpoint": true,
+  "attention": "eager",
+  "loss": "cross_entropy",
+  "release_logits_before_backward": true
+}
+```
+
+`--train-script` binds construction and external heads. Use `--config-section`, `--base-model-config`, `--config-source` and repeated `--module-source` for nested configs, overrides and factory definitions. Framework facts still need their own indexed inputs. The decoder graph includes the external aligned token loss when requested. Retain the raw JSON so symbolic batch and sequence dimensions survive candidate changes. Confirm whether the trainer retains logits, uses shifted labels, or computes a tiled loss. Check the `flash` or `eager` choice, `tp_scope` (`all` or `mlp`), `host_ngram` and layer checkpoint boundaries with source.
+
+Inspect `decoder_forward_sites`, all parameter owners and the separate attention and feed-forward paths. The reader recognizes structural patterns and does not execute target code. It assumes no KV cache and a text-only path. Inspect rotary, mask and packing temporaries. Aggregated `custom_op` nodes for routing, gated delta, indexers, hyper-connections or grouped attention require review of their saved tensors and backward scratch. For a rejected or ambiguous path, obtain the missing implementation before declaring coverage.
 
 Try `extract-graph --model-source model.py --model-config config.json --signature signature.json --out graph.json` first. The signature supplies the entry class, weight dtype and named input shapes and dtypes. For direct `predict --model-source`, also specify the external training loss in the signature. Check the emitted parameter names, folded guards and helper calls in manifest notes.
 

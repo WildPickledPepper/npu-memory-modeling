@@ -288,6 +288,42 @@ def flat_groups(manifest, plan, facts, notes):
     return manifest, plan, owners
 
 
+def bind_nested_groups(manifest, plan, facts, notes):
+    """Split a coarse generated group only where indexed registrations identify child owners."""
+    source = (facts or {}).get("derived", {}).get("execution:lifecycle", {}).get("value", {})
+    patterns = source.get("patterns", ())
+    if (plan.framework_profile != "pytorch_2.10_fsdp2" or not patterns
+            or not any(n.startswith("decoder_forward_sites=") for n in manifest.notes)):
+        return manifest
+    rules = []
+    for child in patterns:
+        parents = [p for p in patterns if child.startswith(p + ".")]
+        if parents:
+            parent = min(parents, key=len)
+            path = r"\.".join(r"\d+" if part == "{*}" else re.escape(part) for part in child.split("."))
+            rules.append((re.compile(path + r"\."), len(parent.split("."))))
+    if not rules:
+        return manifest
+
+    def suffix(p):
+        return max((".".join(p.name.split(".")[start:len(match[0].strip(".").split("."))])
+                    for rx, start in rules if (match := rx.match(p.name))), key=len, default="")
+
+    coarse = {p.module_group for p in manifest.parameters if not p.host_only and not p.tied_to and not suffix(p)}
+    moves = {p.name: f"{p.module_group}.{key}" for p in manifest.parameters
+             if not p.host_only and not p.tied_to and p.module_group in coarse and (key := suffix(p))}
+    if not moves:
+        return manifest
+    if (plan.wrap_units or plan.pp_stage_groups or plan.unit_reduce_dtypes
+            or set(moves.values()).intersection(manifest.module_groups())):
+        raise UnmodeledConfiguration("Review nested framework registrations against explicit group bindings")
+    params = tuple(replace(p, module_group=moves.get(p.tied_to or p.name, p.module_group))
+                   for p in manifest.parameters)
+    notes.append(f"Split {len(set(moves.values()))} registered child groups. "
+                 "Check nested hook timing within the enclosing computation block.")
+    return replace(manifest, parameters=params)
+
+
 def bind_flat_graph(graph, plan, facts, notes):
     manifest, plan, owners = flat_groups(graph.manifest, plan, facts, notes)
     if not owners:

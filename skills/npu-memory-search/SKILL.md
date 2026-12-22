@@ -20,6 +20,8 @@ description: >-
 
 ## 选择入口
 
+自动图是草稿。Agent 先按[建图复核流程](../npu-memory-modeling/references/source_to_graph_guide.md#agent-review)检查源码，修正缺失算子、张量生命周期和分片布局，再把 `--model-graph reviewed.json --require-graph-review`、同一份 `--plan`、`--facts` 和 `--evidence-root` 交给搜索器。只用自动图试算时明确标作初筛。检查入选方案各进程的 `source_events` 和 `prediction_pending`。若出现 `recheck_candidate`，复核发生变化的执行路径，用候选实际图、计划与对应证据重新预测。修订影响排名或容量时重新搜索。无法核实的关键分支保留风险说明。
+
 **通用模型。** 用[预测 Skill](../npu-memory-modeling/SKILL.md)核对模型、训练框架和后端。优先利用已有源码和全局计算图，按[构图指南](../npu-memory-modeling/references/source_to_graph_guide.md)补齐复杂模型。用户无需手工准备各并行拓扑的图。下面用仓库内的 MoE 图演示[通用搜索](./scripts/search_config.py)。
 
 ```bash

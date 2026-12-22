@@ -247,7 +247,7 @@ def _tile_loss(graph, tile):
     if (proj.op != "linear" or len(proj.params) != 1 or len(proj.inputs) != 1 or proj.attrs
             or ce.op != "cross_entropy" or not loss.is_loss_block or len(ce.inputs) != 2
             or proj.outputs != (ce.inputs[0],) or ce.attrs.get("upcast_dtype", "fp32") != "fp32"
-            or set(ce.attrs) - {"upcast_dtype", "release_logits_before_backward"}):
+            or set(ce.attrs) - {"upcast_dtype", "release_logits_before_backward", "vocab_parallel"}):
         raise ValueError("Chunked CE requires a bias-free head and plain FP32 cross entropy")
     node = OpNode(ce.id, "chunked_cross_entropy", (proj.inputs[0], ce.inputs[1]), ce.outputs,
                   params=proj.params, attrs={"tile_tokens": tile, "dual_dw_buffer": True}, phase=ce.phase)

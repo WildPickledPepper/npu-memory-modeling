@@ -1,0 +1,8 @@
+id,mode,cards,rank,physical_device,step,baseline_B,reviewed_B,phase,trigger,review_status,missing_wrappers,unresolved,bundle_sha256,snapshot_step3_B,baseline_error_pct,reviewed_error_pct
+54,s1_fsdp4_offload_baseline,4,0,4,3,9529475328,9658602280,backward,log_softmax.backward,reviewed,0,0,0b40998b126bab96bf4d5bbe1c79f3aa2c6747a7f36881f6d62ea5109183f9ab,9742150208,-2.183038,-0.857592
+55,s2_fsdp4_fine_prefetch,4,0,4,3,9529475328,9522279208,backward,log_softmax.backward,reviewed,0,0,9bf616a5e834854497d433c9f830bcace4bd81e61461eceb9db1b390c33085f6,10759268928,-11.430085,-11.496968
+56,s3_hsdp2x2_offload,4,0,4,3,25259234816,26152377336,backward,fsdp.foreach_reduce.embed_tokens.to_dtype,reviewed,0,0,0f2039aff38e5159c368ac348a2edd67842928d0c5d74c92dda8c0c905ab17f9,26284838704,-3.901884,-0.503946
+57,s4_ep4_all2all_offload,4,0,4,3,9529475328,8642044856,backward,log_softmax.backward,reviewed,0,0,47c685533b86434edbd879189b570c47f484c4e88b6f3c7f3d160b70f75631eb,9742155328,-2.18309,-11.29227
+58,s6_fsdp4_mbs2_ga4_chunkloss,4,0,4,3,8879314692,8489293572,backward,lm_head.cce.backward,reviewed_with_gaps,0,9,227120320195f2443a2d683620f2a06948333440b08f47435c4b3dff75be828c,8899741344,-0.22952,-4.611907
+59,s7b_npu_fullparam_40L_chunkloss,4,0,4,3,25266117376,26159259896,backward,fsdp.foreach_reduce.embed_tokens.to_dtype,reviewed_with_gaps,0,4,b2b2f5105fad24082f6f8934c4fb4629adbb14d41d65b120cd848f94f1d94913,26545040320,-4.817936,-1.453305
+60,s5_seq4k_chunkloss_actoffload,4,0,4,3,6102424448,5858461864,backward,layer.1.expert.gate_up_proj.backward,reviewed,0,0,e99c0d52cd62c35c1b60bff82a607167a3185d55530fe76edf42f3edc373e77f,6606089024,-7.624247,-11.317243

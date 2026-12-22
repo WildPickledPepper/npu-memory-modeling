@@ -16,8 +16,26 @@ from .ir import ModelGraphBuilder, ModelGraphSpec
 from .schema import normalize_dtype
 
 
-def graph_from_source(path: Path, signature: dict, *, model_config: Path | None = None,
-                      config_section: str | None = None, config_source: Path | None = None) -> ModelGraphSpec:
+def symbolic_graph_from_source(path, signature, *, model_config=None, config_section=None,
+                               config_source=None, trainer=None, base_model_config=None, module_sources=()):
+    if not isinstance(signature, dict):
+        raise ValueError("Expected an input signature object")
+    if signature.get("architecture") == "decoder":
+        from .decoder_graph import decoder_graph
+        return decoder_graph(path, signature, model_config=model_config, config_section=config_section,
+                             config_source=config_source, trainer=trainer, base_model_config=base_model_config,
+                             module_sources=module_sources)
+    if trainer or base_model_config or module_sources or "architecture" in signature:
+        raise ValueError("Extended source bindings require architecture=decoder")
+    return _module_graph(path, signature, model_config=model_config, config_section=config_section,
+                         config_source=config_source).to_dict()
+
+
+def graph_from_source(path: Path, signature: dict, **options) -> ModelGraphSpec:
+    return ModelGraphSpec.from_dict(symbolic_graph_from_source(path, signature, **options))
+
+
+def _module_graph(path, signature, *, model_config=None, config_section=None, config_source=None):
     """Build an executable graph or stop at the first unsupported expression."""
     content = read_complete(path)
     tree = ast.parse(content)

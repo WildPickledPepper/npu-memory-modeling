@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from .ast_graph import graph_from_source
+from .ast_graph import symbolic_graph_from_source
 from .config import TrainingPlan
 from .engine import run_prediction
 from .facts import apply_facts, extract_facts, verify_facts
@@ -58,13 +58,22 @@ def _model_config_args(command):
     command.add_argument("--config-section", help="Explicit nested model configuration, e.g. text_config")
 
 
-def _source_graph(args, signature):
-    return graph_from_source(args.model_source, signature, model_config=args.model_config,
-                             config_section=args.config_section, config_source=args.config_source)
+def _decoder_args(command):
+    command.add_argument("--base-model-config", type=Path, help="Base JSON before decoder overrides")
+    command.add_argument("--module-source", type=Path, action="append", default=[], help="Decoder factory source")
+    command.add_argument("--train-script", type=Path, help="Source for decoder construction and head selection")
+
+
+def _source_args(args):
+    return dict(model_config=args.model_config, config_section=args.config_section, config_source=args.config_source,
+                base_model_config=args.base_model_config, trainer=args.train_script, module_sources=args.module_source)
 
 
 def _model_input(command):
     _model_config_args(command)
+    _decoder_args(command)
+    command.add_argument("--require-graph-review", action="store_true",
+                         help="Require an agent-reviewed base graph with matching evidence")
     source = command.add_mutually_exclusive_group(required=True)
     source.add_argument("--model-graph", type=Path, help="Global model IR, with symbolic B for batch search")
     source.add_argument("--model-source", type=Path, help="Supported torch.nn source, read without importing")
@@ -73,9 +82,12 @@ def _model_input(command):
 
 def _model_graph(args):
     if args.model_graph:
-        if args.signature:
+        if args.signature or args.train_script or args.module_source or args.base_model_config:
             raise ValueError("--signature requires --model-source")
-        return _read(args.model_graph)
+        graph = _read(args.model_graph)
+        if args.require_graph_review and "agent_review" not in graph:
+            raise ValueError("Run review-graph and supply its bound output")
+        return graph
     return _training_source_context(args).graph
 
 
@@ -84,8 +96,7 @@ def _training_source_context(args):
     if not args.signature:
         raise ValueError("--model-source requires --signature with a loss")
     return prepare_prediction_context(
-        model_source=args.model_source, signature=_read(args.signature), model_config=args.model_config,
-        config_source=args.config_source, config_section=args.config_section)
+        model_source=args.model_source, signature=_read(args.signature), **_source_args(args))
 
 
 def main(argv=None, *, include_benchmarks=True) -> int:
@@ -117,11 +128,22 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     p_facts.add_argument("--source", action="append", default=[], help="Framework source relative to evidence root")
     p_facts.add_argument("--evidence-root", type=Path, default=Path.cwd())
     p_facts.add_argument("--out", type=Path, required=True)
-    p_graph = sub.add_parser("extract-graph", help="Lower supported straight-line torch.nn models without import")
+    p_graph = sub.add_parser("extract-graph", help="Lower supported modules and text decoders without import")
     _model_config_args(p_graph)
+    _decoder_args(p_graph)
     p_graph.add_argument("--model-source", type=Path, required=True)
     p_graph.add_argument("--signature", type=Path, required=True)
     p_graph.add_argument("--out", type=Path, required=True)
+    p_graph.add_argument("--training", action="store_true", help="Include the signature's external loss")
+    p_review = sub.add_parser("review-graph", help="Prepare or bind a source review of the actual symbolic graph")
+    p_review.add_argument("--model-graph", type=Path, required=True)
+    p_review.add_argument("--draft", type=Path, help="Original graph before agent edits")
+    p_review.add_argument("--decisions", type=Path, help="Completed worksheet. Omit to generate a new worksheet.")
+    p_review.add_argument("--plan", type=Path, required=True)
+    p_review.add_argument("--runtime-spec", type=Path)
+    p_review.add_argument("--facts", type=Path, required=True)
+    p_review.add_argument("--evidence-root", type=Path, required=True)
+    p_review.add_argument("--out", type=Path, required=True)
 
     p_ext = sub.add_parser("extract-safetensors", help="Build a ModelManifest JSON from safetensors headers")
     p_ext.add_argument("--weights-dir", type=Path, required=True)
@@ -231,6 +253,8 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         p_pub.add_argument("--cache-dir", type=Path, default=None)
 
     args = parser.parse_args(argv)
+    if getattr(args, "require_graph_review", False) and not args.model_graph:
+        parser.error("--require-graph-review requires the bound --model-graph")
     if getattr(args, "config_source", None) and not args.model_config:
         parser.error("--config-source requires --model-config")
     if getattr(args, "config_section", None) is not None and not args.model_config:
@@ -319,12 +343,13 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         print(json.dumps(record, indent=2))
         return 1 if "error" in record else 0
 
-    if args.cmd in ("extract-facts", "extract-graph", "inspect-framework", "check-framework", "source-window",
+    if args.cmd in ("extract-facts", "extract-graph", "review-graph", "inspect-framework", "check-framework", "source-window",
                     "bind-review", "predict", "static", "sensitivity"):
         try:
             if args.cmd == "extract-graph":
-                graph = _source_graph(args, _read(args.signature))
-                _write_new(args.out, graph.to_dict())
+                graph = (_training_source_context(args).graph if args.training else
+                         symbolic_graph_from_source(args.model_source, _read(args.signature), **_source_args(args)))
+                _write_new(args.out, graph)
                 return 0
             path = getattr(args, "facts", None)
             root = args.evidence_root or (path.parent if path else Path.cwd())
@@ -354,6 +379,16 @@ def main(argv=None, *, include_benchmarks=True) -> int:
                     print(json.dumps({"locked": facts["locked"], "review": facts["review"]}, indent=2))
                     return 0
             plan = _load_plan_with_runtime_spec(args.plan, args.runtime_spec, facts)
+            if args.cmd == "review-graph":
+                from .graph_review import review_graph
+                from .prediction import prepare_prediction_context
+                graph = _read(args.model_graph)
+                context = prepare_prediction_context(graph, plan, facts=facts, evidence_root=root)
+                output = review_graph(graph, context.plan, facts, root,
+                                      draft=_read(args.draft) if args.draft else None,
+                                      decisions=_read(args.decisions) if args.decisions else None)
+                _write_new(args.out, output)
+                return 0
             if args.cmd == "inspect-framework":
                 template = inspect_framework(plan, root, list(dict.fromkeys([*(facts or {}).get("files", {}), *args.source])))
                 _write_new(args.out, template)
@@ -471,8 +506,9 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     if args.cmd == "static":
         manifest = ModelManifest.from_json(args.model_graph)
         from .execution_policy import resolve_execution
-        from .source_placement import flat_groups
+        from .source_placement import bind_nested_groups, flat_groups
         notes = []
+        manifest = bind_nested_groups(manifest, plan, facts, notes)
         manifest, plan, _ = flat_groups(manifest, plan, facts, notes)
         plan = resolve_execution(plan, manifest, facts, root, notes)
         ledger = compute_static_ledger(manifest, plan)

@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .config import TrainingPlan
 from .execution_policy import resolve_execution
-from .source_placement import bind_flat_graph
+from .source_placement import bind_flat_graph, bind_nested_groups
 from .mesh import resolve_mesh
 from .parallel import lower_parallel
 from .review import review_inputs
@@ -497,6 +497,13 @@ def _prepare_simulation(graph_spec, plan, *, framework_spec=None, facts=None,
     framework_spec = deepcopy(framework_spec)
     graph_spec = _graph_with_contract(graph_spec, plan, facts)
     audit = review_inputs(graph_spec, plan, framework_spec, facts, evidence_root, source_lookup, report_profile)
+    if framework_spec is None:
+        manifest = bind_nested_groups(graph_spec.manifest, plan, facts, audit["assumptions"])
+        if manifest is not graph_spec.manifest:
+            from dataclasses import replace
+            graph_spec = replace(graph_spec, manifest=manifest)
+            from .framework_spec import _digest
+            audit["graph"]["effective_graph_sha256"] = _digest(graph_spec.to_dict())
     audit["purpose"] = "diagnostic"
     graph_spec, plan = bind_flat_graph(graph_spec, plan, facts, audit["assumptions"])
     if plan.fsdp_root_unit:

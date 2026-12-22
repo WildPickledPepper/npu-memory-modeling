@@ -386,6 +386,9 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
         request["sources"].extend(cfg.get(field) or [])
     request["sources"] = list(dict.fromkeys(request["sources"]))
     environment = {}
+    if not env_profiles and cfg.get("env_profile"):
+        review.append(f"Unbound env_profile={cfg['env_profile']!r}. Supply --env-profiles to resolve "
+                      "version-specific framework and device rules before accepting this estimate.")
     if env_profiles:
         request["env_profiles"] = env_profiles
         profiles = json.loads(read(env_profiles))
