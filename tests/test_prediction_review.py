@@ -133,6 +133,33 @@ def test_grouped_workspace_total_includes_transpose():
         assert replay.event_table[i]["alloc_bytes"] - base.event_table[i]["alloc_bytes"] == 8192 - 16 * 32 * 2
 
 
+def test_matmul_workspace_queries_follow_backward_lifetimes():
+    from mempred.matmul_workspace import linear_backward_workspace
+    graph, plan = model()
+    before = run_prediction(graph, plan, hardware_profile=DEVICE)
+    site = next(v for v in before.framework_profile["audit"]["peak_impact"]
+                if v["name"] == "project.backward.op_workspace")
+    calls = []
+
+    def query(a, b, transpose, dtype, math_type):
+        calls.append((a, b, transpose, dtype, math_type))
+        return 4096 if transpose else 512
+
+    sig = site["signature"]
+    record = linear_backward_workspace(sig, query, math_type=0)
+    assert calls == [([16, 32], [16, 16], True, "bf16", 0), ([2, 8, 16], [16, 32], False, "bf16", 0)]
+    assert record["bytes"] == 4096 - 2 * 8 * 32 * 2
+    after = run_prediction(graph, plan, hardware_profile=dict(DEVICE, workspaces=[record]))
+    for event in site["events"]:
+        a, b = before.event_table[event], after.event_table[event]
+        assert b["peak_bytes"] - a["peak_bytes"] == record["bytes"]
+        assert a["after_bytes"] == b["after_bytes"]
+    assert linear_backward_workspace(dict(sig, input_grad=False), query, math_type=0)["bytes"] == 4096
+    for patch in (dict(layout="unspecified"), dict(cann=None), dict(dispatch="acl_op")):
+        with pytest.raises(ValueError):
+            linear_backward_workspace(dict(sig, **patch), query, math_type=0)
+
+
 def test_incomplete_workspace_and_custom_runtime_are_disclosed():
     graph, plan = model()
     graph.blocks[0].ops[0].attrs.pop("layout")

@@ -1,5 +1,5 @@
 {
-  "SKILL.md": "87a05ec612f3728ada9a72bf16308fdeee9561dae86f334d6b5374a9bb3e0aea",
+  "SKILL.md": "f5cd7f06b45cca95ad4a7809c51eeace839d0a5025fdecf068ec85fbfe17b4d1",
   "agents/openai.yaml": "447e331d3a468325639a4fb5ba29be635bec4fa574d0a31ea0837e911330b3cf",
   "examples/custom_runtime_spec_example.json": "3b8da40d6de6ec2872fbea28a1a59a2ba2611f52630b86da2bbcb1b747c25244",
   "examples/deepseek_mla_moe_4l_graph.json": "693f4896f1da37925b236dc9c5b7932a2a278722d54dd7ba94309a0b23b11ef3",
@@ -7,7 +7,7 @@
   "examples/demo_plan.json": "9e5c927a356207689bcfca1d5126503f94107f454faeb020a92c436ce2451cf0",
   "examples/demo_train_args.json": "9aa82cd9f35a42fc978ab09f6c51fdbbae74888ae5d3a6b860d78acca81d957a",
   "examples/demo_trainer.py": "0cca5bfd1a3b0d228bd2a78d9a1dceb8188abd7920f78b758f4279541b8230ef",
-  "examples/qwen25_0.5b_graph.json": "3a8d7b9b275a9d2e737d2ee9709210b235c22dba8396bb4dd303a853480a47a1",
+  "examples/qwen25_0.5b_graph.json": "fab8cdfe6e5f29e58779d06de2835823fad377b5c6efa6225cf38cb42bd5c2d3",
   "examples/qwen3_32b_config.json": "52817940d3fcb6c5fd3b0de0db3c56c46544938c3fb9e7cd541c82ab2b2d8bc8",
   "examples/resnet50_graph.json": "8f1ad2d25da4ab2a88e4e30f2c64196c1a859d72f8155a2d265868ec962f834c",
   "examples/resnet50_plan.json": "2eb3beb1c0ee83f3607f5ac72ef64d37be5cb5af4de8d1caf30880c9f2727ae3",
@@ -16,8 +16,8 @@
   "references/fact_pipeline.md": "17a6fd4048563b178ec86316de6fdef5cceabebc3c3f08e9cf04bb5597ddba9a",
   "references/framework_profiles.md": "701ff3e04e8a94660a07b7cd4b856cf3388deecc8d4f4bb42263b2230393632d",
   "references/framework_program.md": "e58b51908dc85973156eb16f2de709b4e630fee97428ac557b493d2a5a894e2b",
-  "references/schema_and_fields.md": "43835678a8be4587c4501670cff38a7a6421a57a34bba63df7fe7370c78391d1",
-  "references/source_to_graph_guide.md": "22c5af207fe52c6b80e89e693b81ad09c0cd88c5190b641acf7a44819535b346",
+  "references/schema_and_fields.md": "501d1b50c9cb457008a6fb8350d23681b17913429135b260ca700c6b3b36704b",
+  "references/source_to_graph_guide.md": "f13288952a6eddca5f26b5bebc7c161e32c9a88d99abb7c5b41750b6ee44cee5",
   "scripts/predict_memory.py": "11f70d3f9fd999375fb201d77de096e50126110b978a0a036652b13a329a32cc",
   "scripts/search_qwen3.py": "86b7303494c727062e25dbbb2c2d1035dd4c90a9a9f1227881f9041d50c9c2d4",
   "scripts/train_qwen3.py": "579086f9e261c5032edd5722b0f57dc7f74fa340acad5c588bd241368eeb4293"

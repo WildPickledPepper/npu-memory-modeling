@@ -13,7 +13,8 @@ from .ir import ModelGraphSpec
 from .model_config import config_subtree, overlay_config, read_model_config
 from .schema import normalize_dtype
 from .source_inspect import inspect_modeling_source
-from .source_integrity import read_complete
+from .source_integrity import active_tree, read_complete, source_tree
+from .decoder_source import IMPLEMENTATIONS, eager_scale_site, expert_sites, rotary_width, sparse_sites
 
 
 def _positive(n, key):
@@ -23,7 +24,7 @@ def _positive(n, key):
 
 
 def _methods(path):
-    for cls in ast.parse(read_complete(path)).body:
+    for cls in active_tree(read_complete(path)).body:
         if isinstance(cls, ast.ClassDef) and "Vision" not in cls.name:
             for fn in cls.body:
                 if isinstance(fn, ast.FunctionDef) and fn.name == "forward":
@@ -38,7 +39,7 @@ def _calls(fn):
 
 def _vocab_layout(path, sig):
     """Recognize the factory head and its default gather policy in the same constructor."""
-    constructors = [f for c in ast.parse(read_complete(path)).body if isinstance(c, ast.ClassDef)
+    constructors = [f for c in active_tree(read_complete(path)).body if isinstance(c, ast.ClassDef)
                     for f in c.body if getattr(f, "name", "") == "__init__"
                     and any(isinstance(n, ast.Attribute) and ast.unparse(n) == "self.output_layer"
                             for n in ast.walk(f))]
@@ -175,7 +176,7 @@ def _sites(path, modules, factory, params, signature):
 
 def _buffer_names(path):
     names = set()
-    for cls in ast.parse(read_complete(path)).body:
+    for cls in active_tree(read_complete(path)).body:
         if not isinstance(cls, ast.ClassDef) or "Vision" in cls.name:
             continue
         for n in ast.walk(cls):
@@ -188,6 +189,43 @@ def _buffer_names(path):
     return names
 
 
+def _eager_mixer(path, cfg):
+    """Require both the selected implementation and its grouped eager body."""
+    if (cfg.get("qhc_implementation", "eager") != "eager"
+            or cfg.get("rmsnorm_implementation", "eager") != "eager"
+            or cfg.get("qhc_residual_injection", "eager") != "eager"):
+        return False
+    from .source_storage import _implementation
+    tree = active_tree(read_complete(path))
+    if not {"mix", "upcast"} <= _implementation(tree)[0]:
+        return False
+    for _, fn in _methods(path):
+        calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)]
+        names = {ast.unparse(n.func) for n in calls}
+        if ({"self.hc_norm", "self.input_mix_weight_up", "self.input_mix_weight_down",
+             "self.block_inject_weight", "F.silu", "torch.sigmoid"} <= names
+                and any(isinstance(n.func, ast.Attribute) and n.func.attr == "mean" and
+                        any(k.arg == "dim" and ast.unparse(k.value) == "-2" for k in n.keywords)
+                        for n in calls)):
+            if "qhc_implementation" not in cfg and any(isinstance(n, ast.Attribute)
+                    and n.attr == "qhc_implementation" for n in ast.walk(fn)):
+                return False
+            for cls in tree.body:
+                if not isinstance(cls, ast.ClassDef) or not cls.name.endswith("DecoderLayer"):
+                    continue
+                for method in cls.body:
+                    if not isinstance(method, ast.FunctionDef) or method.name not in ("forward", "_inject"):
+                        continue
+                    for v in ast.walk(method):
+                        if (isinstance(v, ast.BinOp) and isinstance(v.op, ast.Mult)
+                                and all(isinstance(t, ast.Call) and isinstance(t.func, ast.Attribute)
+                                        and t.func.attr == "unsqueeze" and len(t.args) == 1
+                                        and ast.unparse(t.args[0]) == axis
+                                        for t, axis in ((v.left, "-2"), (v.right, "-1")))):
+                            return True
+    return False
+
+
 class _Decoder:
     def __init__(self, cfg, inventory, sig, dims, frozen):
         self.cfg, self.sig, self.dims = cfg, sig, dims
@@ -195,6 +233,13 @@ class _Decoder:
         self.params = inventory["parameters"]
         self.factory = inventory["layout"] == "decoder_factories"
         self.parallel_output = False
+        self.eager_mixer = False
+        self.shared_before, self.router_method, self.sparse = set(), None, {}
+        self.scale_site = None
+        self.delta_contract = None
+        self.ngram = False
+        self.grouped = dict(sliding=set(), hash=set(), mix=False)
+        self.image = self.vision_cfg = None
         self.frozen = frozen
         self.blocks, self.weights, self.buffers = [], {}, []
         self.unknown = list(inventory["assumptions"]) + list(inventory["review"])
@@ -275,16 +320,24 @@ class _Decoder:
     def attention(self, prefix, x):
         n, kv = self.n, self.dims["KV_H"]
         gate = None
+        query_residual = None
         p = prefix + ("self_attention." if self.factory else "self_attn.")
         if prefix + "linear_attn.in_proj_qkv.weight" in self.params:
             p = prefix + "linear_attn."
             inputs = [self.linear(p, "in_proj_" + k, x) for k in ("qkv", "z", "b", "a")]
+            if self.delta_contract:
+                from .delta_scan import lower
+                y = lower(self, p, inputs, self.delta_contract)
+                return self.linear(p, "out_proj", y)
             rest = [k for k in self.params if k.startswith(p) and k not in self.used and ".out_proj." not in k]
             self.unknown.append("Gated delta rule groups convolution, recurrent state and gated norm. "
                                 "Chunk intermediates and backward scratch are unresolved.")
             y = self.custom("gated_delta", inputs, ["B", "S", self.width(p + "in_proj_z")], rest)
             return self.linear(p, "out_proj", y)
         if p + "sinks" in self.params:
+            if self.layer_index in self.grouped["sliding"] and self.sig.get("attention", "eager") == "eager":
+                from .grouped_decoder import attention
+                return attention(self, p, x)
             self.unknown.append("Grouped low-rank attention with sinks is aggregate. Verify sparse attention storage.")
             return self.custom("grouped_attention", [x], ["B", "S", self.h],
                                [k for k in self.params if k.startswith(p)])
@@ -300,6 +353,7 @@ class _Decoder:
         elif p + "kv_a_proj_with_mqa.weight" in self.params:
             if p + "q_a_proj.weight" in self.params:
                 query = self.norm(p + "q_a_layernorm", self.linear(p, "q_a_proj", x))
+                query_residual = query
                 query = self.linear(p, "q_b_proj", query)
                 dq = self.width(p + "q_b_proj")
             else:
@@ -313,8 +367,16 @@ class _Decoder:
             if dq % n or self.width(p + "kv_b_proj") != dq + (vd - kd) * n:
                 raise ValueError("Inconsistent latent attention expansion")
             q = self.heads("q", query, n, dq // n)
-            k = self.custom("key_expand", [a, high], ["B", n, "S", dq // n], save=False)
-            v = self.heads("v", self.split("value", high, dq - n*kd, self.width(p+"kv_b_proj")), n, vd)
+            plain = dq // n - kd
+            if min(plain, kd, vd) <= 0:
+                raise ValueError("Check low-rank key/value head dimensions")
+            packed = self.heads("kv", high, n, plain + vd)
+            base_key = self.split("key_plain", packed, 0, plain)
+            v = self.split("value", packed, plain, plain + vd)
+            rope = self.heads("rope", self.split("key_rope", a, rank, rank + kd), 1, kd)
+            rope = self.emit("k_rotary", "scalar_pointwise", rope)
+            rope = self.emit("key_broadcast", "expand", rope, shape=["B", n, "S", kd])
+            k = self.emit("key_expand", "cat", base_key, rope, dim=-1)
             kv = n
             self.unknown.append("Latent attention uses packed views and a materialized expanded key.")
         else:
@@ -334,20 +396,42 @@ class _Decoder:
                 parts.append(self.heads(tag, y, count, width, norm if norm + ".weight" in self.params else None))
             q, k, v = parts
         indexer = [k for k in self.params if k.startswith(p + "indexer.")]
-        if indexer:
-            top = min(self.dims["S"], self.cfg.get("index_topk", self.dims["S"]))
-            idx = self.custom("indexer", [x], ["B", "S", top], indexer, save=False, dtype="int64", grad=False)
-            q = self.emit("index_mask", "scalar_pointwise", q, idx, identity_grad=True)
-            self.unknown.append("Indexer and sparse mask storage approximated with indices and dense attention.")
         q = self.emit("q_rotary", "scalar_pointwise", q)
-        k = self.emit("k_rotary", "scalar_pointwise", k)
-        if self.sig.get("attention", "eager") == "flash":
-            y = self.emit("flash", "flash_attention", q, k, v, num_heads=n)
+        if p + "kv_a_proj_with_mqa.weight" not in self.params:
+            k = self.emit("k_rotary", "scalar_pointwise", k)
+        mask = []
+        flash = self.sig.get("attention", "eager") == "flash"
+        if indexer:
+            flash = self.sparse.get("flash", flash)
+            top = self.sparse.get("width")
+            if top is None:
+                top = min(self.dims["S"], self.cfg.get("index_topk", self.dims["S"]))
+            args = [x]
+            if query_residual and any(k.endswith(".wq_b.weight") for k in indexer):
+                args.append(query_residual)
+            from .index_score import lower
+            idx = lower(self, p, args, indexer, top)
+            if idx is None:
+                idx = self.custom("indexer", args, ["B", "S", top], indexer, save=False,
+                                  dtype=self.sparse.get("dtype", "int64"), grad=False)
+            mask = [self.emit("index_mask", "index_mask", idx)]
+            self.unknown.append("Assume token indices, no KV cache and one dense bool mask shared across heads. "
+                                "Verify indexer score temporaries, block masks and sparse dispatch.")
+        if flash:
+            if indexer and self.sparse.get("flash"):
+                q, k, v = [self.emit(t + "_contiguous", "contiguous", value)
+                           for t, value in zip("qkv", (q, k, v))]
+                mask = [self.emit("blocked", "scalar_pointwise", *mask)]
+            y = self.emit("flash", "flash_attention", q, k, v, *mask, num_heads=n)
         else:
             if n != kv:
                 k, v = [self.emit(t + "_repeat", "repeat_kv", a, num_heads=n, num_kv_heads=kv)
                         for t, a in (("k", k), ("v", v))]
             score = self.emit("scores", "matmul", q, k, transpose_b=True)
+            if self.scale_site:
+                score = self.emit("scaled_scores", "scalar_pointwise", score, attention_scale=True)
+            if mask:
+                score = self.emit("masked_scores", "scalar_pointwise", score, *mask, identity_grad=True)
             probs = self.emit("probabilities", "softmax", score, upcast_dtype=None if self.factory else "fp32")
             if not self.factory:
                 probs = self.emit("probs_cast", "cast", probs, dtype="compute")
@@ -389,32 +473,127 @@ class _Decoder:
         if (top > e or h != self.h or e != self.width(p + router)
                 or self.params[w2]["shape"] != [e, h, width//2]):
             raise ValueError(f"Inconsistent expert dimensions at {p}")
+        shared_slots = [slot for slot in ("shared_expert", "shared_experts")
+                        if p + slot + ".down_proj.weight" in self.params]
+        early = {slot: self.dense(p + slot + ".", x) for slot in shared_slots if slot in self.shared_before}
         scores = self.linear(p, router, x)
-        rows = self.custom("route", [x, scores], [f"B*S*{top}", h])
+        # Represent the selected rows, routing weights and index storage independently.
+        # A grouped permutation and a per-expert loop need separate runtime review.
+        method = self.router_method or self.cfg.get("scoring_func")
+        if method is None:
+            self.unknown.append("Router scoring function unavailable. Assume softmax before top-k.")
+            method = "softmax"
+        table = self.layer_index in self.grouped["hash"] and method == "sqrtsoftplus"
+        if table:
+            self.blocks[-1]["inputs"].append("input_ids")
+            indices = self.emit("route_indices", "lookup_ids", "input_ids", top=top)
+            self.ops[-1]["buffers"] = [p + "gate.tid2eid"]
+            scores = self.emit("router_scores", "sqrt_softplus", scores)
+            weights = self.emit("selected_weights", "gather_last", scores, indices)
+            weights = self.emit("normalized_weights", "divide_sum", weights, dim=-1)
+            weights = self.emit("route_weights", "scalar_pointwise", weights)
+            rows = self.emit("route", "gather_rows", x, indices)
+            self.unknown.append("Hash routing uses the token-to-expert table. Verify scoring precision and scale.")
+        elif method in ("sigmoid", "softmax"):
+            fp = self.emit("router_fp32", "cast", scores, dtype="fp32")
+            probs = self.emit("router_probs", method, fp)
+            weights = self.emit("route_weights", "topk", probs, k=top)
+            indices = self.group + ".route_indices"
+            self.ops[-1]["outputs"].append(indices)
+            rows = self.emit("route", "gather_rows", x, indices)
+            self.unknown.append("Verify router activation, normalization, selection order, index dtype "
+                                "and whether a fused permutation reuses the weighted output.")
+        else:
+            rows = self.custom("route", [x, scores], [f"B*S*{top}", h])
         rows = self.emit("dispatch", "ep_all_to_all", rows, direction="dispatch")
         y = self.emit("expert.gate_up_proj", "grouped_matmul", rows, params=[w1], out_dim=width,
                       top_k=top, already_routed=True)
         y = self.emit("expert.swiglu", "silu_mul", *self.halves(y, width, "expert"))
         y = self.emit("expert.down_proj", "grouped_matmul", y, params=[w2], out_dim=h)
         y = self.emit("combine", "ep_all_to_all", y, direction="combine")
-        y = self.custom("weighted_sum", [y, scores], ["B", "S", h])
-        for slot in ("shared_expert", "shared_experts"):
-            if p + slot + ".down_proj.weight" in self.params:
-                shared = self.dense(p + slot + ".", x)
-                if p + "shared_expert_gate.weight" in self.params:
-                    prob = self.emit("shared_sigmoid", "sigmoid", self.linear(p, "shared_expert_gate", x))
-                    shared = self.emit("shared_mul", "mul", shared, prob)
-                y = self.emit("shared_add", "add", shared, y)
+        if table or method in ("sigmoid", "softmax"):
+            rows = self.emit("route_view", "view", y, shape=["B", "S", top, h])
+            scale = self.emit("route_cast", "cast", weights, dtype="compute")
+            scale = self.emit("route_scale", "view", scale, shape=["B", "S", top, 1])
+            weighted = self.emit("weighted_rows", "mul", rows, scale)
+            y = self.emit("weighted_sum", "sum_dim", weighted, dim=2)
+        else:
+            y = self.custom("weighted_sum", [y, scores], ["B", "S", h])
+        for slot in shared_slots:
+            shared = early.get(slot) or self.dense(p + slot + ".", x)
+            if p + "shared_expert_gate.weight" in self.params:
+                prob = self.emit("shared_sigmoid", "sigmoid", self.linear(p, "shared_expert_gate", x))
+                shared = self.emit("shared_mul", "mul", shared, prob)
+            y = self.emit("shared_add", "add", shared, y)
         self.unknown.append("Expert routing assumes balanced dropless top-k and grouped execution. "
                             "Verify router scratch, expert skew, auxiliary loss and dispatch implementation.")
         return y
 
+    def mix(self, tag, x, weights, streams, inject=True):
+        if self.grouped["mix"]:
+            from .grouped_decoder import mix
+            result = mix(self, tag, x, weights, streams, inject)
+            if result:
+                return result
+        suffix = "hc_norm.weight"
+        bases = [w.removesuffix(suffix) for w in weights if w.endswith(suffix)]
+        if self.eager_mixer and len(bases) == 1:
+            base = bases[0]
+            slots = ["hc_norm", "input_mix_weight_down", "input_mix_weight_up"]
+            if inject:
+                slots.append("block_inject_weight")
+            if set(weights) == {base + slot + ".weight" for slot in slots}:
+                return self.grouped_mix(tag, x, base, streams, inject)
+        self.unknown.append("Hyper-connection mixing and injection use aggregate output shapes.")
+        return self.custom(tag, [x], ["B", "S", self.h], weights), None
+
+    def grouped_norm(self, tag, x, weight, streams):
+        grouped = ["B", "S", streams, self.h]
+        flat = ["B", "S", streams * self.h]
+
+        def op(key, kind, *args, **attrs):
+            return self.emit(tag + "." + key, kind, *args, **attrs)
+
+        fp = op("input_float", "cast", x, dtype="fp32")
+        g = op("groups", "view", fp, shape=grouped)
+        var = op("variance", "mean_last", op("square", "square", g))
+        inv = op("inverse", "rsqrt", op("eps", "scalar_pointwise", var, identity_grad=True))
+        norm = op("flatten", "view", op("norm", "mul", g, inv), shape=flat)
+        scaled = op("hc_norm", "weight_mul", norm, params=[weight])
+        return op("cast", "cast", scaled, dtype="compute")
+
+    def grouped_mix(self, tag, x, base, streams, inject):
+        grouped = ["B", "S", streams, self.h]
+
+        def op(key, kind, *args, **attrs):
+            return self.emit(tag + "." + key, kind, *args, **attrs)
+
+        def project(slot, value):
+            return self.linear(base, slot, value, tag + "." + slot)
+
+        z = self.grouped_norm(tag, x, base + "hc_norm.weight", streams)
+        down = op("scale", "scalar_pointwise", project("input_mix_weight_down", z))
+        up = project("input_mix_weight_up", op("silu", "silu", down))
+        gate = op("gate", "view", op("sigmoid", "sigmoid", up), shape=grouped)
+        product = op("product", "mul", gate, op("features", "view", z, shape=grouped))
+        mixed = self.emit(tag, "mean_dim", product, dim=-2)
+        if not inject:
+            return mixed, None
+        raw = op("inject_scale", "scalar_pointwise", project("block_inject_weight", z))
+        return mixed, op("injection", "scalar_pointwise", op("inject_gate", "sigmoid", raw))
+
     def layer(self, i, x, prefix, streams):
+        self.layer_index = i
         self.block(f"layer.{i}", x, self.sig.get("checkpoint", False))
         if any(k.startswith(prefix + "ple.") for k in self.params):
-            x = self.custom("ple", [x], ["B", "S", streams*self.h],
-                            [k for k in self.params if k.startswith(prefix + "ple.")])
-            self.unknown.append("PLE embedding, convolution and injection are aggregate. Check n-gram buffers.")
+            if self.ngram:
+                from .ngram import lower
+                branch = lower(self, prefix + "ple.", x, streams)
+            else:
+                branch = self.custom("ple", [x], ["B", "S", streams*self.h],
+                                     [k for k in self.params if k.startswith(prefix + "ple.")])
+                self.unknown.append("PLE embedding, convolution and injection are aggregate. Check n-gram buffers.")
+            x = self.emit("ple_residual", "add", x, branch)
         for part, fn, pre, post in (("attn", self.attention, "input_layernorm", "post_self_attn_layernorm"),
                                     ("mlp", self.mlp, "pre_mlp_layernorm" if self.factory else
                                      "post_attention_layernorm", "post_mlp_layernorm")):
@@ -422,14 +601,24 @@ class _Decoder:
             if streams > 1:
                 hc = (part + "_hyper_connection.", "attn_hc." if part == "attn" else "ffn_hc.")
                 weights = [k for k in self.params if k.startswith(tuple(prefix + a for a in hc))]
-                y = self.custom(part + "_mix", [x], ["B", "S", self.h], weights)
+                y, injection = self.mix(part + "_mix", x, weights, streams)
             if prefix + pre + ".weight" in self.params:
                 y = self.norm(prefix + pre, y)
             y = fn(prefix, y)
             if prefix + post + ".weight" in self.params:
                 y = self.norm(prefix + post, y)
             if streams > 1:
-                y = self.custom(part + "_inject", [y], ["B", "S", streams*self.h])
+                if isinstance(injection, tuple):
+                    from .grouped_decoder import inject
+                    x = inject(self, part, x, y, injection, streams)
+                    continue
+                if injection is None:
+                    y = self.custom(part + "_inject", [y], ["B", "S", streams*self.h])
+                else:
+                    features = self.emit(part + "_features", "reshape", y, shape=["B", "S", 1, self.h])
+                    gate = self.emit(part + "_gate", "view", injection, shape=["B", "S", streams, 1])
+                    product = self.emit(part + "_product", "mul", features, gate)
+                    y = self.emit(part + "_inject", "view", product, shape=["B", "S", streams*self.h])
             x = self.emit(part + "_residual", "add", x, y)
         return x
 
@@ -437,31 +626,47 @@ class _Decoder:
         embed = next(p for p in self.params if p.endswith(("embed_tokens.weight", "word_embeddings.weight")))
         root = embed.removesuffix("embed_tokens.weight") if not self.factory else "decoder."
         rotary = self.cfg.get("qk_rope_head_dim") or self.cfg.get("head_dim") or self.h // self.n
-        width = int(rotary * (self.cfg.get("partial_rotary_factor") or 1))
+        width = rotary_width(self.cfg, rotary)
         for key in sorted(buffer_names & {"inv_freq", "original_inv_freq"}):
             self.buffers.append(dict(name=root + "rotary_emb." + key, shape=[(width+1)//2],
                                      module_group="embed_tokens", dtype="fp32"))
-        if "e_score_correction_bias" in buffer_names:
+        if "e_score_correction_bias" in buffer_names or self.grouped["hash"]:
             for k, v in self.params.items():
                 if k.endswith(".mlp.gate.weight"):
+                    index = int(k.split(".layers.")[1].split(".")[0])
+                    if index in self.grouped["hash"]:
+                        self.buffers.append(dict(name=k.removesuffix("weight")+"tid2eid",
+                            module_group=f"layer.{index}", dtype="int64",
+                            shape=[self.dims["V"], self.cfg["num_experts_per_tok"]]))
+                        continue
+                    if "e_score_correction_bias" not in buffer_names:
+                        continue
                     self.buffers.append(dict(name=k.removesuffix("weight")+"e_score_correction_bias",
                         module_group="layer." + k.split(".layers.")[1].split(".")[0],
                         dtype="fp32", shape=[v["shape"][0]]))
         extra = buffer_names - {"inv_freq", "original_inv_freq", "e_score_correction_bias"}
+        if self.ngram:
+            extra -= {"layer_multipliers", "ngram_heads_vocab_sizes", "ngram_heads_offsets"}
         if extra:
             self.unknown.append(f"Verify additional or inactive registered buffers: {sorted(extra)}")
         self.block("embed_tokens", "input_ids")
         x = self.emit("embedding", "embedding", "input_ids", params=[embed])
+        inputs = [dict(name="input_ids", shape=["B", "S"], dtype=self.sig["inputs"]["input_ids"]["dtype"])]
+        if self.image:
+            from .vision_source import add_vision
+            x, pixels = add_vision(self, self.vision_cfg, self.image, x, root.removesuffix("language_model."))
+            inputs.append(pixels)
         streams = _positive(self.cfg.get("hc_count", self.cfg.get("hc_mult", 1)), "streams")
         if streams > 1:
-            x = self.custom("expand_streams", [x], ["B", "S", streams*self.h])
-            self.unknown.append("Hyper-connection mixing and injection use aggregate output shapes.")
+            x = self.emit("stream_axis", "view", x, shape=["B", "S", 1, "H"])
+            x = self.emit("stream_broadcast", "expand", x, shape=["B", "S", streams, "H"])
+            x = self.emit("expand_streams", "reshape", x, shape=["B", "S", streams*self.h])
         for i in range(self.dims["L"]):
             x = self.layer(i, x, root + f"layers.{i}.", streams)
         self.block("norm", x)
         if streams > 1:
-            x = self.custom("collapse", [x], ["B", "S", self.h],
-                            [k for k in self.params if k.startswith((root+"hyper_connection_mixer.", root+"hc_head."))])
+            weights = [k for k in self.params if k.startswith((root+"hyper_connection_mixer.", root+"hc_head."))]
+            x, _ = self.mix("collapse", x, weights, streams, inject=False)
         norm = root + ("final_layernorm" if self.factory else "norm")
         if norm + ".weight" in self.params:
             x = self.norm(norm, x)
@@ -471,7 +676,6 @@ class _Decoder:
         logits = self.linear("", "output_layer" if self.factory else "lm_head", x)
         head = self.weights[self.ops[0]["params"][0]]
         self.blocks[-1]["wrap_unit"] = head["module_group"]
-        inputs = [dict(name="input_ids", shape=["B", "S"], dtype=self.sig["inputs"]["input_ids"]["dtype"])]
         if self.sig.get("loss"):
             inputs.append(dict(name="__labels", shape=["B", "S"], dtype="int64"))
             self.block("__loss", logits)
@@ -523,12 +727,13 @@ def decoder_graph(path, signature, *, model_config, config_section=None, config_
         raise ValueError("Specify eager or flash attention")
     if signature.get("tp_scope", "all") not in ("all", "mlp"):
         raise ValueError("Expected tp_scope=all or mlp")
-    for key in ("checkpoint", "release_logits_before_backward", "host_ngram"):
+    for key in ("checkpoint", "release_logits_before_backward", "host_ngram", "vision_checkpoint"):
         if type(signature.get(key, False)) is not bool:
             raise ValueError(f"{key} must be boolean")
     cfg, digest = read_model_config(model_config)
     if base_model_config:
         cfg = overlay_config(read_model_config(base_model_config)[0], cfg)
+    vision_cfg = cfg.get("vision_config")
     cfg = config_subtree(cfg, config_section)
     binding = inspect_modeling_source(path, model_config=model_config, config_section=config_section,
         config_source=config_source, base_model_config=base_model_config, module_sources=module_sources,
@@ -537,6 +742,9 @@ def decoder_graph(path, signature, *, model_config, config_section=None, config_
     if inv["status"] != "candidate" or inv["layout"] not in ("decoder", "decoder_factories"):
         raise ValueError(f"{path.name}: unresolved decoder parameters {inv['review']}")
     cfg.update({k: v["effective_value"] for k, v in binding["fields"].items() if "effective_value" in v})
+    for field in IMPLEMENTATIONS:
+        if field in signature:
+            cfg[field] = signature[field]
     if cfg.get("hidden_act", "silu") not in ("silu", "swish") or not cfg.get("swiglu", True):
         raise ValueError("Verify non-SwiGLU activation")
     factory = inv["layout"] == "decoder_factories"
@@ -549,6 +757,54 @@ def decoder_graph(path, signature, *, model_config, config_section=None, config_
                 H=cfg["hidden_size"], V=cfg["vocab_size"], NH=n, KV_H=kv,
                 L=cfg.get("num_hidden_layers", cfg.get("num_layers")))
     builder = _Decoder(cfg, inv, signature, dims, frozen)
+    tree = active_tree(read_complete(path))
+    if any(k.endswith(".sinks") for k in builder.params):
+        from .grouped_decoder import contracts
+        source = binding.get("configuration_source")
+        config_tree = None
+        if source:
+            config_tree = active_tree(read_complete(config_source or path.with_name(source["file"]), source["sha256"]))
+        builder.grouped = contracts(tree, cfg, config_tree, dims["L"])
+        sites.append(f"grouped attention layers={sorted(builder.grouped['sliding'])}, "
+                     f"table routers={sorted(builder.grouped['hash'])}")
+    if any(".ple.ple_embedding." in p for p in builder.params):
+        from .ngram import supported
+        builder.ngram = supported(tree, cfg)
+        if builder.ngram:
+            sites.append("hashed n-gram lookup and grouped dilated convolution")
+    if any(".linear_attn.in_proj_qkv." in p for p in builder.params):
+        from .delta_scan import scan_contract
+        builder.delta_contract = scan_contract(tree, cfg)
+        if builder.delta_contract:
+            sites.append(f"eager delta scan {builder.delta_contract}")
+            builder.unknown.append("Delta scan assumes eager no-cache training and no hub or fused replacement. "
+                                   "Check dispatch, packed sequences, transient gradients and backward scratch.")
+    image = (dict(grid=signature["image_grid_thw"]) if "image_grid_thw" in signature
+             else signature.get("fallback_image"))
+    if image:
+        from .vision_source import vision_chain
+        if not vision_cfg or not vision_chain(tree):
+            raise ValueError("Cannot establish active vision patch, transformer and scatter path")
+        builder.vision_cfg, builder.image = vision_cfg, image
+        builder.unknown = [item for item in builder.unknown if not item.startswith("Text-only training,")]
+        builder.unknown.append("Assume no KV cache. Verify text rotary, masking, wrappers and kernel workspaces.")
+        if "source" in image:
+            sites.append(f"conditional image fallback {image['source']}:{image['line']}")
+            builder.unknown.append("Conditional empty-media fallback. Verify collator, image token, text_only, "
+                                   "real batch contents and processed grid before using this scenario.")
+    builder.scale_site = eager_scale_site(tree) if not factory else None
+    if builder.scale_site:
+        sites.append(f"eager score scaling:{builder.scale_site}")
+    builder.shared_before, builder.router_method, router_line = expert_sites(tree)
+    if router_line:
+        sites.append(f"expert forward:{router_line}, early={sorted(builder.shared_before)}")
+    if any(".indexer." in p for p in builder.params):
+        builder.sparse = sparse_sites(tree, cfg)
+        sites.append(f"sparse attention {builder.sparse}")
+    builder.eager_mixer = _eager_mixer(path, cfg)
+    if builder.eager_mixer:
+        sites.append("eager grouped residual mixer")
+        builder.unknown.append("Verify eager mixer dispatch and small per-feature scale casts.")
     if factory and signature.get("tp_scope", "all") == "all":
         builder.parallel_output, site = _vocab_layout(path, signature)
         sites.append(site)
@@ -565,6 +821,12 @@ def decoder_graph(path, signature, *, model_config, config_section=None, config_
              "signature_sha256=" + hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest(),
              "decoder_forward_sites=" + ", ".join(sites)]
     files = [path.name, model_config.name]
+    settings = {k: signature[k] for k in (*IMPLEMENTATIONS, "host_ngram", "host_vocab_layout",
+                                         "image_grid_thw", "fallback_image") if k in signature}
+    notes.append("decoder_settings=" + json.dumps(settings, sort_keys=True))
+    notes.extend("trainer_settings_sha256=" + h for h in signature.get("trainer_settings_digests", ()))
+    if any(".indexer." in p for p in builder.params) and not builder.sparse.get("width"):
+        notes.append("shape_guard=" + json.dumps(["input_ids", 1, dims["S"]]))
     for key, p in [("base_config", base_model_config), ("trainer", trainer),
                    *(("module", p) for p in module_sources)]:
         if p:

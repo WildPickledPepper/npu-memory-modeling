@@ -2,9 +2,11 @@
 
 from .config import SUPPORTED_FRAMEWORK_PROFILES, TrainingPlan, is_valid_framework_profile
 from .engine import run_prediction
+from .graph_review import review_candidate
 from .prediction import (PredictionContext, PreparedCandidate, prepare_prediction_context,
                          prepare_candidate, predict, predict_rank)
 from .frameworks.knowledge import framework_capabilities, legal_shards
+from .hardware import hardware_capabilities
 from .configuration import prepare_configuration
 from .framework_spec import FrameworkSpec, inspect_framework
 from .facts import apply_facts, extract_facts, verify_facts
@@ -53,6 +55,7 @@ __all__ = [
     "extract_facts",
     "verify_facts",
     "graph_from_source",
+    "review_candidate",
     "analyze_uncertainty",
     "check_release_sensitivity",
     "search_configurations",
@@ -68,6 +71,7 @@ __all__ = [
     "predict",
     "predict_rank",
     "framework_capabilities",
+    "hardware_capabilities",
     "legal_shards",
     "GIB",
     "MIB",

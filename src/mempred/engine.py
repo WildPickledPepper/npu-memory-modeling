@@ -148,6 +148,8 @@ def _prepare_wrap_units(
                     continue
                 runtime.issue_prefetch(target, pending)
         return
+    if backward and current and current[-1] in ctx.plan.disable_implicit_prefetch_units:
+        return
     if len(pending) >= depth or (backward and not current):
         return
     ahead = range(pos - 1, -1, -1) if backward else range(pos + 1, len(block_units))
@@ -244,6 +246,9 @@ def _run_micro_forward(
     ckpt_boundary_specs: Dict[str, List[Tuple[Tuple[int, ...], str, int]]] = {}
     saved_blocks: Dict[str, List[OpSavedState]] = {}
     prefetched_fwd: Dict[str, Tuple[List[int], List[int]]] = {}
+    last_use = {name: i for i, block in enumerate(stage_blocks)
+                for node in block.ops for name in node.inputs}
+    shared_ids = set()
 
     for pos, blk in enumerate(stage_blocks):
         b_units = block_units_list[pos]
@@ -256,7 +261,6 @@ def _run_micro_forward(
                 ts = ctx.tensors.get(in_name)
                 if ts is not None and ts.block_id is not None and not g.blocks[ts.block_id].resident:
                     boundary_entries.append((in_name, ts.block_id, ts.shape, ts.dtype))
-                    boundary_specs.append((ts.shape, ts.dtype, g.blocks[ts.block_id].nbytes))
 
         _prepare_wrap_units(ctx, unit_rt, block_units_list, pos, prefetched_fwd, plan.fwd_prefetch)
 
@@ -267,9 +271,24 @@ def _run_micro_forward(
 
         if blk.checkpoint and not plan.inference_only:
             if boundary_entries:
+                # A checkpoint does not own storage retained by another backward,
+                # a future forward consumer (including a view), or the training step.
+                candidates = {bid for _, bid, _, _ in boundary_entries}
+                shared = {t.block_id for key, t in ctx.tensors.items()
+                          if t.block_id in candidates and (last_use.get(key, -1) > pos
+                                                         or key in (pp_downstream_inputs or ()))}
+                shared.update(bid for bid in candidates if g.blocks[bid].pinned or bid in shared_ids)
+                seen = set()
+                for _, bid, _, _ in boundary_entries:
+                    if bid in seen:
+                        shared.add(bid)
+                    seen.add(bid)
+                shared_ids.update(shared)
+                boundary_entries = [e for e in boundary_entries if e[1] not in shared]
                 for _, bid, _, _ in boundary_entries:
                     g.blocks[bid].category = "checkpoint"
                     g.blocks[bid].pinned = True
+                boundary_specs = [(shp, dt, g.blocks[bid].nbytes) for _, bid, shp, dt in boundary_entries]
                 if plan.activation_offload:
                     act_offload.offload_boundary(blk.name, [e[1] for e in boundary_entries])
                     checkpoints[blk.name] = [(n, -1, shp, dt) for n, _, shp, dt in boundary_entries]
@@ -278,6 +297,7 @@ def _run_micro_forward(
             ckpt_boundary_specs[blk.name] = boundary_specs
         elif not plan.inference_only:
             saved_blocks[blk.name] = op_states
+            shared_ids.update(bid for st in op_states for bid in st.saved_ids)
 
         for u in b_units:
             unit_rt.post_forward(u, is_loss=blk.is_loss_block)
@@ -380,13 +400,15 @@ def _run_micro_backward(
             release_ckpt_ids: List[int] = []
             if plan.activation_offload and blk.name in ckpt_pos_map:
                 h2d_ids = act_offload.prefetch_for_backward(ckpt_block_order, ckpt_pos_map[blk.name], ckpt_boundary_specs)
-                for (in_name, _, shp, dt), h2d_id in zip(raw_ckpts, h2d_ids):
-                    orig_req = ctx.tensors[in_name].requires_grad if in_name in ctx.tensors else True
-                    restored_inputs[in_name] = TensorState(h2d_id, shp, dt, requires_grad=orig_req)
+                for (in_name, _, shp, dt), h2d_id in zip(raw_ckpts, h2d_ids, strict=True):
+                    original = ctx.tensors[in_name]
+                    restored_inputs[in_name] = TensorState(h2d_id, shp, dt, original.requires_grad,
+                                                           original.stride, original.storage_offset)
             else:
                 for in_name, bid, shp, dt in raw_ckpts:
-                    orig_req = ctx.tensors[in_name].requires_grad if in_name in ctx.tensors else True
-                    restored_inputs[in_name] = TensorState(bid, shp, dt, requires_grad=orig_req)
+                    original = ctx.tensors.get(in_name)
+                    restored_inputs[in_name] = (original.alias(shp, original.stride)
+                                                if original and original.block_id == bid else TensorState(bid, shp, dt))
                     release_ckpt_ids.append(bid)
 
             rec_ctx = ctx.clone_for_recompute(restored_inputs)
@@ -440,25 +462,34 @@ def _run_micro_backward(
 
 def run_prediction(
     graph_spec: ModelGraphSpec | dict, plan: TrainingPlan, *,
-    options: dict | None = None, global_batch: int | None = None,
+    options: dict | None = None, global_batch: int | None = None, quick: bool = False, sensitivity: bool = True,
     framework_spec: FrameworkSpec | None = None, facts: dict | None = None,
-    evidence_root: Path | None = None, source_lookup: dict | None = None,
+    evidence_root: Path | None = None, source_lookup: dict | None = None, hardware_profile=None,
 ) -> PredictionResult:
     """Predict once, keeping all assumptions and failed lookups visible."""
     from .prediction import prepare_prediction_context, predict_rank
     context = prepare_prediction_context(
         graph_spec, plan, global_batch=global_batch, framework_spec=framework_spec,
-        facts=facts, evidence_root=evidence_root, source_lookup=source_lookup)
-    return predict_rank(context, options, rank=plan.rank)
+        facts=facts, evidence_root=evidence_root, source_lookup=source_lookup, hardware_profile=hardware_profile)
+    return predict_rank(context, options, rank=plan.rank, quick=quick, sensitivity=sensitivity)
 
 
-def _complete_review(result, graph_spec, plan, framework_spec, facts, evidence_root, options):
+def _complete_review(result, graph_spec, plan, framework_spec, facts, evidence_root, options, *,
+                     quick=False, sensitivity=True, baseline_events=None):
     audit = result.framework_profile["audit"]
-    audit["purpose"] = "prediction"
+    audit["purpose"] = "diagnostic" if quick else "prediction"
+    skip = quick or not sensitivity
+    audit["sensitivity"] = "skipped" if skip else "full"
+    if skip:
+        warning = "Release and plan sensitivity simulations skipped."
+        audit["warnings"].append(warning)
+        from dataclasses import replace
+        result = replace(result, unknown_items=(*result.unknown_items, warning))
     if options is not None:
         audit["configuration_options"] = dict(options)
     from .uncertainty import prioritize_reviews
-    prioritize_reviews(result, graph_spec, plan, framework_spec, facts, evidence_root)
+    prioritize_reviews(result, graph_spec, plan, framework_spec, facts, evidence_root,
+                       quick=skip, baseline_events=baseline_events)
     return result
 
 
@@ -497,6 +528,13 @@ def _prepare_simulation(graph_spec, plan, *, framework_spec=None, facts=None,
     framework_spec = deepcopy(framework_spec)
     graph_spec = _graph_with_contract(graph_spec, plan, facts)
     audit = review_inputs(graph_spec, plan, framework_spec, facts, evidence_root, source_lookup, report_profile)
+    for block in graph_spec.blocks:
+        for node in block.ops:
+            if node.op == "chunked_cross_entropy" and "tile_schedule" in node.attrs:
+                audit["tile_schedule"] = dict(node.attrs["tile_schedule"])
+                audit["assumptions"].append("Vocabulary tiles reuse slots after stream waits. "
+                                            "Use all token rows unless valid_tokens is supplied. "
+                                            "Ignored labels and stream-internal scratch need verification.")
     if framework_spec is None:
         manifest = bind_nested_groups(graph_spec.manifest, plan, facts, audit["assumptions"])
         if manifest is not graph_spec.manifest:
@@ -524,6 +562,8 @@ def _prepare_simulation(graph_spec, plan, *, framework_spec=None, facts=None,
     framework_spec = derive_optimizer_events(plan, framework_spec, audit)
     from .source_attention import resolve_attention
     graph_spec = resolve_attention(graph_spec, plan, facts, evidence_root, audit)
+    from .source_storage import resolve_storage
+    graph_spec = resolve_storage(graph_spec, plan, facts, evidence_root, audit)
     report_profile["runtime_spec"] = plan.resolved_runtime_spec().to_dict()
     if (framework_spec and plan.effective_persistent_grad_buffer
             and (plan.main_grad_dtype or plan.grad_dtype) == "fp32"):
@@ -531,29 +571,32 @@ def _prepare_simulation(graph_spec, plan, *, framework_spec=None, facts=None,
             if event["action"] == "allocate" and event["category"] == "gradient" and event["dtype"] == "fp32":
                 audit["warnings"].append(f"{event['name']}: explicit FP32 allocation alongside FP32 main_grad. "
                                          "Verify .float() creates new storage or alias main_grad instead.")
-    backend = dict(plan.backend or {})
-    for key, fact in (facts or {}).get("derived", {}).items():
-        if key.startswith("backend:"):
-            name = key.split(":", 1)[1]
-            if backend.setdefault(name, fact["value"]) != fact["value"]:
-                raise ValueError(f"Backend {name} conflicts with {fact['source']}")
-    from .backend import validate_backend
-    validate_backend(backend)
+    from .hardware import hardware_report, resolve_backend, check_operators
+    backend = resolve_backend(plan, facts)
+    check_operators(backend, graph_spec)
     audit["backend"] = backend
+    audit["hardware"] = hardware_report(backend)
+    audit["assumptions"].extend(audit["hardware"]["assumptions"])
     active = set(plan.wrap_units) if plan.wrap_units is not None else set(graph_spec.manifest.module_groups())
     blocks = [_block_wrap_units(b, graph_spec.manifest, active) for b in graph_spec.blocks]
     audit["execution_rules"] = execution_plan(plan, report_profile, framework_spec, facts, graph_spec, blocks, audit)
     return graph_spec, plan, framework_spec, report_profile
 
 
-def _execute_simulation(graph_spec, plan, framework_spec, report_profile, *, ledger=None, layout=None):
+def _execute_simulation(graph_spec, plan, framework_spec, report_profile, *, ledger=None, layout=None,
+                        baseline_events=None):
     report_profile = deepcopy(report_profile)
     audit = report_profile["audit"]
     backend = audit["backend"]
     g, ledger, sweep = _simulate_events(graph_spec, plan, framework_spec, backend, ledger=ledger, layout=layout,
                                          execution=audit["execution_rules"]["rules"],
                                          optimizer_source=audit.get("optimizer_source"))
+    if baseline_events is not None:
+        baseline_events.append((g, ledger, sweep))
     steady_pk = sweep.steady_peak["peak_bytes"]
+    budget = audit["hardware"]["budget"]["allocated_budget_bytes"]
+    if budget is not None:
+        audit["hardware"]["allocated_headroom_bytes"] = budget - max(r["peak_bytes"] for r in sweep.rows)
     res_lower = {
         "lower_bound_bytes": steady_pk,
         "lower_bound_gib": round(steady_pk / (1024 ** 3), 4),

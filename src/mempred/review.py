@@ -1,6 +1,7 @@
 """One evidence pass for preset, custom and program-based training plans."""
 import json
 from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 
 from .candidate_evidence import CandidateEvidence
@@ -19,6 +20,14 @@ def indexed_inputs(facts, root):
     return files
 
 
+@lru_cache(maxsize=8)
+def _preset_trace(python_sources, trainer, entry):
+    """Share only source traversal. Branch selection and storage depend on the current plan."""
+    rules = {phase: [] for phase in PHASES}
+    return CallIndex(dict(python_sources)).trace(
+        {}, rules, _find_implicit_temp_ops, request=dict(trainer=trainer, entry=entry))
+
+
 def review_framework(plan, spec, facts, root):
     request = facts.get("request", {})
     if spec is not None:
@@ -30,11 +39,12 @@ def review_framework(plan, spec, facts, root):
     else:
         if plan.framework_profile.startswith("custom") and plan.runtime_spec is None:
             raise ValueError("Custom framework requires a FrameworkSpec or RuntimeSpec")
-        rules = {phase: [] for phase in PHASES}
         cache = facts.traces if isinstance(facts, CandidateEvidence) else {}
         key = getattr(facts, "trace_key", None)
         if key not in cache:
-            cache[key] = CallIndex(indexed_inputs(facts, root)).trace({}, rules, _find_implicit_temp_ops, request=request)
+            files = indexed_inputs(facts, root)
+            sources = tuple((k, v) for k, v in files.items() if k.endswith(".py"))
+            cache[key] = _preset_trace(sources, request.get("trainer"), request.get("entry"))
         info = deepcopy(cache[key])
         from .frameworks.execution import runtime_name
         selected_runtime = runtime_name(plan.framework_profile, plan=plan)

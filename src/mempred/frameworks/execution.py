@@ -191,11 +191,39 @@ def execution_plan(plan, profile, program, facts, graph, blocks, audit):
             parent_key = "core_gradient_layout" if gradient and key == "optimizer_source" else base
             layers.append(Layer(key, (parent_key,), {key: _key(audit[key])}))
     source = derived.get("execution:lifecycle", {}).get("value")
+    disabled = set(plan.disable_implicit_prefetch_units)
+    if disabled:
+        active = {u for group in blocks for u in group}
+        if program or not disabled <= active:
+            raise ValueError("Scoped implicit prefetch requires active preset units: " + str(sorted(disabled - active)))
+        layers.append(Layer("scoped_prefetch", (base,), dict(disable_implicit_prefetch_units=sorted(disabled))))
     if program:
         layers.append(Layer("reviewed_program", (base,), dict(runtime="ProgramRuntime",
                             prefetch="program", reduce_input="program"),
                             ("runtime", "prefetch", "reduce_input"), (dict(sha256=_key(program.data)),)))
         return compose(layers)
+    if family == "fsdpturbo" and plan.ep_size > 1 and plan.framework_profile == "pytorch_2.10_fsdp2":
+        from ..static_model import _local_divisor
+        rs = plan.resolved_runtime_spec()
+        owners = {}
+        for p in graph.manifest.parameters:
+            if not p.host_only and not p.tied_to:
+                owners.setdefault(p.module_group, set()).add(
+                    p.is_expert and _local_divisor(plan, rs, p, "gradient") == 1)
+        units = sorted(k for k, values in owners.items() if values == {True})
+        native = get_baseline("fsdpturbo", "fsdp2").overlay
+        if units and rs.version == native.version and rs.source_references == native.source_references:
+            # Native preset: EPPlan defaults the factor to edp * efsdp * ep.
+            # foreach_reduce copies a division result when the RS group has size one.
+            layers.append(Layer("expert_gradient_division", (base,),
+                                dict(single_shard_divide=units),
+                                evidence=tuple(dict(reference=s) for s in rs.source_references
+                                               if s.endswith(("expert_fully_shard_parallel.py",
+                                                              "fsdp_turbo_config.py", "_fsdp_collectives.py")))))
+            audit["assumptions"].append("Assuming native FSDPTurbo EPPlan sets gradient_divide_factor "
+                                        "on single-shard expert units. Verify wrapper and collective patches.")
+        elif units:
+            audit["warnings"].append("Unknown expert gradient division policy. Check single-shard copy temporaries.")
     if not source or plan.framework_profile != "pytorch_2.10_fsdp2":
         return compose(layers)
 
@@ -258,6 +286,8 @@ def execution_plan(plan, profile, program, facts, graph, blocks, audit):
                         and plan.effective_bwd_prefetch):
                     # Implicit backward prefetch uses actual execution order, not registration order.
                     edges[phase] = _targets(execution_groups, plan.effective_bwd_prefetch, True)
+                    for unit in disabled & edges[phase].keys():
+                        edges[phase][unit] = []
                 if depth:
                     edges[phase] = _targets(hooks, depth, phase == "backward")
             if any(edges.values()):

@@ -1,0 +1,13 @@
+id,variant,rank,physical_device,step,peak_B,trigger
+55,"visual_and_manifest=False,attention_revision=False",0,4,3,9690988800,log_softmax.backward
+55,"visual_and_manifest=False,attention_revision=True",0,4,3,9690988800,log_softmax.backward
+55,"visual_and_manifest=True,attention_revision=False",0,4,3,10709299864,log_softmax.backward
+55,"visual_and_manifest=True,attention_revision=True",0,4,3,10709299864,log_softmax.backward
+60,"visual_and_manifest=False,attention_revision=False",0,4,3,6492625792,layer.35.probabilities.softmax.backward
+60,"visual_and_manifest=False,attention_revision=True",0,4,3,6093444864,layer.1.expert.gate_up_proj.accumulate_grad.contiguous
+60,"visual_and_manifest=True,attention_revision=False",0,4,3,6492822808,layer.35.probabilities.softmax.backward
+60,"visual_and_manifest=True,attention_revision=True",0,4,3,6093641880,layer.1.expert.gate_up_proj.accumulate_grad.contiguous
+136,"schedule=fill_drain,residual_dropout=False",0,4,3,1218414592,layer.3.pre_mlp_layernorm.backward
+136,"schedule=fill_drain,residual_dropout=True",0,4,3,1234667520,layer.3.pre_mlp_layernorm.backward
+136,"schedule=1f1b,residual_dropout=False",0,4,3,996075520,layer.3.pre_mlp_layernorm.backward
+136,"schedule=1f1b,residual_dropout=True",0,4,3,1003939840,layer.3.pre_mlp_layernorm.backward

@@ -75,7 +75,7 @@
         {"id": "layer.{i}.attn.cast", "op": "cast", "inputs": ["layer.{i}.probs_fp32"], "attrs": {"dtype": "compute"}, "outputs": ["layer.{i}.probs"]},
         {"id": "layer.{i}.attn.value", "op": "matmul", "inputs": ["layer.{i}.probs", "layer.{i}.vr"], "outputs": ["layer.{i}.ctx_h"]},
         {"id": "layer.{i}.ctx_t", "op": "transpose", "inputs": ["layer.{i}.ctx_h"], "attrs": {"dim0": 1, "dim1": 2}, "outputs": ["layer.{i}.ct"]},
-        {"id": "layer.{i}.ctx_v", "op": "view", "inputs": ["layer.{i}.ct"], "attrs": {"shape": ["B", "S", "H"]}, "outputs": ["layer.{i}.cv"]},
+        {"id": "layer.{i}.ctx_v", "op": "reshape", "inputs": ["layer.{i}.ct"], "attrs": {"shape": ["B", "S", "H"]}, "outputs": ["layer.{i}.cv"]},
         {"id": "layer.{i}.o_proj", "op": "linear", "inputs": ["layer.{i}.cv"], "params": ["model.layers.{i}.self_attn.o_proj.weight"], "outputs": ["layer.{i}.aout"]},
         {"id": "layer.{i}.res1", "op": "add", "inputs": ["layer.{i-1}.out", "layer.{i}.aout"], "outputs": ["layer.{i}.r1"]},
         {"id": "layer.{i}.post_attention_layernorm", "op": "rmsnorm", "inputs": ["layer.{i}.r1"], "params": ["model.layers.{i}.post_attention_layernorm.weight"], "attrs": {"upcast_dtype": "fp32"}, "outputs": ["layer.{i}.n2"]},

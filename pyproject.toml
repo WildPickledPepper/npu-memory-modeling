@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+trainer-yaml = ["PyYAML>=6"]
+
 [project.scripts]
 mempred = "mempred.cli:main"
 

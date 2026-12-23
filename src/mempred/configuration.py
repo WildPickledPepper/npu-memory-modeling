@@ -62,7 +62,8 @@ def candidate_base_plan(base, choice, target):
                        gradient_as_bucket_view=None, main_grad_dtype=None, unit_reduce_dtypes=None,
                        grad_bucket_elements=None, grad_bucket_alignment=None, overlap_grad_reduce=None,
                        sharding_strategy="hsdp" if base.sharding_strategy == "hsdp" else "fsdp2",
-                       cp_comm_type=None, all_gather_dual_buffer=True, wrap_units=None)
+                       cp_comm_type=None, all_gather_dual_buffer=True, wrap_units=None,
+                       disable_implicit_prefetch_units=())
     if choice.get("cp_size") == 1 and "cp_comm_type" not in choice:
         base = replace(base, cp_comm_type=None)
     return base
@@ -236,6 +237,8 @@ def _tile_loss(graph, tile):
         loss = graph.blocks[-1]
         ce = loss.ops[0]
         if ce.op == "chunked_cross_entropy":
+            if ce.attrs.get("tile_schedule"):
+                raise ValueError("Apply token tiling to the original graph, not a materialized vocabulary schedule")
             node = replace(ce, attrs={**ce.attrs, "tile_tokens": tile})
             return replace(graph, blocks=graph.blocks[:-1] + (replace(loss, ops=(node,)),))
     if len(graph.blocks) < 2:
@@ -284,17 +287,25 @@ def _fuse_attention(graph):
         ops = []
         for node in block.ops:
             ops.append(node)
-            if [n.op for n in ops[-4:]] != ["matmul", "softmax", "cast", "matmul"]:
+            scaled = (len(ops) >= 5 and ops[-4].op == "scalar_pointwise"
+                      and ops[-4].attrs == {"attention_scale": True})
+            span = 5 if scaled else 4
+            chain = ops[-span:]
+            if scaled:
+                if chain[1].inputs != chain[0].outputs:
+                    continue
+                chain = [chain[0], *chain[2:]]
+            if [n.op for n in chain] != ["matmul", "softmax", "cast", "matmul"]:
                 continue
-            qk, soft, cast, pv = ops[-4:]
+            qk, soft, cast, pv = chain
             if (qk.attrs != {"transpose_b": True} or len(qk.inputs) != 2 or len(pv.inputs) != 2
                     or soft.attrs != {"upcast_dtype": "fp32"} or cast.attrs != {"dtype": "compute"}
-                    or pv.attrs or any(n.params or n.buffers or n.release_inputs_after_forward for n in ops[-4:])
+                    or pv.attrs or any(n.params or n.buffers or n.release_inputs_after_forward for n in ops[-span:])
                     or any(len(n.outputs) != 1 or uses[n.outputs[0]] != 1 or n.outputs[0] in exported
-                           for n in (qk, soft, cast))
-                    or soft.inputs != qk.outputs or cast.inputs != soft.outputs or pv.inputs[:1] != cast.outputs):
+                           for n in ops[-span:-1])
+                    or soft.inputs != ops[-4].outputs or cast.inputs != soft.outputs or pv.inputs[:1] != cast.outputs):
                 continue
-            ops[-4:] = [replace(pv, op="flash_attention", inputs=(*qk.inputs, pv.inputs[1]))]
+            ops[-span:] = [replace(pv, op="flash_attention", inputs=(*qk.inputs, pv.inputs[1]))]
             changed = True
         blocks.append(replace(block, ops=tuple(ops)))
     if not changed:

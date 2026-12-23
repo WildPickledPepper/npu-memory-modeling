@@ -5,11 +5,12 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+from functools import lru_cache
 from pathlib import Path
 
 from .framework_spec import _digest, _file
 from .schema import normalize_dtype
-from .source_integrity import read_complete
+from .source_integrity import read_complete, source_tree
 from .mesh import indexed_mesh_sites, infer_mesh, infer_wrapper_mesh
 from .source_placement import placement_defaults, fsdp1_evidence, zero_bucket_evidence
 from .model_config import config_path
@@ -74,6 +75,8 @@ def scalar(node, env):
                 return a * b
             if isinstance(node.op, ast.FloorDiv) and b:
                 return a // b
+            if isinstance(node.op, ast.Mod) and b:
+                return a % b
     if isinstance(node, ast.Compare) and len(node.ops) == 1:
         a, b = scalar(node.left, env), scalar(node.comparators[0], env)
         if isinstance(node.ops[0], (ast.In, ast.NotIn)) and isinstance(b, list) and not b:
@@ -86,6 +89,15 @@ def scalar(node, env):
                 return a == b
             if isinstance(node.ops[0], ast.NotEq):
                 return a != b
+            if type(a) is int and type(b) is int:
+                if isinstance(node.ops[0], ast.Lt):
+                    return a < b
+                if isinstance(node.ops[0], ast.LtE):
+                    return a <= b
+                if isinstance(node.ops[0], ast.Gt):
+                    return a > b
+                if isinstance(node.ops[0], ast.GtE):
+                    return a >= b
     if isinstance(node, ast.IfExp):
         test = scalar(node.test, env)
         if type(test) is bool:
@@ -275,6 +287,24 @@ def _fill_drain_sources(name, tree, count):
                         yield name, fn.name, fill.lineno
 
 
+@lru_cache(maxsize=192)
+def _source_index(data):
+    """Cache syntactic candidates, never the value of a configuration-dependent guard."""
+    imports, sites = [], []
+    for node in ast.walk(source_tree(data)):
+        if isinstance(node, (ast.ImportFrom, ast.Import)):
+            imports.append(node)
+        elif isinstance(node, (ast.ClassDef, ast.FunctionDef)):
+            sites.append((node, None))
+        elif isinstance(node, ast.Call):
+            fn = ast.unparse(node.func).split(".")[-1]
+            if fn in ("fully_shard", "release", "all_gather", "reduce_scatter", "all_reduce",
+                      "wait_event", "zero_grad", "add_sub_device_mesh", "finalize_backward",
+                      "reshard", "fully_shard_parallel_modules"):
+                sites.append((node, fn))
+    return tuple(imports), tuple(sites)
+
+
 def _local_imports(root, seeds, read, manifest, review, limit=128):
     """Follow local modules only, within the same hash and root boundary as explicit inputs."""
     queue = list(dict.fromkeys(n for n in seeds if n and n.endswith(".py")))
@@ -282,8 +312,8 @@ def _local_imports(root, seeds, read, manifest, review, limit=128):
     added = []
     for name in queue:
         parent = Path(name).parent
-        tree = ast.parse(read(name))
-        for stmt in ast.walk(tree):
+        imports, _ = _source_index(read(name))
+        for stmt in imports:
             if isinstance(stmt, ast.ImportFrom):
                 if stmt.level > len(parent.parts):
                     continue
@@ -502,7 +532,7 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
         data = read(name)
         if not name.endswith(".py"):
             continue  # Index backend implementations without interpreting them as Python.
-        tree = ast.parse(data)
+        tree = source_tree(data)
         if b"get_hsdp_device_mesh" in data:
             mesh_sites.extend(indexed_mesh_sites(name, tree))
         if pipeline and b".backward(" in data:
@@ -519,7 +549,7 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
                         for arg, default in pairs + list(zip(args.kwonlyargs, args.kw_defaults)):
                             if arg.arg == "set_to_none" and type(scalar(default, {})) is bool:
                                 zero_defaults.append((scalar(default, {}), f"{name}:{method.lineno}"))
-        for node in ast.walk(tree):
+        for node, fn in _source_index(data)[1]:
             if isinstance(node, ast.ClassDef) and node.name == "DeepSpeedBF16Config":
                 for field in node.body:
                     if isinstance(field, ast.AnnAssign) and isinstance(field.target, ast.Name):
@@ -536,9 +566,7 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
                         selectors.append(f"{name}:{second.orelse[0].lineno}")
             if not isinstance(node, ast.Call):
                 continue
-            fn = ast.unparse(node.func).split(".")[-1]
-            if fn in ("fully_shard", "release", "all_gather", "reduce_scatter", "all_reduce", "wait_event",
-                      "zero_grad", "add_sub_device_mesh", "finalize_backward", "reshard"):
+            if fn != "fully_shard_parallel_modules":
                 sites.append({"file": name, "line": node.lineno, "call": fn})
             if (fn == "fully_shard_parallel_modules" and any(
                     isinstance(a, ast.Call) and ast.unparse(a.func).endswith(".get_device_mesh")
@@ -554,7 +582,7 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
                     review.append(f"{name}:{node.lineno}: resolve active dp_fsdp.flatten branch")
                 review.append("Trace dp_fsdp mesh to active collective and check last reference to its output")
     if trainer:
-        trainer_tree = ast.parse(read(trainer))
+        trainer_tree = source_tree(read(trainer))
         body = trainer_tree.body
         if entry:
             if "." in entry:

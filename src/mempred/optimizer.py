@@ -91,6 +91,7 @@ class _Branch:
         self.seeds = []
         self.feedback = _Feedback()
         self.minima = []
+        self.eligible_minimum = None
         self.attempts = 0
 
     def observe(self, point, peak, widths):
@@ -142,7 +143,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
                             prune=True, attempt_limit=None, priority_fn=None, linked=None, seeds=(),
                             is_valid=None, resume_from=None, stop_on_unresolved=False,
                             resolve=None, mechanism_key=None, context_id=None, group_by=None,
-                            partition_by=None):
+                            partition_by=None, omit_values=None):
     """Minimize the peak returned by predict(config) over a discrete space.
 
     fixed and space are disjoint. Return peak bytes (maximum over ranks and
@@ -155,6 +156,10 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
     survive pruning. Provide it in DeferredPeak metadata for early pruning.
     partition_by splits a search axis into independently guided queues with
     a shared simulation budget. Each queue must be reachable from its seeds.
+    omit_values names axis values that mean "inherit" by omitting that key
+    from the actual prediction input, including saved choices and retries.
+    Predictions with recommendation_eligible=False still guide exploration,
+    but cannot set pruning thresholds or win any ranking.
     resolve(config, error) may supply a predictor for the missing mechanism.
     It is reused only within this run and only for an explicit mechanism_key.
     For an external agent, pause on unresolved and resume with the saved
@@ -178,6 +183,10 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
             if not any(type(v) is type(x) and v == x for x in axes[k]):
                 axes[k].append(v)
     keys = list(axes)
+    if omit_values is None:
+        omit_values = {}
+    if not isinstance(omit_values, dict) or omit_values.keys() - axes.keys():
+        raise ValueError("omit_values requires declared search axes")
     key_index = {key: j for j, key in enumerate(keys)}
     widths = tuple(map(len, axes.values()))
     size = math.prod(widths)
@@ -200,6 +209,8 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
             inputs.append(group_by)
         if split is not None:
             inputs.append({"partition_by": partition_by, "scheduler": 1})
+        if omit_values:
+            inputs.append({"omit_values": omit_values})
         signature = _digest(inputs)
     except (ValueError, TypeError):
         signature = None  # Opaque Python values can be searched in memory only.
@@ -210,7 +221,9 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
     predict_calls = resolutions = reused = 0
 
     def choice_at(point):
-        return {k: axes[k][i] for k, i in zip(keys, point)}
+        return {k: axes[k][i] for k, i in zip(keys, point)
+                if k not in omit_values or type(axes[k][i]) is not type(omit_values[k])
+                or axes[k][i] != omit_values[k]}
 
     def check(point):
         if is_valid is None or point in queued:
@@ -235,6 +248,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
     winners = []
     best_score = no_host_score = None
     scores = {}
+    pending_scores = {}
     group_scores = {}
     evaluated = pruned = unresolved = 0
     paused_on_unresolved = False
@@ -246,10 +260,16 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         parent = row.get("parent")
         if parent is not None and "peak_bytes" in history[parent]:
             row["peak_delta_from_parent_bytes"] = row["peak_bytes"] - history[parent]["peak_bytes"]
-        branch_at(point).observe(point, row["peak_bytes"], widths)
+        branch = branch_at(point)
+        branch.observe(point, row["peak_bytes"], widths)
         row["within_capacity"] = capacity_bytes is None or row["peak_bytes"] <= capacity_bytes
         score = (row["peak_bytes"], row.get("cpu_resident_bytes_per_rank_max", 0),
                  row.get("grad_accum_steps", 1), point)
+        if row.get("recommendation_eligible", True) is not True:
+            pending_scores[rid] = score
+            return
+        if branch.eligible_minimum is None or row["peak_bytes"] < branch.eligible_minimum:
+            branch.eligible_minimum = row["peak_bytes"]
         scores[rid] = score
         if row["within_capacity"]:
             if group_by is not None:
@@ -277,7 +297,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
             else:
                 prior = None
                 if priority_fn:
-                    prior, weight = priority_fn(row, key, row["choice"][key], axes[key][neighbor[j]])
+                    prior, weight = priority_fn(row, key, axes[key][point[j]], axes[key][neighbor[j]])
                 if neighbor[:j] == point[:j] and neighbor[j+1:] == point[j+1:]:
                     priority = branch.feedback.priority(j, point[j], neighbor[j], row["peak_bytes"], prior)
                 else:
@@ -285,7 +305,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
             enqueue(neighbor, priority, row["id"], key, weight)
 
         if linked and "peak_bytes" in row:
-            for changed, neighbor in linked(row["choice"]):
+            for changed, neighbor in linked({**omit_values, **row["choice"]}):
                 schedule(changed, neighbor)
         for j, key in enumerate(keys):
             if j == split:
@@ -434,7 +454,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         expand_from(row, point)
     exhausted = len(history) == size
     stop_reason = ("unresolved_pause" if paused_on_unresolved else
-                   ("unresolved" if unresolved else "complete") if exhausted else
+                   ("unresolved" if unresolved else "review_required" if pending_scores else "complete") if exhausted else
                    "simulation_budget" if evaluated == budget else "attempt_limit")
     report = {
         "objective": "minimize maximum logical allocated bytes across all ranks and events",
@@ -442,7 +462,9 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         "stop_reason": stop_reason,
         "capacity_bytes": capacity_bytes, "budget": budget, "axes": axes, "space_size": size, "evaluated": evaluated,
         "pruned": pruned, "rejected": len(history) - evaluated - pruned - unresolved,
-        "unresolved": unresolved, "remaining": size - len(history), "complete": exhausted and not unresolved,
+        "unresolved": unresolved, "remaining": size - len(history),
+        "complete": exhausted and not unresolved and not pending_scores,
+        "review_required_ids": sorted(pending_scores, key=pending_scores.get),
         "top_ids": [i for _, i in winners], "unresolved_ids": [r["id"] for r in history if "unresolved" in r],
         "history": history, "search_id": signature,
         "predict_calls": predict_calls, "reused": reused, "resolutions": resolutions,
@@ -460,7 +482,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         report["allocation"] = {
             "axis": partition_by, "base_quota": quota,
             "branches": [{"name": b.name, "evaluated": len(b.minima), "attempted": b.attempts,
-                          "minimum_evaluated_peak_bytes": b.minima[-1] if b.minima else None}
+                          "minimum_evaluated_peak_bytes": b.eligible_minimum}
                          for b in branches],
         }
     if signature is not None:

@@ -102,6 +102,7 @@ class TrainingPlan:
     all_gather_dual_buffer: bool = True
     fwd_prefetch: int = 0
     bwd_prefetch: Optional[int] = None  # None: use the framework's implicit prefetch
+    disable_implicit_prefetch_units: Tuple[str, ...] = ()
     async_reduce_scatter_overlap: bool = True
     hsdp_defer_replica_sync: Optional[bool] = None
     activation_offload: bool = False
@@ -190,6 +191,13 @@ class TrainingPlan:
                 continue
             if type(depth) is not int or depth < 0:
                 raise ValueError(f"{key} must be a non-negative integer, got {depth!r}")
+        units = self.disable_implicit_prefetch_units
+        if (not isinstance(units, (list, tuple)) or any(not isinstance(u, str) or not u for u in units)
+                or len(set(units)) != len(units)):
+            raise ValueError("Expected unique wrap unit names for disable_implicit_prefetch_units")
+        if units and (self.framework_profile != "pytorch_2.10_fsdp2" or self.bwd_prefetch is not None):
+            raise ValueError("Scoped implicit prefetch requires FSDP2 with bwd_prefetch=null")
+        object.__setattr__(self, "disable_implicit_prefetch_units", tuple(units))
 
         non_neg_ints = (
             "pp_stage",
@@ -338,6 +346,8 @@ class TrainingPlan:
                     "grad_bucket_elements", "grad_bucket_alignment", "overlap_grad_reduce"):
             if d[key] is None:
                 d.pop(key)
+        if not self.disable_implicit_prefetch_units:
+            d.pop("disable_implicit_prefetch_units")
         if self.fsdp_mesh_ndim is None:
             d.pop("fsdp_mesh_ndim")  # Keep existing reviewed program digests valid.
         if self.cp_comm_type is None:

@@ -1,0 +1,14 @@
+{
+  "hardware": "A3",
+  "cann": "9.2.0",
+  "torch_npu": "2.10.0.post7",
+  "dispatch": "aclnn",
+  "flash_attention_api": "aclnnFlashAttentionScore",
+  "device_capacity_bytes": 68719476736,
+  "safety_margin_bytes": 4294967296,
+  "hccl_buffers_mib": [200, 200],
+  "operator_support": {
+    "use_fused_rmsnorm": false
+  },
+  "profile_source": "Illustrative assumptions only. Replace with the target host's actual device and runtime settings."
+}

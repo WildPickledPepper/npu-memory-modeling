@@ -97,6 +97,53 @@ def test_decoder_cli_and_candidate_roundtrip(source, tmp_path):
         predict(ctx)
 
 
+def test_cache_rechecks_bytes_and_returns_independent_graphs(source):
+    from mempred.ast_graph import _cached_graph, symbolic_graph_from_source
+
+    def build():
+        return symbolic_graph_from_source(source["model_source"], source["signature"],
+                                          model_config=source["model_config"])
+
+    first = build()
+    first["blocks"][0]["ops"].clear()
+    prior = _cached_graph.cache_info()
+    second = build()
+    assert second["blocks"][0]["ops"]
+    assert _cached_graph.cache_info().hits == prior.hits + 1
+    source["model_source"].write_text(SOURCE.replace("self.v_proj(x)", "x"))
+    with pytest.raises(ValueError):
+        build()
+    source["model_source"].write_text(SOURCE)
+    source["signature"]["inputs"]["input_ids"]["shape"][0] = 3
+    assert build()["dims"]["B"] == 3
+
+
+def test_nested_rotary_and_eager_scale_with_fusion(source):
+    path = source["model_source"]
+    path.write_text(SOURCE.replace("return self.o_proj(attention(", "return self.o_proj(eager_attention_forward(") + """
+def eager_attention_forward(q, k, v, scaling):
+    scores = torch.matmul(q, k.transpose(2, 3)) * scaling
+    return torch.softmax(scores, dim=-1) @ v
+class Rotary(nn.Module):
+    def __init__(self):
+        self.register_buffer("inv_freq", None)
+""")
+    cfg = source["model_config"]
+    data = dict(json.loads(cfg.read_bytes()), rope_parameters={"partial_rotary_factor": 0.5})
+    cfg.write_text(json.dumps(data))
+    ctx = prepare_prediction_context(**source, plan=dict(framework_profile="pytorch_2.x_single",
+                                                         sharding_strategy="none"))
+    assert ctx.graph["manifest"]["buffers"][0]["shape"] == [1]
+    ops = ctx.graph["blocks"][1]["ops"]
+    score = next(n for n in ops if n["id"].endswith(".scaled_scores"))
+    assert score["inputs"] == ["layer.0.scores"]
+    assert next(n for n in ops if n["op"] == "softmax")["inputs"] == score["outputs"]
+    assert predict(ctx, {"flash_attention": True})["peak_bytes"] > 0
+    cfg.write_text(json.dumps(dict(data, partial_rotary_factor=1)))
+    with pytest.raises(ValueError, match="Conflicting partial_rotary"):
+        prepare_prediction_context(**source)
+
+
 @pytest.mark.parametrize("old,new", [
     ("return x\nclass TinyModel", "return unknown(x)\nclass TinyModel"),
     ("self.self_attn(x)", "self.extra(x)"),
@@ -142,6 +189,8 @@ class TinySparse(nn.Module):
         shapes = _infer_pp_tensor_specs(graph, TrainingPlan())
         assert shapes["layer.1.expert.gate_up_proj"][0] == (batch*7*2, 64)
         assert shapes["layer.1.weighted_sum"][0] == (batch, 7, 16)
+        assert shapes["layer.1.route_indices"][:2] == ((batch, 7, 2), "int64")
+        assert shapes["layer.1.weighted_rows"][0] == (batch, 7, 2, 16)
         original = predict(ctx, {"micro_batch": batch})
         assert original["peak_bytes"] > original["resident_lower_bound"]
 

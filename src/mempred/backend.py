@@ -5,14 +5,8 @@ import json
 import math
 import re
 
-# Public ops-nn releases, index/embedding_dense_grad_v2/op_api/aclnn_embedding_dense_backward.cpp.
-# The branch selects the intermediate dtype. It does not give the full workspace size.
-_CANN = {
-    "9.2.0": ("88d0eaa8cf020c81b9c91a7896949664d14fdcbf", 234, 337, 378),
-    "9.3.0": ("c240d52a125090c191a2110721e92f1d819698a6", 270, 385, 441),
-}
-_ARCH = {"910B": "DAV_2201", "910B2": "DAV_2201", "910B4": "DAV_2201",
-         "950PR": "regbase", "950DT": "regbase"}
+from .hardware import EMBEDDING as _CANN, PROFILE_FIELDS, architecture, hardware_report, validate_profile
+
 _KEYS = {"hardware", "arch", "cann", "torch_npu", "dispatch", "tied_grad_add", "workspaces"}
 MATRIX_OPS = {"linear", "conv1d", "conv2d", "grouped_matmul"}
 
@@ -21,7 +15,7 @@ def backend_dependencies(config):
     """Describe which existing device rule revision a candidate can use, without guessing dispatch."""
     version = config.get("cann")
     revisions = {v: data[0] for v, data in _CANN.items() if version is None or v == version}
-    return dict(hardware=config.get("hardware"), arch=config.get("arch", _ARCH.get(config.get("hardware"))),
+    return dict(hardware=config.get("hardware"), arch=architecture(config), target=hardware_report(config),
                 cann=version, torch_npu=config.get("torch_npu"), dispatch=config.get("dispatch"),
                 embedding_revisions=revisions, workspace_count=len(config.get("workspaces", [])))
 
@@ -32,16 +26,14 @@ def _missing_fields(sig):
 
 
 def validate_backend(config):
-    if not isinstance(config, dict) or set(config) - _KEYS:
-        raise ValueError(f"Expected backend fields {sorted(_KEYS)}")
+    if not isinstance(config, dict) or set(config) - (_KEYS | PROFILE_FIELDS):
+        raise ValueError(f"Expected backend fields {sorted(_KEYS | PROFILE_FIELDS)}")
     for key, value in config.items():
-        if key != "workspaces" and (not isinstance(value, str) or not value.strip()):
+        if key not in PROFILE_FIELDS and key != "workspaces" and (not isinstance(value, str) or not value.strip()):
             raise ValueError(f"Expected a non-empty backend.{key}")
     if config.get("tied_grad_add", "out_of_place") not in ("inplace", "out_of_place"):
         raise ValueError("Invalid tied_grad_add")
-    inferred = _ARCH.get(config.get("hardware"))
-    if inferred and config.get("arch", inferred) != inferred:
-        raise ValueError("Hardware conflicts with backend arch")
+    validate_profile(config)
     rows = config.get("workspaces", [])
     if not isinstance(rows, list):
         raise ValueError("Expected backend.workspaces list")
@@ -60,7 +52,7 @@ def validate_backend(config):
 
 def embedding_rule(config, rows, shape, scale):
     """Model only the additional full-table FP32 intermediate on the ACLNN path."""
-    arch = config.get("arch", _ARCH.get(config.get("hardware")))
+    arch = architecture(config)
     version = config.get("cann")
     if (config.get("dispatch") != "aclnn" or version not in _CANN
             or arch not in ("DAV_2201", "regbase") or not rows or len(shape) != 2):
@@ -75,7 +67,8 @@ def embedding_rule(config, rows, shape, scale):
 
 def assumed_embedding_rule(config, rows, shape, scale):
     """Use only the common branch of supported releases. Never complete a workspace signature."""
-    if (config.get("hardware") not in _ARCH or config.get("dispatch", "aclnn") != "aclnn"
+    if (not config.get("hardware") or not architecture({"hardware": config["hardware"]})
+            or config.get("dispatch", "aclnn") != "aclnn"
             or not re.fullmatch(r"2\.10(?:\.\d+)?(?:\.post\d+)?", config.get("torch_npu", ""))):
         return None
     versions = [config["cann"]] if "cann" in config else list(_CANN)
@@ -104,13 +97,17 @@ class BackendAllocations:
     def workspace(self, ctx, node, phase):
         """Return total allocator-visible scratch for this event. Never add two estimates."""
         signature = {k: self.config.get(k) for k in ("hardware", "arch", "cann", "torch_npu", "dispatch")}
-        signature["arch"] = self.config.get("arch", _ARCH.get(signature["hardware"]))
+        signature["arch"] = architecture(self.config)
+        if node.op == "flash_attention":
+            signature["flash_attention_api"] = self.config.get("flash_attention_api")
         signature.update(node=node.id, op=node.op, phase=phase, dtype=ctx.plan.compute_dtype,
                          inputs=[list(ctx.tensors[n].shape) for n in node.inputs],
                          input_dtypes=[ctx.tensors[n].dtype for n in node.inputs],
                          params=[list(ctx.effective_param_shape(n)) for n in node.params],
                          attrs=node.attrs, layout=node.attrs.get("layout", "unspecified"),
                          grad_targets=[name for name, *_ in ctx.param_grad_targets(node.params)] if phase == "backward" else [])
+        if node.op == "linear" and phase == "backward":
+            signature["input_grad"] = ctx.tensors[node.inputs[0]].requires_grad
         signature = json.loads(json.dumps(signature))
         matches = [(i, item) for i, item in enumerate(self.config.get("workspaces", []))
                    if item["signature"] == signature and

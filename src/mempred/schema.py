@@ -6,6 +6,7 @@ import ast
 import json
 import re
 from dataclasses import asdict, dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -313,14 +314,19 @@ class ModelManifest:
                 seen[b.module_group] = None
         return list(seen.keys())
 
-    def param_map(self) -> Dict[str, ParameterSpec]:
+    @cached_property
+    def _param_index(self) -> Dict[str, ParameterSpec]:
         return {p.name: p for p in self.parameters}
+
+    def param_map(self) -> Dict[str, ParameterSpec]:
+        # Preserve the public mutable snapshot without rebuilding it for each lookup.
+        return self._param_index.copy()
 
     def buffer_map(self) -> Dict[str, BufferSpec]:
         return {b.name: b for b in self.buffers}
 
     def resolve_owner_param(self, name: str) -> ParameterSpec:
-        pmap = self.param_map()
+        pmap = self._param_index
         if name not in pmap:
             raise KeyError(f"Parameter {name!r} not found in ModelManifest {self.name!r}")
         cur = pmap[name]

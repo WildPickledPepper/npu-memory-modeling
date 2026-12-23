@@ -13,6 +13,8 @@ from .engine import run_prediction
 from .facts import apply_facts, extract_facts, verify_facts
 from .review import review_framework
 from .frameworks.baselines import STRATEGIES, describe_baselines
+from .hardware import (add_hardware_options, bind_hardware, hardware_capabilities, hardware_options,
+                       hardware_report, probe_device, resolve_backend)
 from .framework_spec import FrameworkSpec, inspect_framework, _file
 from .source_integrity import source_window
 from .ir import ModelGraphSpec
@@ -60,7 +62,8 @@ def _model_config_args(command):
 
 def _decoder_args(command):
     command.add_argument("--base-model-config", type=Path, help="Base JSON before decoder overrides")
-    command.add_argument("--module-source", type=Path, action="append", default=[], help="Decoder factory source")
+    command.add_argument("--module-source", type=Path, action="append", default=[],
+                         help="Local Python dependency or decoder factory source (repeatable)")
     command.add_argument("--train-script", type=Path, help="Source for decoder construction and head selection")
 
 
@@ -96,7 +99,16 @@ def _training_source_context(args):
     if not args.signature:
         raise ValueError("--model-source requires --signature with a loss")
     return prepare_prediction_context(
-        model_source=args.model_source, signature=_read(args.signature), **_source_args(args))
+        model_source=args.model_source, signature=_source_signature(args), **_source_args(args))
+
+
+def _source_signature(args):
+    from .decoder_source import bind_signature
+    signature = _read(args.signature)
+    if not getattr(args, "facts", None):
+        return signature
+    root = (args.evidence_root or args.facts.parent).resolve()
+    return bind_signature(signature, verify_facts(_read(args.facts), root), root)
 
 
 def main(argv=None, *, include_benchmarks=True) -> int:
@@ -135,10 +147,20 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     p_graph.add_argument("--signature", type=Path, required=True)
     p_graph.add_argument("--out", type=Path, required=True)
     p_graph.add_argument("--training", action="store_true", help="Include the signature's external loss")
+    patch = sub.add_parser("patch-graph", help="Apply scoped JSON edits to an unbound symbolic graph")
+    patch.add_argument("--model-graph", type=Path, required=True)
+    patch.add_argument("--patch", type=Path, required=True)
+    patch.add_argument("--out", type=Path, required=True)
     p_review = sub.add_parser("review-graph", help="Prepare or bind a source review of the actual symbolic graph")
     p_review.add_argument("--model-graph", type=Path, required=True)
     p_review.add_argument("--draft", type=Path, help="Original graph before agent edits")
+    p_review.add_argument("--draft-plan", type=Path, help="Original training plan before agent edits")
     p_review.add_argument("--decisions", type=Path, help="Completed worksheet. Omit to generate a new worksheet.")
+    p_review.add_argument("--reuse-review", type=Path, help="Previous bound graph for incremental review")
+    p_review.add_argument("--options", type=Path, help="Review the applied options of an already bound graph")
+    p_review.add_argument("--rank", type=int, help="Review this candidate rank without changing the bound base plan")
+    p_review.add_argument("--global-batch", type=int)
+    p_review.add_argument("--framework-spec", type=Path)
     p_review.add_argument("--plan", type=Path, required=True)
     p_review.add_argument("--runtime-spec", type=Path)
     p_review.add_argument("--facts", type=Path, required=True)
@@ -188,6 +210,9 @@ def main(argv=None, *, include_benchmarks=True) -> int:
 
     p_pred = sub.add_parser("predict", help="Run full static + graph/off-graph peak prediction")
     _model_input(p_pred)
+    modes = p_pred.add_mutually_exclusive_group()
+    modes.add_argument("--quick", action="store_true", help="Diagnostic only: omit alternative simulations")
+    modes.add_argument("--peak-only", action="store_true", help="Seal primary simulation without sensitivity trials")
     p_pred.add_argument("--options", type=Path, help="One configuration (a search history choice)")
     p_pred.add_argument("--global-batch", type=int, help="Fixed examples per update when applying options")
     p_pred.add_argument("--plan", type=Path, required=True)
@@ -214,6 +239,19 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     window.add_argument("--excerpt", type=Path, help="Numbered terminal output, including any truncation markers")
     window.add_argument("--out", type=Path, required=True)
     p_base = sub.add_parser("framework-baselines", help="Show reusable placement presets and source checks")
+    p_hw = sub.add_parser("hardware-capabilities", help="Inspect device rules and evidence")
+    query = sub.add_parser("query-matmul-workspace", help="Query ACLNN workspace on a matching Ascend host")
+    query.add_argument("--summary", type=Path, required=True)
+    query.add_argument("--node", required=True)
+    query.add_argument("--device", type=int, required=True)
+    query.add_argument("--math-type", type=int, required=True)
+    query.add_argument("--query-tool", type=Path, required=True, help="Locally compiled trusted metadata probe")
+    query.add_argument("--out", type=Path, required=True)
+    p_hw.add_argument("--hardware", help="Device family or model, e.g. A3 or 910B2")
+    probe = sub.add_parser("probe-hardware", help="Read one logical Ascend device's model and HBM capacity")
+    probe.add_argument("--device", type=int, default=0)
+    probe.add_argument("--cann", help="Explicit installed CANN release")
+    probe.add_argument("--out", type=Path, required=True)
     p_base.add_argument("--framework", choices=tuple(STRATEGIES))
     p_ins_fw = sub.add_parser("inspect-framework", help="Index trainer files and create an unresolved FrameworkSpec")
     p_ins_fw.add_argument("--source", action="append", default=[], help="Relative to --evidence-root; repeat as needed")
@@ -233,11 +271,13 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     for command in (p_ins_fw, p_check, p_bind, p_sens):
         command.add_argument("--plan", type=Path, required=True)
         command.add_argument("--runtime-spec", type=Path)
-    for command in (p_pred, p_check, p_ins_fw, p_bind, p_static, p_sens):
+    for command in (p_pred, p_check, p_ins_fw, p_bind, p_static, p_sens, p_graph):
         command.add_argument("--evidence-root", type=Path)
         command.add_argument("--facts", type=Path)
     for command in (p_pred, p_check, p_bind, p_sens):
         command.add_argument("--framework-spec", type=Path, required=command is p_bind)
+    for command in (p_pred, p_static, p_sens, p_review):
+        add_hardware_options(command)
 
     p_replay = sub.add_parser("replay-snapshot", help="Safely replay an Ascend/PyTorch allocator snapshot pickle")
     p_replay.add_argument("path", type=Path)
@@ -262,6 +302,27 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     if getattr(args, "model_config", None) and not args.model_source:
         parser.error("--model-config requires --model-source")
 
+    if args.cmd == "query-matmul-workspace":
+        from .matmul_workspace import query_record
+        from subprocess import TimeoutExpired
+        try:
+            _write_new(args.out, query_record(_read(args.summary), args.node, args.query_tool,
+                                              args.device, args.math_type))
+        except (KeyError, TypeError, OSError, ValueError, TimeoutExpired) as exc:
+            parser.error(str(exc))
+        return 0
+    if args.cmd in ("hardware-capabilities", "probe-hardware"):
+        try:
+            if args.cmd == "hardware-capabilities":
+                print(json.dumps(hardware_capabilities(args.hardware), indent=2))
+            else:
+                profile = probe_device(args.device, args.cann)
+                args.out.parent.mkdir(parents=True, exist_ok=True)
+                _write_new(args.out, profile)
+                print(json.dumps(profile, indent=2))
+        except (ValueError, OSError, RuntimeError) as exc:
+            parser.error(str(exc))
+        return 0
     if args.cmd == "framework-baselines":
         print(json.dumps(describe_baselines([args.framework] if args.framework else None), indent=2))
         return 0
@@ -304,12 +365,22 @@ def main(argv=None, *, include_benchmarks=True) -> int:
             parser.error(str(exc))
         print(f"Evaluated {report['evaluated']}, rejected {report['rejected']}, pruned {report['pruned']}, unresolved {report['unresolved']}, remaining {report['remaining']}")
         print(f"Search report: {args.out} ({report['stop_reason']})")
+        if report["screening_only"]:
+            print("Draft graph: preliminary screening only. Review the source graph before using results.")
+        if report["review_required_ids"]:
+            print(f"Excluded {report['review_required']} trials pending review. "
+                  f"Inspect review_required_ids and history[].review_blockers.", file=sys.stderr)
+        if report["capacity_bytes"] is not None:
+            print(f"Allocated budget per device: {report['capacity_bytes']/GIB:.4f} GiB")
         if report["stop_reason"] == "unresolved_pause":
             pending = report["history"][report["unresolved_ids"][0]]
             print(f"Paused at #{pending['id']}: {pending['unresolved']}", file=sys.stderr)
             return 2
         best = report["best"]
         if best is None:
+            if report["review_required"]:
+                print("No eligible recommendation. Complete candidate review and rerun.", file=sys.stderr)
+                return 2
             print("No feasible configuration among evaluated candidates.", file=sys.stderr)
             return 1
         for name, number in report["recommendations"].items():
@@ -343,12 +414,16 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         print(json.dumps(record, indent=2))
         return 1 if "error" in record else 0
 
-    if args.cmd in ("extract-facts", "extract-graph", "review-graph", "inspect-framework", "check-framework", "source-window",
+    if args.cmd in ("extract-facts", "extract-graph", "patch-graph", "review-graph", "inspect-framework", "check-framework", "source-window",
                     "bind-review", "predict", "static", "sensitivity"):
         try:
+            if args.cmd == "patch-graph":
+                from .graph_patch import patch_graph
+                _write_new(args.out, patch_graph(_read(args.model_graph), _read(args.patch)))
+                return 0
             if args.cmd == "extract-graph":
                 graph = (_training_source_context(args).graph if args.training else
-                         symbolic_graph_from_source(args.model_source, _read(args.signature), **_source_args(args)))
+                         symbolic_graph_from_source(args.model_source, _source_signature(args), **_source_args(args)))
                 _write_new(args.out, graph)
                 return 0
             path = getattr(args, "facts", None)
@@ -379,13 +454,31 @@ def main(argv=None, *, include_benchmarks=True) -> int:
                     print(json.dumps({"locked": facts["locked"], "review": facts["review"]}, indent=2))
                     return 0
             plan = _load_plan_with_runtime_spec(args.plan, args.runtime_spec, facts)
+            if hasattr(args, "hardware"):
+                plan = bind_hardware(plan, hardware_options(args))
             if args.cmd == "review-graph":
-                from .graph_review import review_graph
-                from .prediction import prepare_prediction_context
+                from .graph_review import review_candidate, review_graph
+                from .prediction import prepare_candidate, prepare_prediction_context
                 graph = _read(args.model_graph)
-                context = prepare_prediction_context(graph, plan, facts=facts, evidence_root=root)
+                if args.rank is not None and not args.options:
+                    parser.error("--rank requires --options for candidate review")
+                if args.reuse_review and args.decisions:
+                    parser.error("Reuse previous decisions only while generating the worksheet")
+                context = prepare_prediction_context(graph, plan, facts=facts, evidence_root=root,
+                    global_batch=args.global_batch, framework_spec=(
+                        FrameworkSpec.from_json(args.framework_spec, root) if args.framework_spec else None))
+                if args.options:
+                    if args.draft or args.draft_plan or args.reuse_review:
+                        parser.error("Candidate review uses the bound base graph as its draft")
+                    point = prepare_candidate(context, _read(args.options), rank=plan.rank if args.rank is None else args.rank)
+                    output = review_candidate(point, decisions=_read(args.decisions) if args.decisions else None)
+                    _write_new(args.out, output)
+                    return 0
                 output = review_graph(graph, context.plan, facts, root,
                                       draft=_read(args.draft) if args.draft else None,
+                                      draft_plan=_load_plan_with_runtime_spec(args.draft_plan, None, facts)
+                                      if args.draft_plan else None,
+                                      previous=_read(args.reuse_review) if args.reuse_review else None,
                                       decisions=_read(args.decisions) if args.decisions else None)
                 _write_new(args.out, output)
                 return 0
@@ -525,7 +618,8 @@ def main(argv=None, *, include_benchmarks=True) -> int:
             "resident_steady_gib": round(ledger.resident_steady_bytes / GIB, 4),
             "cpu_resident_gib": round(ledger.cpu_resident_bytes / GIB, 4),
         }
-        payload = {"summary": summary, "assumptions": notes, **raw_out}
+        payload = {"summary": summary, "assumptions": notes,
+                   "hardware": hardware_report(resolve_backend(plan, facts)), **raw_out}
         if facts is not None:
             payload["facts"] = facts
         if args.compact:
@@ -552,6 +646,7 @@ def main(argv=None, *, include_benchmarks=True) -> int:
                 return 2
         try:
             result = run_prediction(raw_graph, plan, framework_spec=spec, global_batch=args.global_batch,
+                                    quick=args.quick, sensitivity=not args.peak_only,
                                     options=_read(args.options) if args.options else None,
                                     facts=facts, evidence_root=root,
                                     source_lookup=_read(args.source_lookup) if args.source_lookup else None)
@@ -559,12 +654,17 @@ def main(argv=None, *, include_benchmarks=True) -> int:
             parser.error(str(exc))
         audit = result.framework_profile["audit"]
         print(f"Framework:    {result.framework_profile['framework']}")
+        if "allocated_headroom_bytes" in audit["hardware"]:
+            print(f"Allocated headroom: {audit['hardware']['allocated_headroom_bytes']/GIB:.4f} GiB")
         for note in audit["assumptions"]:
             print(f"Assumption:   {note}")
         for row in audit["review_queue"][:5]:
             impact = "unknown" if row["delta_bytes"] is None else f"{row['delta_bytes']:+,} B"
             print(f"Review:       {row['name']} ({row.get('window', 'unresolved')}, delta={impact})")
-        paths = write_prediction_bundle(result, args.out)
+        try:
+            paths = write_prediction_bundle(result, args.out, diagnostic=args.quick)
+        except ValueError as exc:
+            parser.error(str(exc))
         pk = result.steady_peak
         print(f"Model:        {graph_spec.manifest.name} (framework={plan.framework_profile})")
         print(f"Static Base:  {result.static_ledger.resident_steady_bytes / GIB:.4f} GiB")

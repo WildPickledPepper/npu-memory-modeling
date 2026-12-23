@@ -3,6 +3,7 @@ import ast
 import hashlib
 from functools import lru_cache
 from pathlib import Path
+from .source_integrity import source_tree
 
 
 def _function(tree, name):
@@ -349,7 +350,7 @@ def lifecycle_evidence(root, trainer, tree, body, cfg, environment, files, read,
     def load(name):
         if name not in files and (manifest is not None and name not in manifest or not (root / name).is_file()):
             return None
-        return ast.parse(read(name))
+        return source_tree(read(name))
 
     for parent in Path(trainer).parents:
         if parent.name in imports and (parent / "__init__.py").as_posix() in files:

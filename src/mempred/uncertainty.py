@@ -8,7 +8,7 @@ from .framework_spec import FrameworkSpec, _digest
 from .lifetime_review import joint_impacts, preset_variants
 from .mesh import resolve_mesh
 from .execution_policy import resolve_execution
-from .source_placement import bind_flat_graph
+from .source_placement import bind_flat_graph, bind_nested_groups
 
 
 def _candidates(plan, facts, program):
@@ -24,7 +24,8 @@ def _candidates(plan, facts, program):
     if plan.fsdp_size > 1:
         axes["reduce_dtype"] = ("bf16", "fp32")
         if program is None:
-            axes["bwd_prefetch"] = (0, 1)
+            if not plan.disable_implicit_prefetch_units:
+                axes["bwd_prefetch"] = (0, 1)
             axes["reshard_after_forward"] = (True, False)
             axes["all_gather_dual_buffer"] = (True, False)
     return [
@@ -86,19 +87,19 @@ def analyze_uncertainty(graph, plan, alternatives=None, *, framework_spec=None, 
             "rank": plan.rank, "device_id": plan.device_id, "baseline": baseline, "alternatives": rows}
 
 
-def prioritize_reviews(result, graph, plan, program, facts, root):
+def prioritize_reviews(result, graph, plan, program, facts, root, *, quick=False, baseline_events=None):
     """Review release, allocation and overlapping alternatives without changing the baseline."""
     audit = result.framework_profile["audit"]
     options = dict(facts=facts, evidence_root=root, baseline_result=result)
     releases, joint = [], []
-    if not plan.inference_only:
-        report = check_release_sensitivity(graph, plan, program, **options)
+    if not quick and not plan.inference_only:
+        report = check_release_sensitivity(graph, plan, program, _baseline_events=baseline_events, **options)
         releases, joint = report["checks"], report["joint_checks"]
         audit["release_review"] = report["schedule"]
     audit["release_impact"] = releases
     audit["joint_impact"] = joint
     trials = []
-    if not plan.inference_only:
+    if not quick and not plan.inference_only:
         for variant in _candidates(plan, facts, program):
             try:
                 scan = analyze_uncertainty(graph, plan, [variant], framework_spec=program, **options)
@@ -132,12 +133,15 @@ def check_release_sensitivity(
     evidence_root=None,
     warn_threshold_pct: float = 5.0,
     baseline_result=None,
+    _baseline_events=None,
 ):
     """Review preset lifetimes or change one explicit event rule per replay."""
     result = baseline_result or _simulate(graph, plan, framework_spec=framework_spec, facts=facts,
                                           evidence_root=evidence_root)
     backend = result.framework_profile["audit"]["backend"]
     graph = _graph_with_contract(graph, plan, facts)
+    if framework_spec is None:
+        graph = replace(graph, manifest=bind_nested_groups(graph.manifest, plan, facts, []))
     graph, plan = bind_flat_graph(graph, plan, facts, [])
     plan = resolve_execution(plan, graph.manifest, facts, evidence_root, [])
 
@@ -151,6 +155,9 @@ def check_release_sensitivity(
     attention = result.framework_profile["audit"].get("attention_source")
     original_graph = graph
     graph = apply_attention(graph, attention)
+    if result.framework_profile["audit"].get("operator_storage"):
+        from .source_storage import resolve_storage
+        graph = resolve_storage(graph, plan, facts, evidence_root, dict(assumptions=[], graph={}))
     source = result.framework_profile["audit"].get("optimizer_source")
     execution = result.framework_profile["audit"].get("execution_rules", {}).get("rules")
     rules = effective_rules(framework_spec, source) if framework_spec else {}
@@ -189,8 +196,8 @@ def check_release_sensitivity(
             checks.append(dict(name=name, mutation=name, storage=storage, **pk, delta_bytes=delta,
                                delta_pct=round(pct, 2), high_risk=bool(delta) and abs(pct) >= warn_threshold_pct,
                                trigger_changed=(pk["phase"], pk["op"]) != (baseline["phase"], baseline["op"])))
-        memory, _, sweep = _simulate_events(graph, plan, None, backend, optimizer_source=source,
-                                           execution=execution)
+        memory, _, sweep = _baseline_events or _simulate_events(
+            graph, plan, None, backend, optimizer_source=source, execution=execution)
         for name, count, variant in preset_variants(memory, sweep.rows):
             peak = max((r for r in variant if r["step"] == result.steady_peak["step"]),
                        key=lambda r: r["peak_bytes"])

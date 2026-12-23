@@ -144,12 +144,15 @@ def run(args):
         choice = result["choice"]
         if local.effective_bwd_prefetch == expected.effective_bwd_prefetch:
             local = replace(local, bwd_prefetch=None)
-        result["launcher_compatible"] = (local == expected and not choice.get("flash_attention")
+        result["launcher_compatible"] = (local == expected and not result.get("tile_schedule")
+                                          and not report["screening_only"] and not choice.get("flash_attention")
                                           and choice.get("wrap_blocks", 1) == 1)
     export_solutions(report, args.out)
     def save(path, data):
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     save(args.out / "search.json", report)
+    if report["capacity_bytes"] is not None:
+        print(f"Allocated budget per device: {report['capacity_bytes']/GIB:.4f} GiB")
     for framework, number in report["framework_best_ids"].items():
         label = f"{framework} {report['framework_versions'][framework]}"
         if number is None:

@@ -141,7 +141,7 @@ def build_simple_transformer_graph(config_path: Path, *, batch_size: int, seq_le
             kt = b.transpose(b.view(k, (batch_size, seq_len, heads, hdim), id=f"{grp}.kv"), 1, 2, id=f"{grp}.kt")
             vt = b.transpose(b.view(v, (batch_size, seq_len, heads, hdim), id=f"{grp}.vv"), 1, 2, id=f"{grp}.vt")
             ctx = b.flash_attention(qt, kt, vt, num_heads=heads, id=f"{grp}.attn")
-            ct = b.view(b.transpose(ctx, 1, 2, id=f"{grp}.ct"), (batch_size, seq_len, d), id=f"{grp}.cv")
+            ct = b.reshape(b.transpose(ctx, 1, 2, id=f"{grp}.ct"), (batch_size, seq_len, d), id=f"{grp}.cv")
             aout = b.linear(ct, f"layers.{i}.attn.out_proj.weight", f"layers.{i}.attn.out_proj.bias", id=f"{grp}.out_proj")
             r1 = b.add(x, aout, id=f"{grp}.res1")
             n2 = b.layer_norm(r1, f"layers.{i}.ln2.weight", f"layers.{i}.ln2.bias", id=f"{grp}.ln2")
@@ -358,7 +358,7 @@ def build_hf_causal_lm_graph(
                     ctx = b.matmul(probs, vt, id=f"layer.{i}.mla.value")
                 else:
                     ctx = b.flash_attention(k_q, kt, vt, num_heads=n_heads, id=f"layer.{i}.mla.flash")
-                cv = b.view(b.transpose(ctx, 1, 2, id=f"layer.{i}.mla.ct"), (batch_size, s_local, n_heads * v_head_dim_mla), id=f"layer.{i}.mla.cv")
+                cv = b.reshape(b.transpose(ctx, 1, 2, id=f"layer.{i}.mla.ct"), (batch_size, s_local, n_heads * v_head_dim_mla), id=f"layer.{i}.mla.cv")
                 attn_out = b.linear(cv, f"model.layers.{i}.self_attn.o_proj.weight", id=f"layer.{i}.mla.o_proj")
             elif ltype == "linear":
                 lk_h = int(tc["linear_num_key_heads"])
@@ -416,7 +416,7 @@ def build_hf_causal_lm_graph(
                     ctx = b.matmul(probs, vr, id=f"layer.{i}.self_attn.value")
                 else:
                     ctx = b.flash_attention(qt, kt, vt, num_heads=n_heads_local, id=f"layer.{i}.self_attn.flash")
-                cv = b.view(b.transpose(ctx, 1, 2, id=f"layer.{i}.self_attn.ct"), (batch_size, s_local, o_in_local), id=f"layer.{i}.self_attn.cv")
+                cv = b.reshape(b.transpose(ctx, 1, 2, id=f"layer.{i}.self_attn.ct"), (batch_size, s_local, o_in_local), id=f"layer.{i}.self_attn.cv")
                 attn_out = b.linear(cv, f"model.layers.{i}.self_attn.o_proj.weight", id=f"layer.{i}.self_attn.o_proj")
 
             r1 = b.add(x, attn_out, id=f"layer.{i}.res1")

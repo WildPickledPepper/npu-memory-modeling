@@ -148,6 +148,17 @@ class DotProductAttention:
     assert all(n.op != "dropout" for b in graph.blocks for n in b.ops)
     assert "attention_source" not in zero.framework_profile["audit"]
     assert "attention_source" not in predict("--use-flash-attn").framework_profile["audit"]
+    from mempred.graph_review import review_graph
+    from mempred.source_attention import apply_attention
+    explicit = apply_attention(graph, dict(audit["attention_source"], probability=0.0))
+    graph = explicit
+    guarded = predict()
+    assert len(guarded.framework_profile["audit"]["attention_source"]["overrides"]) == 2
+    assert guarded.steady_peak["peak_bytes"] == active.steady_peak["peak_bytes"]
+    facts = extract_facts(tmp_path, config="trainer.json",
+                          sources=["dot_product_attention.py", "net.py", "config.json"])
+    assert "conflict/attention_dropout" in review_graph(graph.to_dict(), plan, facts, tmp_path)["checks"]
+    assert "attention_source" not in predict("--attention-dropout=0").framework_profile["audit"]
 
 
 def test_optimizer_source_wins_over_assumption_and_preserves_original(tmp_path):

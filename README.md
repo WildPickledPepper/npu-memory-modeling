@@ -19,6 +19,15 @@
 
 使用 **Python 3.11 或更高版本**，从仓库根目录运行。下面的例子使用仓库内的输入，离线试算无需显卡、模型权重或训练环境。每次运行请使用新的输出路径。
 
+**指定目标硬件。** 预测和两个寻优入口都接受 `--hardware A3` 或 `--hardware-profile device.json`。只给卡型时按[硬件知识库](src/mempred/hardware.py)识别架构，不猜测单卡容量。可用下面两条命令分别离线查规则、在昇腾主机上读取单个逻辑设备的型号和总显存。
+
+```bash
+python skills/npu-memory-modeling/scripts/predict_memory.py hardware-capabilities --hardware A3
+python skills/npu-memory-modeling/scripts/predict_memory.py probe-hardware --device 0 --out device.json
+```
+
+参考[硬件配置示例](configs/hardware/ascend-example.json)填写实际 CANN 版本、算子实现、通信缓冲和预留显存。示例数字仅用于演示。搜索按[单卡预算](docs/显存建模.md#硬件和算子实现)过滤候选，预测报告仍区分张量分配峰值和外部开销。
+
 ### 1. 预测给定配置的显存峰值
 
 用 [Qwen2.5-0.5B 计算图](skills/npu-memory-modeling/examples/qwen25_0.5b_graph.json)和[四卡 FSDP2 计划](skills/npu-memory-modeling/examples/sample_plan.json)预测 rank 0 的显存。这里固定训练参数，按预设的框架规则试算。
@@ -74,7 +83,9 @@ python skills/npu-memory-search/scripts/search_qwen3.py --cards 8 --auto --budge
 
 ### 3. 看懂结果，复核获选方案
 
-通用示例的报告是 `outputs/moe-search.json`，Qwen3 示例的报告是 `outputs/qwen3-search/search.json`。先看 `complete` 和 `stop_reason`。若搜索未完成，结论仅适用于已评估的候选。在 `best.worst_rank` 和 `best.trigger` 查看最高峰值所在的进程与事件。`framework_best_ids` 列出各框架的获选编号。已评估候选中没有可行解时 `best` 为空。
+通用示例的报告是 `outputs/moe-search.json`，Qwen3 示例的报告是 `outputs/qwen3-search/search.json`。先看 `complete` 和 `stop_reason`。在 `best.worst_rank` 和 `best.trigger` 查看最高峰值所在的进程与事件。`framework_best_ids` 列出各框架的获选编号。
+
+自动搜索会保留训练源码启用的词表分块损失方案。若 `screening_only=true`，排名仅供初筛。任一进程复核受阻的候选都不参与排名。`best` 为空时先查 `review_required_ids`、预算和拒绝原因。搜索未完成时，结论只适用于已试算且能参与排名的候选。
 
 - `minimum` 给出最低峰值方案，`no_offload` 给出禁止卸载时的最低峰值方案。
 - `balanced` 在显存约束内按重计算和通信等操作次数选择，吞吐量需实测。三个推荐可以重合。

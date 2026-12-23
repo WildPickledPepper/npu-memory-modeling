@@ -17,13 +17,52 @@ The agent reads source and repairs a separate working copy. Check every `sites` 
 Compare the entire entry with the graph even if the signature selects a submodule. For `missing_wrapper/` items, check the input producer, branch guard, wrapper registrations and any prefetch that survives the branch. Restore active modules before regenerating the worksheet. For a remaining gap use `inactive` only with evidence that this workload bypasses the module, or `unresolved` when activity is unknown. A general `checked` decision cannot clear a missing module. Include the launcher configuration in the indexed sources when it changes the active path.
 
 ```bash
-python scripts/predict_memory.py review-graph --draft draft.json --model-graph revised.json --plan plan.json --facts facts.json --evidence-root INPUT --out final-checks.json
-python scripts/predict_memory.py review-graph --draft draft.json --model-graph revised.json --plan plan.json --facts facts.json --evidence-root INPUT --decisions final-checks.json --out reviewed.json
+python scripts/predict_memory.py review-graph --draft draft.json --draft-plan original-plan.json --model-graph revised.json --plan plan.json --facts facts.json --evidence-root INPUT --out final-checks.json
+python scripts/predict_memory.py review-graph --draft draft.json --draft-plan original-plan.json --model-graph revised.json --plan plan.json --facts facts.json --evidence-root INPUT --decisions final-checks.json --out reviewed.json
 ```
+
+Omit `--draft-plan` in both commands if the plan was unchanged. Inspect `changes` and `plan_changes` before filling decisions. For an `override/` cite the active implementation, including the actual guard or setter. Distinguish an absent setter from an explicit empty list. For `conflict/` inspect the cited execution order and fix the discrepancy. A remaining conflict must be marked `unresolved`. Correct structural errors such as missing producers before review. Inspect all `unknown_items` even after a successful binding.
 
 Between the commands, fill only `decisions` in `final-checks.json`. For each item set `status` to `checked` or `unresolved`, give a specific `note` and cite `sources` as a list of indexed relative paths with one-based lines, e.g. `["model.py:28"]`. Explain each change from the original draft. Cite the nearest known caller when the callee is unavailable and explain the missing information. A source-line check establishes traceability only. Use `reviewed.json` with the same plan and facts, `--require-graph-review` and the normal framework checks. Inspect `framework_profile.audit.graph_review` and `unknown_items`. Keep draft, revisions, evidence and sealed prediction together. A changed candidate needs review of the affected paths before recommendation.
 
+### Sealing and candidate review
+
+- `missing_wrapper/` covers individual repeated owners. `missing_parameter/` also covers unused device parameters without a registration. Supply implementation evidence for `inactive`. Restore active calls in the graph. Unresolved missing sites, conflicting order or defaults, revisions, plan overrides, replacement storage or prefetch scope block a formal seal. Other unknowns remain visible. Use `--quick` while investigating.
+- For a `replacement/` decision, describe `saved`, `temporaries` and `workspace` in separate nonempty strings alongside `note` and `sources`. Cite the implementation and account for allocations removed by the change. If internal storage is unknown, leave it unresolved. Modify graph attributes to model storage. Explanatory text alone cannot allocate tensors.
+- For a global forward or backward prefetch override include `"scope":"global"` and a `registration_order` explanation with the setter and wrapper construction order. For a local FSDP2 disable keep `bwd_prefetch` null and set `disable_implicit_prefetch_units` to exact owner names. Check the owner issuing the request, which can differ from the target being fetched. Explicit target lists remain separate.
+- For `implementation`, cite only indexed model implementation files and describe definitions and guard locations independent of the workload. Check the active branches, tensor shapes and storage separately for each configuration. Reuse only a previously checked inventory for matching source hashes within the same authorized batch.
+
+For changed options, prepare a single rank and use the same plan, facts, hardware, batch, options and framework program in all three calls. Start a new base review for a different framework. The first command produces a `binding` and a `worksheet`. Fill only `worksheet.decisions`. The bound candidate retains the symbolic base graph and must receive the same options once.
+
+```bash
+python scripts/predict_memory.py review-graph --model-graph reviewed.json --plan plan.json --facts facts.json --evidence-root INPUT --options options.json --out candidate-checks.json
+python scripts/predict_memory.py review-graph --model-graph reviewed.json --plan plan.json --facts facts.json --evidence-root INPUT --options options.json --decisions candidate-checks.json --out checked-candidate.json
+python scripts/predict_memory.py predict --model-graph checked-candidate.json --require-graph-review --plan plan.json --facts facts.json --evidence-root INPUT --options options.json --peak-only --out prediction
+```
+
+### Local edits and reuse
+
+Run `python scripts/predict_memory.py patch-graph --model-graph draft.json --patch edits.json --out revised.json`. Use the exact `graph_sha256` from the draft checklist. This example assumes a repeated operator in two blocks.
+
+```json
+{
+  "graph_sha256": "<draft digest>",
+  "edits": [
+    {"op_id": "block.{i}.gate", "expect_op": "custom_op", "count": 2,
+     "attrs": {"save_inputs": ["block.{i}.hidden"]}}
+  ]
+}
+```
+
+`attrs` merges named attributes. Use `replace` with an array of operations to expand a node. The optional `{i}` matches one numeric index and `count` defaults to one. Other edits include `{"move_block":"lookup","before":"encoder"}`, `{"block":"encoder","inputs":["features"]}`, `insert_block` with a complete block and `before`, `add_parameters` and `add_buffers`. Edits are applied in order to a copy. Check tensor dependencies, active branches, symbolic dimensions and storage after changes. Keep the original graph and rebind the revised one.
+
+For repeated workloads, supply `--reuse-review previously-reviewed.json` only when generating a worksheet. Keep previous graphs outside the Skill. Inspect `reused_from` and review all pending decisions. Do not transfer answers across independent blind trials. In Python, process related inputs in one process to reuse bounded caches of parsed source, preset call traversal and symbolic graphs. Recheck branch-specific conditions and input hashes. Changes in code, shapes or training assumptions can invalidate earlier judgments.
+
 ## 1. Inspecting Source Offline (`inspect-source`)
+
+For ordinary modules the static reader can inline same-file undecorated helper functions, local methods, static guards, bounded `range` loops and input `split` or `chunk` loops. Preserve the real operation (`view`, `reshape`, `contiguous` or `clone`). The simulator uses element strides and offsets to distinguish views from allocations. Different input extents can change loop counts. Regenerate the graph if a split dimension changes. Dynamic control flow, unsupported mutations and ambiguous sources require review.
+
+For a chunked training loss, inspect the caller, actual kernel, backward and launch configuration together. Index the selected implementation and trainer YAML through `--source`. Check the feature switch, vocabulary versus token axis, number of rotating slots, wait dependencies, tail allocation, `store_logits`, effective label count and gradient scaling. Check `audit.tile_schedule` and review the materialized candidate with the same options (an empty JSON object when no override is requested). A positive `loss_tile_tokens` explicitly selects the token alternative. Omit that key to use the indexed trainer's schedule. Never translate a vocabulary tile size into a token tile size. If the implementation changes or additional nesting is active, resolve the schedule again. Do not count full iterations as independent live allocations.
 
 For supported text decoders, pass this signature to `extract-graph`, `predict` or `search` with `--model-source` and `--model-config`. Replace the example dimensions and flags with the training requirements.
 
@@ -41,7 +80,19 @@ For supported text decoders, pass this signature to `extract-graph`, `predict` o
 
 `--train-script` binds construction and external heads. Use `--config-section`, `--base-model-config`, `--config-source` and repeated `--module-source` for nested configs, overrides and factory definitions. Framework facts still need their own indexed inputs. The decoder graph includes the external aligned token loss when requested. Retain the raw JSON so symbolic batch and sequence dimensions survive candidate changes. Confirm whether the trainer retains logits, uses shifted labels, or computes a tiled loss. Check the `flash` or `eager` choice, `tp_scope` (`all` or `mlp`), `host_ngram` and layer checkpoint boundaries with source.
 
-Inspect `decoder_forward_sites`, all parameter owners and the separate attention and feed-forward paths. The reader recognizes structural patterns and does not execute target code. It assumes no KV cache and a text-only path. Inspect rotary, mask and packing temporaries. Aggregated `custom_op` nodes for routing, gated delta, indexers, hyper-connections or grouped attention require review of their saved tensors and backward scratch. For a rejected or ambiguous path, obtain the missing implementation before declaring coverage.
+Inspect `decoder_forward_sites`, all parameter owners and the separate attention and feed-forward paths. The reader recognizes structural patterns and does not execute target code. It assumes no KV cache. Check nested rotary configuration, query and key layout, out-of-place scaling, mask and packing temporaries. Verify that the sparse indexer emits token indices or a block mask and check any padded tail. Aggregated `custom_op` nodes for routing, gated delta, indexers, hyper-connections or grouped attention require review of their saved tensors and backward scratch. For a rejected or ambiguous path, obtain the missing implementation before declaring coverage.
+
+For multimodal training, pass `--facts` and `--evidence-root` when creating the graph. Trace the actual collator registration, template, processor, text-only flag, image token and batch media. An empty-media fallback can still execute the vision tower. `conditional/image` requires checking these guards against the workload, explicitly labeling a conditional scenario and citing implementation lines. Keep it unresolved if the scenario cannot be established. For one known image per local batch, supply `image_grid_thw` as three positive patch-grid counts after preprocessing. Check the patch projection, block owners, post-merge token count and placeholder scatter. Multiple images, video, extra feature taps and alternate encoders need separate modeling. Never transfer a fallback grid to real media without evidence.
+
+For ordinary modules, pass each local helper file with `--module-source` and index it in the evidence. Check the imported symbol, aliases, active branch and each `shape_guard`. Regenerate after a guarded extent changes. Data-dependent branches and unsupported Python require source review. For each `autograd/` check, compare `Function.apply` with the two primitive lists, `save_for_backward` storage identities and the ordered gradient returns including `None`. Unresolved custom backward programs block formal export.
+
+For decoder graphs verify the selected `qhc_implementation`, `rmsnorm_implementation` and `qhc_residual_injection` against effective configuration before using them in a signature. Check grouped normalization, the injection gate retained across the sublayer, and final reduction. Check routing precision, top-k indices, balance, permutation, shared expert order, per-expert versus grouped execution and fused weighting. Check the packed low-rank key/value views and the single-head rotary broadcast. Never add an aggregate estimate for storage already represented by these nodes. Inspect the effective candidate even with empty options. A source-derived tiled loss can replace the head and loss automatically. Verify its actual axis, slots, tail, and waits without supplying a guessed token tile.
+
+For `delta_scan` confirm the no-cache training branch, grouped causal convolution, selected activation, chunk size, padding and the two unit-triangular solves. Trace any hub decorator or operator replacement. The eager estimate is conditional when the runtime dispatch is unknown. Check saved input states in reverse chunk order and distinguish the final discarded state. Internal backward scratch still requires review. For `index_select_tokens` confirm the no-grad decorator, compressed versus per-token keys, fp32 scoring, reduction, selection dtype and mask construction. Check real sequence packing and cached prefix handling before accepting the dense candidate count.
+
+For `token_history` check the n-gram index offsets and backing storage, the exact host vocabulary owner and local rows, any prefetch, and sparse gradient staging. For `table_routing` verify the configured layer types and token-to-expert table. For `grouped_attention` confirm which layers actually use compression, the sink column, the shared key/value layout and grouped projection. For `stream_mixing` check the number of normalization iterations and the retained mixing tensors. Confirm that checkpoint offload releases only storage exclusively owned by that checkpoint. Shared views and IDs held by embedding backward must survive. Keep these checks even when no `custom_op` remains.
+
+Preserve the source digest, `decoder_settings`, `decoder_forward_sites` and every `shape_guard` when editing a draft. Regenerate when indexed training settings change or were missing at extraction. Verify the resulting graph and plan after framework and storage rules have run, including empty-option runs. Reopen changed saved tensors, releases, input lifetimes, stage placement and internal execution order. An old receipt cannot attest to a different materialized candidate. Check nonconstant guards against the actual input even if all literal dead branches have been discarded.
 
 Try `extract-graph --model-source model.py --model-config config.json --signature signature.json --out graph.json` first. The signature supplies the entry class, weight dtype and named input shapes and dtypes. For direct `predict --model-source`, also specify the external training loss in the signature. Check the emitted parameter names, folded guards and helper calls in manifest notes.
 

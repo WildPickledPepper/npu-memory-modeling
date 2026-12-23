@@ -134,6 +134,8 @@ class PreparedCandidate:
                     execution_sha256=profile["audit"]["execution_rules"]["sha256"],
                     plan=deepcopy(plan.to_dict()), dims=dict(graph.dims),
                     backend=deepcopy(profile["audit"]["backend"]), choice=self.choice or {},
+                    tile_schedule=deepcopy(profile["audit"].get("tile_schedule")),
+                    hardware=deepcopy(profile["audit"]["hardware"]),
                     overrides=deepcopy(profile["audit"].get("candidate", {}).get("overrides", {})),
                     global_batch=_batch(graph, plan),
                     checkpoint=[b.name for b in graph.blocks if b.checkpoint])
@@ -239,14 +241,18 @@ def prepare_prediction_context(model_graph=None, plan=None, *, global_batch=None
                                evidence_root=None, framework_spec=None, framework_factory=None,
                                framework_sources=None, training_requirements=None, source_lookup=None,
                                model_source=None, signature=None, model_config=None, config_source=None,
-                               config_section=None, base_model_config=None, module_sources=(), trainer=None):
+                               config_section=None, base_model_config=None, module_sources=(), trainer=None,
+                               hardware_profile=None):
     """Snapshot one workload. framework_sources maps a framework name to a fact report or extraction kwargs."""
     root = Path(evidence_root or Path.cwd()).resolve()
+    original = verify_facts(facts, root) if facts is not None else None
     model_files = ()
     if model_source is not None:
         if model_graph is not None or signature is None:
             raise ValueError("Use model_source with a signature or an existing model_graph")
         from .ast_graph import symbolic_graph_from_source
+        from .decoder_source import bind_signature
+        signature = bind_signature(signature, original, root)
         module_sources = tuple(Path(p) for p in module_sources)
         paths = [Path(p).resolve() for p in (model_source, model_config, config_source, base_model_config,
                                            trainer, *module_sources) if p]
@@ -317,8 +323,9 @@ def prepare_prediction_context(model_graph=None, plan=None, *, global_batch=None
         reports[key] = (verify_facts(value, root) if "request" in value else extract_facts(root, **value))
         if not reports[key]["files"]:
             raise ValueError(f"Empty evidence for {key}. Omit the entry to use a preset.")
-    original = verify_facts(facts, root) if facts is not None else None
     plan = _base_plan(plan, fixed, reports, original)
+    from .hardware import bind_hardware
+    plan = bind_hardware(plan, hardware_profile)
     unknown = set(reports) - set(STRATEGIES) - {framework_for_plan(plan)}
     if unknown:
         raise ValueError(f"Unknown framework source keys: {sorted(unknown)}")
@@ -391,6 +398,13 @@ def _materialize(ctx, choice):
         graph, plan = ModelGraphSpec.from_dict(ctx.graph), base
     if ctx.global_batch is not None and _batch(graph, plan) != ctx.global_batch:
         raise ValueError("Global batch must be divisible by DP size times micro_batch")
+    if not plan.inference_only and "loss_tile_tokens" not in choice:
+        from .tiled import apply_source_loss, source_loss
+        evidence = ctx.framework_sources.get(target) if switched else ctx.facts
+        key = ("source_loss", target)
+        if key not in ctx._cache:
+            ctx._cache[key] = source_loss(evidence, ctx.evidence_root)
+        graph = apply_source_loss(graph, ctx._cache[key])
     return graph, plan, target, switched, batch
 
 
@@ -455,8 +469,11 @@ def prepare_candidate(context, candidate_config=None, *, rank=None):
                                      evidence_root=context.evidence_root,
                                      source_lookup=None if switched else context.source_lookup)
         from .graph_review import audit_review
-        audit_review(context.graph, graph, local, inputs[3]["audit"], switched)
+        audit_review(context, graph, local, inputs, switched, candidate_config)
         effective_graph, effective_plan, _, _ = inputs
+        if choice.get("use_fused_rmsnorm") and inputs[3]["audit"]["backend"].get(
+                "operator_support", {}).get("use_fused_rmsnorm") is False:
+            raise ValueError("Hardware profile disables use_fused_rmsnorm")
         _validate_fixed(context, effective_graph, effective_plan, framework, choice)
         layout = lower_parallel(effective_graph, effective_plan)
         ledger = compute_static_ledger(layout[0].manifest, effective_plan)
@@ -486,14 +503,15 @@ def _point(context, choice, rank=None):
     return prepare_candidate(context, choice, rank=rank)
 
 
-def _execute(row):
-    result = _execute_simulation(*row.inputs, ledger=deepcopy(row.ledger), layout=row.layout)
+def _execute(row, baseline_events=None):
+    result = _execute_simulation(*row.inputs, ledger=deepcopy(row.ledger), layout=row.layout,
+                                 baseline_events=baseline_events)
     if row.bound > max(e["peak_bytes"] for e in result.event_table):
         raise AssertionError("Resident lower bound exceeds simulated peak")
     return result
 
 
-def predict_rank(context, candidate_config=None, *, rank=None):
+def predict_rank(context, candidate_config=None, *, rank=None, quick=False, sensitivity=True):
     """Detailed single-rank prediction, with all legacy audit and sensitivity reports."""
     if rank is None:
         if isinstance(context, PreparedCandidate):
@@ -506,8 +524,11 @@ def predict_rank(context, candidate_config=None, *, rank=None):
     row = next((r for r in point._ranks if r.plan.rank == rank), None)
     if row is None:
         raise ValueError("Rank not in prepared candidate")
-    return _complete_review(_execute(row), row.graph, row.plan, row.program, row.facts,
-                            point.context.evidence_root, point.choice)
+    events = [] if sensitivity and not quick and row.program is None else None
+    result = _execute(row, events)
+    return _complete_review(result, row.graph, row.plan, row.program, row.facts,
+                            point.context.evidence_root, point.choice, quick=quick,
+                            sensitivity=sensitivity, baseline_events=events[0] if events else None)
 
 
 def _event_counts(result, plan):
@@ -534,7 +555,8 @@ def _summary(row):
     trigger["rank"] = result.rank
     assumptions = audit["assumptions"]
     unknown = list(dict.fromkeys([*(s for s in result.unknown_items if s not in assumptions), *_pending(audit)]))
-    evidence = {k: audit[k] for k in ("candidate", "optimizer_source", "attention_source", "graph_review") if k in audit}
+    evidence = {k: audit[k] for k in ("candidate", "optimizer_source", "attention_source", "graph_review",
+                                      "tile_schedule") if k in audit}
     if any(key in audit["execution_rules"]["rules"] for key in (
             "methods", "targets", "reduce_owner", "flat_handle", "zero_bucket", "gradient_layout")):
         evidence["execution_rules"] = audit["execution_rules"]
@@ -569,5 +591,8 @@ def predict(context, candidate_config=None):
                   cold_bytes=max(r["cold_bytes"] for r in rows), steady_bytes=max(r["steady_bytes"] for r in rows),
                   ranks=rows, assumptions=list(dict.fromkeys(s for r in rows for s in r["assumptions"])),
                   unresolved=list(dict.fromkeys(s for r in rows for s in r["unresolved"])))
+    budget = result["resolved_config"]["hardware"]["budget"]["allocated_budget_bytes"]
+    if budget is not None:
+        result["allocated_headroom_bytes"] = budget - result["peak_bytes"]
     point._summary.update(deepcopy(result))
     return result

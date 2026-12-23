@@ -5,7 +5,9 @@ import json
 import re
 
 from .framework_spec import _digest, _file
+from .graph_patch import check_flow
 from .ir import ModelGraphSpec
+from .review_checks import source_conflicts
 from .source_integrity import read_complete
 
 
@@ -27,28 +29,84 @@ def _review_sites(graph):
 
 
 def _missing_wrappers(graph, patterns):
-    """An existing parameter declaration alone does not establish execution of its hook."""
+    """Check each concrete owner, including repeated instances of the same pattern."""
     used = {p for block in graph.blocks for node in block.ops for p in node.params}
-    paths = {p.name for p in graph.manifest.parameters if p.name in used and not p.host_only}
+    paths = {p.name for p in graph.manifest.parameters if not p.host_only}
     for pattern in patterns:
         parts = pattern.split(".")
         prefix = re.compile(r"\.".join(r"\d+" if s == "{*}" else re.escape(s) for s in parts) + r"\.")
-        if not any(prefix.match(name) for name in paths):
-            yield pattern
+        owners = {m.group()[:-1] for name in paths if (m := prefix.match(name))}
+        active = {m.group()[:-1] for name in paths & used if (m := prefix.match(name))}
+        if not active or owners - active:
+            yield pattern, sorted(owners - active)
+
+
+def _source_paths(raw, facts):
+    hashes = {n.partition("=")[2] for n in raw["manifest"].get("notes", [])
+              if n.startswith(("source_sha256=", "module_sha256=", "configuration_source_sha256="))}
+    return {path: sha for path, sha in facts["files"].items() if sha in hashes and path.endswith(".py")}
+
+
+def _replacement_checks(changes, graph):
+    """Group repeated replacements by their storage contract, keeping all site IDs."""
+    affected = changes["nodes"]
+    updated = set(affected["added"] + affected["changed"])
+    groups = defaultdict(list)
+    for block in graph.blocks:
+        for node in block.ops:
+            if node.id not in updated or node.op not in (
+                    "custom_op", "flash_attention", "grouped_matmul", "chunked_cross_entropy", "rmsnorm",
+                    "autograd", "chunk_delta", "delta_decay", "index_select_tokens", "index_mask",
+                    "masked_scatter", "conv3d", "ngram_ids", "lookup_ids", "stream_projection", "group_linear"):
+                continue
+            signature = re.sub(r"(?<=\.)\d+(?=\.)", "*", node.id)
+            groups[f"replacement/{node.op}/{signature}"].append(node.id)
+    return {k: f"Account for saved tensors, backward temporaries and workspace at {', '.join(ids)}. "
+               "Trace displaced allocations in the revision." for k, ids in groups.items()}
 
 
 def _checklist(raw, plan, facts, root):
     if not facts or not facts.get("files"):
         raise ValueError("Graph review requires indexed source evidence")
     graph = ModelGraphSpec.from_dict(raw)
+    check_flow(graph)
+    indexed = set(facts["files"].values())
+    for note in graph.manifest.notes:
+        kind, _, digest = note.partition("=")
+        if kind in {"source_sha256", "module_sha256", "trainer_sha256", "base_config_sha256",
+                    "model_config_sha256", "configuration_source_sha256", "trainer_settings_sha256"} and digest not in indexed:
+            raise ValueError(f"Review source {kind} is stale or absent. Index its original file in --facts.")
     checks = {
         "execution": "Trace actual inputs, active branches, repeats, checkpoint boundaries and loss.",
         "storage": "Check parameter ownership, aliases, saved tensors, backward temporaries and release.",
         "placement": "Trace rank-local parameter and activation placement, wrapper boundaries and communication.",
         "environment": "Check framework versions, patches, dispatch and unquantified workspace.",
     }
+    if _source_paths(raw, facts):
+        checks["implementation"] = ("Identify module definitions and guard locations in model code only. "
+                                    "Do not include configuration-specific conclusions.")
+    if any("conditional image fallback " in note for note in graph.manifest.notes):
+        checks["conditional/image"] = ("Verify empty media, text_only, image token, processed grid, patch count, "
+                                       "visual owners and scatter. State explicitly if only a fallback scenario.")
+    if any(n.op == "chunk_delta" for b in graph.blocks for n in b.ops):
+        checks["delta_scan"] = ("Verify no-cache execution, actual hub or eager dispatch, grouping, tile width, "
+                                "pad and recurrent-state lifetimes. Record unresolved fused alternatives.")
+    kinds = {n.op for b in graph.blocks for n in b.ops}
+    if "ngram_ids" in kinds:
+        checks["token_history"] = ("Check host or device table ownership, row partition, deduplication, sparse "
+                                   "row gradients, mask and the lifetime of lookup and convolution buffers.")
+    if "lookup_ids" in kinds:
+        checks["table_routing"] = "Verify layer guards, token table dtype, indexed weights and routing normalization."
+    if "group_linear" in kinds:
+        checks["grouped_attention"] = ("Check compressor selection, sink, KV expansion, grouping and "
+                                       "batched matrix copies.")
+    if "stream_projection" in kinds:
+        checks["stream_mixing"] = "Verify iterative normalization, parameter casts and residual stream layout."
     if plan.tp_size > 1:
         checks["vocabulary"] = "Check embedding and output partition axes, logit gathering and loss implementation."
+    if plan.disable_implicit_prefetch_units:
+        checks["prefetch_scope"] = ("Trace the setter, registration order and owners with implicit prefetch disabled: "
+                                    + ", ".join(plan.disable_implicit_prefetch_units))
     config = facts["request"].get("config")
     cfg = {}
     if config:
@@ -57,54 +115,190 @@ def _checklist(raw, plan, facts, root):
             raise ValueError("Missing environment binding. Extract facts with --env-profiles.")
     patterns = facts["derived"].get("execution:lifecycle", {}).get("value", {}).get("patterns")
     patterns = patterns or cfg.get("fsdp_apply_modules")
+    covered = set()
     if patterns:
         if not isinstance(patterns, list) or not all(isinstance(p, str) and p for p in patterns):
             raise ValueError("Verify wrapper registration paths")
         checks["wrapping"] = "Match nested wrapper registrations against actual parameter owners and prefetch order."
-        for pattern in _missing_wrappers(graph, patterns):
+        for pattern, owners in _missing_wrappers(graph, patterns):
+            covered.update(owners)
             checks["missing_wrapper/" + pattern] = (
-                "No matching device parameter in graph operations. Trace the entry, inputs and dispatch guard. "
+                f"No parameter use for {owners or [pattern]}. Trace the entry, inputs and dispatch guard. "
                 "Restore active calls and their prefetch edges, cite inactivity or leave unresolved.")
+    used = {p for b in graph.blocks for n in b.ops for p in n.params}
+    used.update(graph.manifest.resolve_owner_param(name).name for name in tuple(used))
+    unused = defaultdict(list)
+    for p in graph.manifest.parameters:
+        if (not p.host_only and not p.tied_to and p.name not in used
+                and not any(p.name.startswith(owner + ".") for owner in covered)):
+            unused[re.sub(r"(?<=\.)\d+(?=\.)", "*", p.module_group)].append(p.name)
+    for group, names in unused.items():
+        checks["missing_parameter/" + group] = (
+            f"Declared device parameters have no execution site: {names}. Restore the operation or cite inactivity.")
     sites = _review_sites(graph)
+    for block in graph.blocks:
+        for node in block.ops:
+            if node.op == "autograd":
+                checks["autograd/" + node.id] = (
+                    "Verify the active Function.apply, saved tensor aliases, gradient order and backward lifetimes.")
+            if node.op == "chunked_cross_entropy" and node.attrs.get("tile_schedule"):
+                checks["tile_loop/" + node.id] = (
+                    "Verify active tile axis, slot count, producer/consumer waits, valid rows, "
+                    "tail replacement and tensors saved across forward/backward.")
     for key in sites:
         checks[key] = "Inspect the implementation, intermediate storage, aliasing, saved values and backward scratch."
+    for key, message in source_conflicts(graph, plan, facts, root).items():
+        checks["conflict/" + key] = message
+    if graph.unknown_items:
+        checks["unknown"] = "Resolve or quantify the remaining assumptions. Keep outstanding risks visible."
+    dependencies = _dependencies(raw, plan, facts, cfg, checks)
     return dict(graph_sha256=_digest(raw), plan_sha256=_digest(plan.to_dict()), facts_sha256=_digest(facts),
-                sites=sites, unknown=list(graph.unknown_items), checks=checks)
+                sites=sites, unknown=list(graph.unknown_items), checks=checks, dependencies=dependencies)
 
 
-def review_graph(raw, plan, facts, root, *, draft=None, decisions=None):
+def _dependencies(raw, plan, facts, cfg, checks):
+    """Reuse only independent judgments, never peaks or the validity of a candidate."""
+    values = plan.to_dict()
+    # Explicit runtime fields can change without changing the model forward path.
+    runtime = {"fwd_prefetch", "bwd_prefetch", "effective_bwd_prefetch", "activation_offload",
+               "activation_offload_prefetch_window", "reshard_after_forward", "cpu_offload_params",
+               "cpu_offload_optimizer", "all_gather_dual_buffer", "num_steps", "device_id"}
+    config = facts["request"].get("config")
+    evidence = {name: sha for name, sha in facts["files"].items() if name != config}
+    common = _digest([evidence, {k: v for k, v in cfg.items() if k not in runtime},
+                      {k: v for k, v in values.items() if k not in runtime},
+                      facts["request"].get("entry"), facts["request"].get("trainer")])
+    model = _digest([common, raw])
+    # Operator storage is local to the unchanged graph. Do not transfer it
+    # across changes in precision, layout or the operator's active branch.
+    local = _digest([model, {k: values.get(k) for k in ("activation_offload", "cpu_offload_params",
+                                                    "reshard_after_forward", "all_gather_dual_buffer")}])
+    full = _digest([model, values, facts])
+    scopes = {"environment": common, "execution": model, "implementation": _source_paths(raw, facts)}
+    return {k: _digest([msg, local if k.startswith("custom/") else scopes.get(k, full)])
+            for k, msg in checks.items()}
+
+
+def _changes(draft, raw):
+    def parts(graph):
+        parsed = ModelGraphSpec.from_dict(graph)
+        return {"inputs": {t.name: t.to_dict() for t in parsed.inputs},
+                "nodes": {n.id: n.to_dict() for b in parsed.blocks for n in b.ops},
+                "parameters": {p.name: p.to_dict() for p in parsed.manifest.parameters},
+                "buffers": {b.name: b.to_dict() for b in parsed.manifest.buffers},
+                "blocks": {b.name: (b.wrap_unit, b.checkpoint, b.inputs, b.outputs, b.is_loss_block,
+                                    b.pp_stage_group, tuple(n.id for n in b.ops))
+                           for b in parsed.blocks}}
+    before, after = parts(draft), parts(raw)
+    changes = {}
+    for category, old in before.items():
+        new = after[category]
+        changes[category] = dict(added=sorted(new.keys()-old.keys()), removed=sorted(old.keys()-new.keys()),
+                                 changed=sorted(k for k in old.keys() & new.keys() if old[k] != new[k]))
+    changes["order_changed"] = (list(before["blocks"]) != list(after["blocks"])
+                                or list(before["nodes"]) != list(after["nodes"]))
+    changes["removed_unknown"] = sorted(set(draft.get("unknown_items", [])) - set(raw.get("unknown_items", [])))
+    return changes
+
+
+def _reuse(sheet, previous, facts):
+    receipt = previous.get("agent_review") if isinstance(previous, dict) else None
+    if not isinstance(receipt, dict) or receipt.get("sha256") != _digest(receipt.get("worksheet")):
+        raise ValueError("Expected a bound previous graph review")
+    old = receipt["worksheet"]
+    if not isinstance(old, dict) or not isinstance(old.get("decisions"), dict):
+        raise ValueError("Invalid previous worksheet")
+    if _digest({k: v for k, v in previous.items() if k != "agent_review"}) != old["graph_sha256"]:
+        raise ValueError("Previous graph changed")
+    for key, signature in sheet["dependencies"].items():
+        if key.startswith(("conflict/", "missing_")) or old.get("dependencies", {}).get(key) != signature:
+            continue
+        answer = old["decisions"].get(key, {})
+        if answer.get("status") != "checked":
+            continue
+        paths = [s.rpartition(":")[0] for s in answer["sources"]]
+        if facts["request"].get("config") in paths and old["facts_sha256"] != sheet["facts_sha256"]:
+            continue
+        if any(path not in facts["files"] for path in paths):
+            continue
+        if key == "implementation" and not set(paths) <= set(_source_paths(previous, facts)):
+            continue
+        sheet["decisions"][key] = dict(deepcopy(answer), reused_from=receipt["sha256"])
+
+
+def review_graph(raw, plan, facts, root, *, draft=None, decisions=None, previous=None, draft_plan=None):
     """Return a review worksheet or a new graph bound to the agent's cited decisions."""
     if "agent_review" in raw:
         raise ValueError("Review the unbound graph, preserving previous receipts separately")
     record = _checklist(raw, plan, facts, root)
     if draft is not None:
+        if not _origins(draft) <= _origins(raw):
+            raise ValueError("Cannot drop source evidence from the draft. Regenerate it for new sources.")
         record["draft_sha256"] = _digest(draft)
         if record["draft_sha256"] != record["graph_sha256"]:
             record["checks"]["revision"] = "Explain changes from the draft, including replaced or removed operations."
+            record["changes"] = _changes(draft, raw)
+            record["checks"].update(_replacement_checks(record["changes"], ModelGraphSpec.from_dict(raw)))
             record["draft_sites"] = _review_sites(ModelGraphSpec.from_dict(draft))
             record["draft_unknown"] = draft.get("unknown_items", [])
+    if draft_plan is not None:
+        old, new = draft_plan.to_dict(), plan.to_dict()
+        record["draft_plan_sha256"] = _digest(old)
+        record["plan_changes"] = {k: [old.get(k), new.get(k)] for k in plan.__dataclass_fields__
+                                  if _digest(old.get(k)) != _digest(new.get(k))}
+        for k in record["plan_changes"]:
+            record["checks"]["override/" + k] = "Cite the active implementation and explain the changed value."
+    record = json.loads(json.dumps(record))
     if decisions is None:
-        return dict(record, decisions={k: dict(status="pending", note="", sources=[]) for k in record["checks"]})
+        sheet = dict(record, decisions={k: dict(status="pending", note="", sources=[]) for k in record["checks"]})
+        if previous is not None:
+            _reuse(sheet, previous, facts)
+        return sheet
     if not isinstance(decisions, dict) or {k: v for k, v in decisions.items() if k != "decisions"} != record:
         raise ValueError("Review inputs changed. Regenerate the worksheet for the actual revised graph and plan.")
-    _validate_answers(decisions, facts, root)
-    return dict(raw, agent_review=dict(worksheet=deepcopy(decisions), sha256=_digest(decisions)))
+    _validate_answers(decisions, facts, root, raw)
+    return dict(deepcopy(raw), agent_review=dict(worksheet=deepcopy(decisions), sha256=_digest(decisions)))
 
 
-def _validate_answers(record, facts, root):
+def _origins(raw):
+    return {note for note in raw["manifest"].get("notes", [])
+            if note.partition("=")[0].endswith("_sha256")
+            or note.startswith(("decoder_settings=", "shape_guard=", "decoder_forward_sites="))}
+
+
+def _validate_answers(record, facts, root, raw):
     answers = record.get("decisions")
     if not isinstance(answers, dict) or answers.keys() != record["checks"].keys():
         raise ValueError("Each graph review item needs a decision")
     lengths = {}
     for key, answer in answers.items():
-        complete = "inactive" if key.startswith("missing_wrapper/") else "checked"
+        complete = "inactive" if key.startswith("missing_") else "checked"
         if not isinstance(answer, dict) or answer.get("status") not in (complete, "unresolved"):
             raise ValueError(f"Pending agent review: {key}")
+        if key.startswith("conflict/") and answer["status"] != "unresolved":
+            raise ValueError(f"Correct {key} or explicitly mark it unresolved: {record['checks'][key]}")
         if not isinstance(answer.get("note"), str) or not answer["note"].strip():
             raise ValueError(f"Explain the review decision for {key}")
         sources = answer.get("sources")
         if not isinstance(sources, list) or not sources:
             raise ValueError(f"Cite indexed source lines for {key}")
+        if (key.startswith(("override/", "replacement/", "missing_", "prefetch_scope", "tile_loop/",
+                            "conditional/", "autograd/", "delta_scan", "table_routing", "stream_mixing",
+                            "grouped_attention", "token_history"))
+                and answer["status"] != "unresolved"
+                and not any(str(s).rpartition(":")[0].endswith((".py", ".cpp", ".cc", ".cu", ".h")) for s in sources)):
+            raise ValueError(f"{key}: configuration alone cannot establish the active implementation")
+        if key == "implementation" and answer["status"] == "checked":
+            if not all(str(s).rpartition(":")[0] in _source_paths(raw, facts) for s in sources):
+                raise ValueError("Implementation inventory requires citations to the indexed model code")
+        if key.startswith("replacement/") and answer["status"] == "checked":
+            for field in ("saved", "temporaries", "workspace"):
+                if not isinstance(answer.get(field), str) or not answer[field].strip():
+                    raise ValueError(f"{key}: account for {field} or leave the replacement unresolved")
+        if key in ("override/bwd_prefetch", "override/fwd_prefetch") and answer["status"] == "checked":
+            order = answer.get("registration_order")
+            if answer.get("scope") != "global" or not isinstance(order, str) or not order.strip():
+                raise ValueError(f"{key}: verify global scope and registration_order before a plan-wide change")
         for cite in sources:
             path, _, lineno = str(cite).rpartition(":")
             if path not in facts["files"] or not lineno.isdecimal():
@@ -127,12 +321,74 @@ def verify_review(raw, plan, facts, root):
     current = _checklist(graph, plan, facts, root)
     if sheet.get("draft_sha256", sheet.get("graph_sha256")) != sheet.get("graph_sha256"):
         current["checks"]["revision"] = "Explain changes from the draft, including replaced or removed operations."
+        current["checks"].update(_replacement_checks(sheet["changes"], ModelGraphSpec.from_dict(graph)))
+    for key, change in sheet.get("plan_changes", {}).items():
+        if key not in plan.__dataclass_fields__ or _digest(change[1]) != _digest(plan.to_dict().get(key)):
+            raise ValueError("Reviewed plan override changed")
+        current["checks"]["override/" + key] = "Cite the active implementation and explain the changed value."
     if any(sheet.get(k) != v for k, v in current.items()):
         raise ValueError("Reviewed graph, plan or source evidence changed. Repeat graph review.")
-    _validate_answers(sheet, facts, root)
+    _validate_answers(sheet, facts, root, graph)
 
 
-def audit_review(raw, graph, plan, audit, switched):
+def _candidate_binding(context, choice, inputs):
+    _, _, program, profile = inputs
+    return _digest([context.graph["agent_review"]["sha256"], choice, program.data if program else None,
+                    profile["audit"]["execution_rules"]])
+
+
+def _candidate_sheet(context, choice, inputs, decisions=None):
+    graph, plan, _, _ = inputs
+    binding = _candidate_binding(context, choice, inputs)
+    if decisions is not None and (not isinstance(decisions, dict) or decisions.get("binding") != binding
+                                  or not isinstance(decisions.get("worksheet"), dict)):
+        raise ValueError("Candidate review inputs changed")
+    reviewed = review_graph(graph.to_dict(), plan, context.facts, context.evidence_root,
+                            draft=ModelGraphSpec.from_dict(context.graph).to_dict(), draft_plan=context.plan,
+                            previous=context.graph if decisions is None else None,
+                            decisions=decisions["worksheet"] if decisions is not None else None)
+    return (dict(binding=binding, worksheet=reviewed) if decisions is None
+            else dict(binding=binding, **reviewed["agent_review"]))
+
+
+def review_candidate(point, *, decisions=None):
+    """Review one materialized rank. The resulting graph still takes the original options once."""
+    from .prediction import _point
+    from .frameworks.baselines import framework_for_plan
+    point = _point(point, None)
+    ctx = point.context
+    if len(point._ranks) != 1 or "agent_review" not in ctx.graph:
+        raise ValueError("Prepare a single rank from a bound base graph")
+    if point.framework != framework_for_plan(ctx.plan):
+        raise ValueError("Review a framework switch in a new context with the target evidence")
+    result = _candidate_sheet(ctx, point.choice, point._ranks[0].inputs, decisions)
+    if decisions is None:
+        return result
+    raw = deepcopy(ctx.graph)
+    # Persist each reviewed rank and exact choice without overwriting other ranks.
+    key = _digest([point.choice, point.plan.rank])
+    raw["agent_review"].setdefault("candidates", {})[key] = result
+    return raw
+
+
+def review_blockers(review):
+    """One policy for formal prediction bundles and search recommendations."""
+    blockers = review.get("blockers") or []
+    if not blockers and review.get("status") in ("blocked", "recheck_candidate"):
+        return [review["status"]]
+    return blockers
+
+
+def _blockers(sheet):
+    return [key for key, answer in sheet["decisions"].items()
+            if answer["status"] == "unresolved" and key.startswith(
+                ("conflict/", "missing_", "replacement/", "override/", "revision", "prefetch_scope",
+                 "tile_loop/", "autograd/", "conditional/"))]
+
+
+def audit_review(context, graph, plan, inputs, switched, choice):
+    raw = context.graph
+    audit = inputs[3]["audit"]
     receipt = raw.get("agent_review")
     if receipt is None:
         if any(s.startswith("source_sha256=") for s in graph.manifest.notes):
@@ -140,12 +396,35 @@ def audit_review(raw, graph, plan, audit, switched):
             audit["warnings"].append("Source graph is an unreviewed draft. Check active branches and storage.")
         return
     sheet = receipt["worksheet"]
-    changed = (switched or _digest(plan.to_dict()) != sheet["plan_sha256"]
-               or graph != ModelGraphSpec.from_dict(raw))
+    # Source-derived changes are applied inside _prepare_simulation, even with no options.
+    effective_graph, effective_plan = inputs[:2]
+    changed = (switched or _digest(effective_plan.to_dict()) != sheet["plan_sha256"]
+               or effective_graph != ModelGraphSpec.from_dict(raw))
+    blockers = _blockers(sheet)
+    candidate = receipt.get("candidates", {}).get(_digest([choice, plan.rank]))
+    # Older receipts contained just one candidate. Do not transfer it to an
+    # unrelated choice which happens to materialize the same graph.
+    legacy = receipt.get("candidate")
+    if not candidate and legacy and legacy.get("binding") == _candidate_binding(context, choice, inputs):
+        candidate = legacy
+    if changed and candidate and not switched:
+        expected = _candidate_sheet(context, choice, inputs, candidate)
+        if expected != candidate:
+            raise ValueError("Candidate review receipt changed")
+        receipt, sheet, changed = candidate, candidate["worksheet"], False
+        blockers = sorted(set(blockers + _blockers(sheet)))
+    if changed:
+        blockers.append("recheck_candidate")
     gaps = {k: v["note"] for k, v in sheet["decisions"].items() if v["status"] == "unresolved"}
-    status = "recheck_candidate" if changed else "reviewed_with_gaps" if gaps else "reviewed"
+    status = ("recheck_candidate" if changed else "blocked" if blockers else
+              "reviewed_with_gaps" if gaps or inputs[0].unknown_items else "reviewed")
     audit["graph_review"] = dict(status=status, sha256=receipt["sha256"], unresolved=gaps,
+                                 base_sha256=raw["agent_review"]["sha256"], blockers=blockers,
+                                 unknown_count=len(inputs[0].unknown_items),
+                                 reused=[k for k, v in sheet["decisions"].items() if v.get("reused_from")],
                                  semantic_proof=False)
     if changed:
         audit["warnings"].append("Base graph review does not cover this candidate. Recheck changed execution paths.")
+    if blockers:
+        audit["warnings"].append("Formal prediction blocked by: " + ", ".join(blockers))
     audit["warnings"].extend(f"Agent review pending for {k}: {note}" for k, note in gaps.items())

@@ -16,6 +16,9 @@ from .parallel import cp_policy
 from .frameworks.baselines import (ALL_STRATEGIES, default_framework,
                                    describe_baselines, framework_for_plan, get_baseline, source_version)
 from .frameworks.knowledge import framework_capabilities, legal_shards
+from .hardware import hardware_report, resolve_backend
+from .graph_review import review_blockers
+from .tiled import has_source_loss
 
 
 def _divisors(n):
@@ -220,8 +223,8 @@ def _axes(graph, plan, space, batch, total, symbolic, strategies, frameworks, ca
                 raise ValueError(f"{key} requires non-negative integers")
             if key == "micro_batch" and v != batch and not symbolic:
                 raise ValueError("Changing micro_batch requires symbolic B in the original graph inputs")
-            if key == "loss_tile_tokens" and (type(v) is not int or v < 0):
-                raise ValueError("loss_tile_tokens requires zero (original) or positive tile sizes")
+            if key == "loss_tile_tokens" and v != "source" and (type(v) is not int or v < 0):
+                raise ValueError("loss_tile_tokens requires 'source', zero (input graph) or positive tile sizes")
             if key == "cp_comm_type" and (not isinstance(v, str) or not v.strip()):
                 raise ValueError("cp_comm_type requires nonempty strings")
             if key == "pp_schedule" and v not in ("none", "1f1b", "fill_drain"):
@@ -237,6 +240,8 @@ def _axes(graph, plan, space, batch, total, symbolic, strategies, frameworks, ca
             if v not in normalized:
                 normalized.append(v)
         initial = {"flash_attention": False, "loss_tile_tokens": 0, "pp_cuts": "auto", "wrap_blocks": 1, "checkpoint": original, "micro_batch": batch, "bwd_prefetch": plan.effective_bwd_prefetch}
+        if key == "loss_tile_tokens" and "source" in normalized:
+            initial[key] = "source"
         initial["framework"] = framework_for_plan(plan)
         initial["use_fused_rmsnorm"] = False
         initial[_EFSDP] = 1
@@ -251,7 +256,12 @@ def _evaluate(point, host):
     if result["status"] == "unresolved":
         raise UnmodeledConfiguration("; ".join(result["unresolved"]))
     ranks = result["ranks"]
+    reviews = {str(r["rank"]): r["evidence"]["graph_review"] for r in ranks
+               if "graph_review" in r["evidence"]}
+    blocked = {rank: reasons for rank, review in reviews.items() if (reasons := review_blockers(review))}
     return {
+        "recommendation_eligible": not blocked, "review_blockers": blocked,
+        "review_status": {rank: review.get("status") for rank, review in reviews.items()},
         "peak_bytes": result["peak_bytes"], "worst_rank": result["worst_rank"],
         "nearest_workspace": result["nearest_workspace"],
         "trigger": result["peak_attribution"], "rank_peaks_bytes": result["rank_peaks"],
@@ -328,6 +338,9 @@ def _priority(row, key, old, new, *, layers=None):
     if key == "checkpoint":
         direction = len(new) > len(old)
     elif key == "loss_tile_tokens":
+        if "source" in (old, new):
+            # Vocabulary tiles and token tiles have no common width scale.
+            return row["peak_bytes"], 0
         direction = new > 0 and (old == 0 or new < old)
     elif key in ("pp_cuts", "pp_schedule", "cp_comm_type", "sharding_strategy"):
         direction = True
@@ -352,7 +365,7 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                           host_capacity_bytes=None, prune=True, capabilities=None, allow_offload=False,
                           resume_from=None, stop_on_unresolved=False, context_id=None,
                           facts=None, evidence_root=None, framework_sources=None, training_requirements=None,
-                          source_lookup=None, framework_spec=None):
+                          source_lookup=None, framework_spec=None, hardware_profile=None):
     """Minimize the largest per-rank allocated peak in a finite space, without training."""
     _positive("top_k", top_k)
     if host_capacity_bytes is not None:
@@ -369,7 +382,7 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                    "Rank layout from fastest to slowest: TP, CP, PP, DP. Device ids are not assigned by search."]
     if isinstance(model_graph, PredictionContext):
         if any(v is not None for v in (plan, facts, evidence_root, framework_sources, training_requirements,
-                                       source_lookup, framework_spec, framework_factory)):
+                                       source_lookup, framework_spec, framework_factory, hardware_profile)):
             raise ValueError("Supply prediction inputs in the context only")
         ctx = model_graph
         ctx.check()
@@ -401,8 +414,18 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
         ctx = prepare_prediction_context(model_graph, plan, facts=facts, evidence_root=evidence_root,
                                          framework_sources=framework_sources, training_requirements=fixed,
                                          global_batch=global_batch, framework_factory=framework_factory,
-                                         framework_spec=framework_spec, source_lookup=source_lookup)
+                                         framework_spec=framework_spec, source_lookup=source_lookup,
+                                         hardware_profile=hardware_profile)
     raw, plan, global_batch = ctx.graph, ctx.plan, ctx.global_batch
+    device = hardware_report(resolve_backend(plan, ctx.facts), capacity_bytes)
+    capacity_bytes = device["budget"]["allocated_budget_bytes"]
+    assumptions.extend(device["assumptions"])
+    capabilities = dict(capabilities)
+    for key, supported in device["operator_support"].items():
+        if not supported:
+            if key in capabilities and not any(v is False for v in capabilities[key]):
+                raise ValueError(f"Target capability {key} conflicts with hardware profile")
+            capabilities[key] = [False]
     framework_factory, framework_spec = ctx.framework_factory, ctx.framework_spec
     if cards is not None and plan.world_size != cards:
         raise ValueError("cards conflicts with plan.world_size")
@@ -454,6 +477,17 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
             budget = 32
             assumptions.append("Automatic search defaults to 32 successful simulations. Set budget explicitly to change it.")
         space = _automatic_space(graph, plan, total, symbolic, allow_offload, strategies, frameworks, catalog)
+        # Omission selects the target trainer's loss. Zero explicitly keeps
+        # the input graph. Keep both when a trainer selects a different path.
+        source_families = set()
+        if "loss_tile_tokens" in space:
+            original = framework_for_plan(plan)
+            for name in frameworks or [original]:
+                evidence = ctx.facts if name == original else ctx.framework_sources.get(name)
+                if has_source_loss(evidence, ctx.evidence_root):
+                    source_families.add(name)
+            if source_families or "source" in capabilities.get("loss_tile_tokens", ()):
+                space["loss_tile_tokens"].insert(0, "source")
         assumptions.append("Automatic exploration uses graph structure and assumed implementation variants. "
                            "Only a completed run ranks the entire declared space.")
         for key, allowed in capabilities.items():
@@ -489,7 +523,7 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
            ("cpu_offload_params", "cpu_offload_optimizer", "activation_offload")):
         assumptions.append("CPU offload is permitted. Host capacity, transfer time and throughput are not optimized.")
     if capacity_bytes is not None:
-        assumptions.append("Capacity is an allocated budget. Allow separately for reserved memory and external allocations.")
+        assumptions.append("Capacity is an allocated budget. Check external usage not covered by the hardware profile.")
     assumptions.extend([
         "Balanced minimizes recomputation, tiled projection replay and communication event count within capacity or 110% of minimum. "
         "This proxy does not estimate throughput, overlap or link bandwidth.",
@@ -502,6 +536,10 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                            "Only explicit private QK-softmax-cast-PV chains are transformed.")
     if "loss_tile_tokens" in axes:
         assumptions.append("Positive loss tiles require equivalent fused linear cross entropy with FP32 loss tiles.")
+    inherit_loss = "source" in axes.get("loss_tile_tokens", ())
+    if inherit_loss:
+        assumptions.append("The source option omits loss_tile_tokens and uses the target trainer's loss. "
+                           "Zero keeps the input graph. Positive values are token tiles.")
     if global_batch is None:
         assumptions.append(f"Global batch inferred from starting microbatch, DP and accumulation: {total}.")
     if "sharding_strategy" not in axes and set(axes) & {"tp_size", "cp_size", "pp_size"}:
@@ -523,7 +561,8 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
             for k, allowed in capabilities.items():
                 if k == "cp_comm_type" and local.cp_size == 1:
                     continue
-                value = settings.get(k, {"loss_tile_tokens": 0, "wrap_blocks": 1, "pp_cuts": (),
+                value = settings.get(k, {"loss_tile_tokens": "source" if inherit_loss else 0,
+                                         "wrap_blocks": 1, "pp_cuts": (),
                                          "flash_attention": False, "use_fused_rmsnorm": False}.get(k))
                 if isinstance(value, tuple):
                     value = list(value)
@@ -540,6 +579,9 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                             fsdp_size=local.fsdp_size, reshard_after_forward=local.reshard_after_forward,
                             dp_size=_data_parallel(local), uses_offload=offload, host_static_budget_bytes=host)
             metadata["cp_policy"] = policy
+            metadata["tile_schedule"] = static["resolved_config"]["tile_schedule"]
+            metadata["loss_mode"] = ("vocabulary" if metadata["tile_schedule"] else
+                                     "tokens" if choice.get("loss_tile_tokens") else "input_graph")
             if pins:
                 metadata["framework_baseline"] = get_baseline(
                     framework, metadata["sharding_strategy"], version=pins[framework]).key
@@ -551,6 +593,7 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                         fsdp_mesh_ndim=local.fsdp_mesh_ndim, cpu_offload=local.cpu_offload_params,
                         num_to_forward_prefetch=local.fwd_prefetch, num_to_backward_prefetch=local.effective_bwd_prefetch)
             metadata.update(lower_bound_bytes=point.resident_lower_bound,
+                            hardware=static["resolved_config"]["backend"].get("hardware"),
                             rank_lower_bounds=static["rank_lower_bounds"],
                             rank_cpu_bytes=static["rank_cpu_bytes"],
                             overrides=static["resolved_config"]["overrides"])
@@ -663,6 +706,12 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
         return max(4, prior), weight
 
     def screen(choice):
+        if (automatic and inherit_loss and 0 in axes["loss_tile_tokens"]
+                and choice.get("loss_tile_tokens") == 0 and choice.get("framework", original) not in source_families):
+            return "Source and input graph use the same loss on this framework"
+        for key, supported in device["operator_support"].items():
+            if not supported and choice.get(key):
+                return f"Hardware profile disables {key}"
         # Parameter offload already includes optimizer offload. Keep one
         # representative in auto mode, respecting any fixed capability.
         if (automatic and choice.get("cpu_offload_params") and choice.get("cpu_offload_optimizer")
@@ -672,20 +721,23 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
 
     if resume_from is not None and framework_factory and context_id is None:
         raise ValueError("Supply a stable context_id when resuming with a custom framework_factory")
-    context = ["shared-prediction-v1", ctx.fingerprint(), [digest for _, digest in ctx.model_files],
-               host_capacity_bytes, capabilities, automatic, pins, baselines, [catalog[f] for f in pins],
+    context = ["shared-prediction-v2", ctx.fingerprint(), [digest for _, digest in ctx.model_files],
+               host_capacity_bytes, capabilities, device, automatic, pins, baselines, [catalog[f] for f in pins],
                framework_factory is not None, context_id]
     report = optimize_configurations(
         {}, axes, score, budget=budget, capacity_bytes=capacity_bytes, top_k=top_k, prune=prune,
         attempt_limit=max(128, 16 * budget) if automatic else None, priority_fn=priority, linked=linked, seeds=seeds,
-        is_valid=screen,
+        is_valid=screen, omit_values={"loss_tile_tokens": "source"} if inherit_loss else None,
         group_by="framework" if pins else None,
         partition_by="framework" if len(axes.get("framework", ())) > 1 else None,
         resume_from=resume_from, stop_on_unresolved=stop_on_unresolved, context_id=context)
     if "allocation" in report:
         report["framework_allocation"] = report.pop("allocation")
+    report["review_required"] = len(report["review_required_ids"])
+    report["screening_only"] = any("draft" in r.get("review_status", {}).values() for r in report["history"])
     report.update({
         "prediction_context_sha256": ctx.fingerprint(), "training_requirements": deepcopy(ctx.training_requirements),
+        "hardware": device,
         "evidence_files": {"base": dict((ctx.facts or {}).get("files", {})),
                            "frameworks": {k: dict(v["files"]) for k, v in ctx.framework_sources.items()}},
         "workload": {"sequence_length": graph.dims.get("S"), "trainable_scope": plan.trainable_scope,

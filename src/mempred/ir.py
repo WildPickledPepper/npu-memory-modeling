@@ -262,6 +262,12 @@ class ModelGraphSpec:
         dims = {str(k): int(v) for k, v in raw.get("dims", {}).items()}
         manifest = ModelManifest.from_dict(raw["manifest"], dims)
         inputs = tuple(TensorSpec.from_dict(t, dims) for t in raw.get("inputs", ()))
+        for note in manifest.notes:
+            if note.startswith("shape_guard="):
+                name, axis, expected = json.loads(note.partition("=")[2])
+                shape = next((t.shape for t in inputs if t.name == name), ())
+                if not -len(shape) <= axis < len(shape) or shape[axis] != expected:
+                    raise ValueError(f"{name}: branch input changed. Regenerate the source graph.")
         expanded_blocks = _expand_repeated_blocks(list(raw.get("blocks", ())))
         blocks = tuple(ModuleBlock.from_dict(b, dims) for b in expanded_blocks)
         return cls(
@@ -596,6 +602,9 @@ class ModelGraphBuilder:
 
     def view(self, x: str, shape: Sequence[int], *, id: Optional[str] = None, out: Optional[str] = None) -> str:
         return self.op("view", id=id, inputs=(x,), attrs={"shape": list(shape)}, outputs=((out,) if out else ()))  # type: ignore[return-value]
+
+    def reshape(self, x: str, shape: Sequence[int], *, id: Optional[str] = None, out: Optional[str] = None) -> str:
+        return self.op("reshape", id=id, inputs=(x,), attrs={"shape": list(shape)}, outputs=((out,) if out else ()))  # type: ignore[return-value]
 
     def expand(self, x: str, shape: Sequence[int], *, id: Optional[str] = None, out: Optional[str] = None) -> str:
         return self.op("expand", id=id, inputs=(x,), attrs={"shape": list(shape)}, outputs=((out,) if out else ()))  # type: ignore[return-value]

@@ -6,6 +6,7 @@ from pathlib import Path
 from .config import TrainingPlan
 from .facts import apply_facts, check_model_config, extract_facts, scalar, verify_facts
 from .ir import ModelGraphSpec
+from .hardware import add_hardware_options, hardware_options
 
 
 def _training_values(cfg, root, trainer, entry, notes):
@@ -52,6 +53,7 @@ def _training_values(cfg, root, trainer, entry, notes):
 
 def add_prediction_inputs(parser):
     """Evidence and fixed requirements shared by both search commands."""
+    add_hardware_options(parser)
     parser.add_argument("--evidence-root", type=Path)
     parser.add_argument("--facts", type=Path, help="Verified base training facts instead of extraction arguments")
     parser.add_argument("--config", help="Resolved training JSON relative to --evidence-root")
@@ -79,7 +81,8 @@ def prediction_inputs(args):
         raise ValueError("--entry requires training source")
     if args.source_lookup and not facts:
         raise ValueError("--source-lookup requires original training evidence")
-    return dict(facts=facts, evidence_root=root, framework_sources=load(args.framework_sources),
+    return dict(facts=facts, evidence_root=root, hardware_profile=hardware_options(args),
+                framework_sources=load(args.framework_sources),
                 source_lookup=load(args.source_lookup), training_requirements=load(args.training_requirements))
 
 
@@ -164,6 +167,16 @@ def resolve_workload(graph, plan, cards, total, root, config, trainer, entry, *,
 def export_solutions(report, directory):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=False)
+    if report.get("review_required_ids"):
+        pending = directory / "review_required"
+        pending.mkdir()
+        for number in report["review_required_ids"]:
+            row = report["history"][number]
+            (pending / f"{number}.json").write_text(json.dumps(row["choice"], ensure_ascii=False, indent=2)
+                                                     + "\n", encoding="utf-8", newline="\n")
+    if report.get("screening_only"):
+        directory = directory / "screening"
+        directory.mkdir()
     exports = dict(report["recommendations"])
     exports.update({f"framework_{name}": number for name, number in report.get("framework_best_ids", {}).items()})
     for name, number in exports.items():

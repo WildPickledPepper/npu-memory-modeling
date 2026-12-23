@@ -123,6 +123,27 @@ def test_fsdpturbo_expert_sharding_and_replay():
                   if p.is_expert and p.tp_axis == "col")
     shape, _ = effective_shape_after_tp_ep(expert, local)
     assert local.fsdp_size == 2 and shape == (expert.shape[0] // 4, *expert.shape[1:])
+    single = run_prediction(raw, plan, options=rows[1]["choice"], sensitivity=False)
+    events = [r for r in single.event_table if r["step"] == 2]
+    copies = [r for r in events if r["op"].startswith("fsdp.divide.")]
+    assert copies
+    for r in copies:
+        unit = r["module"]
+        assert unit.endswith(".fsdpturbo_experts")
+        size = single.static_ledger.group_bytes[unit]["trainable_compute_elements"] * 4
+        pos = events.index(r)
+        assert events[pos-1]["op"] == "fsdp.reduce_output." + unit
+        assert events[pos-1]["alloc_bytes"] == r["alloc_bytes"] == size
+        assert events[pos+1]["op"] == "fsdp.copy_reduce_output." + unit
+        assert events[pos+1]["free_bytes"] == size
+        assert r["by_category_bytes"]["comm_buffer"] >= 2 * size
+        assert r["by_category_bytes"]["grad_shard"] >= size
+    assert not any(e["op"].startswith("fsdp.reduce_scatter.") and e["module"].endswith(".fsdpturbo_experts")
+                   for e in events)
+    multi = run_prediction(raw, plan, options=rows[2]["choice"], sensitivity=False)
+    assert not any(e["op"].startswith("fsdp.divide.") for e in multi.event_table)
+    assert any(e["op"].startswith("fsdp.reduce_scatter.") and e["module"].endswith(".fsdpturbo_experts")
+               for e in multi.event_table)
     invalid = search_configurations(raw, replace(plan, compute_dtype="fp16"),
                                     space={"framework": ["fsdpturbo"], "ep_size": [2]})
     assert invalid["best"] is None and all("BF16" in t["rejected"] for t in invalid["history"])
@@ -182,9 +203,13 @@ def test_cli_source_input_and_options(tmp_path):
                                    loss="cross_entropy", labels_shape=[2])))
     model = ["--model-source", str(path), "--signature", str(sig)]
     out = tmp_path / "report.json"
-    assert main(["search", *model, "--cards", "2", "--auto", "--budget", "2", "--out", str(out)]) == 0
+    export = tmp_path / "plans"
+    assert main(["search", *model, "--cards", "2", "--auto", "--budget", "2", "--out", str(out),
+                 "--export-dir", str(export)]) == 0
     report = json.loads(out.read_bytes())
     assert report["model"] == "Tiny" and report["automatic"]
+    assert report["screening_only"] and not (export / "minimum").exists()
+    assert (export / "screening/minimum/choice.json").is_file()
     plan, opts = tmp_path / "base.json", tmp_path / "options.json"
     plan.write_text(json.dumps(report["base_plan"]))
     opts.write_text(json.dumps(report["best"]["choice"]))

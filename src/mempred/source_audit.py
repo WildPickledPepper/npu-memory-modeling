@@ -5,6 +5,7 @@ import ast
 from collections import defaultdict, deque
 from pathlib import PurePosixPath
 from .references import trace_references
+from .source_integrity import source_tree
 
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -45,7 +46,7 @@ class CallIndex:
         for name, data in files.items():
             if not name.endswith(".py"):
                 continue
-            tree = self.trees[name] = ast.parse(data)
+            tree = self.trees[name] = source_tree(data)
             self.line_counts[name] = len(data.splitlines())
             self.parents.update((child, node) for node in ast.walk(tree) for child in ast.iter_child_nodes(node))
             parts = PurePosixPath(name.replace("\\", "/")).with_suffix("").parts

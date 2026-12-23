@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Dict
 
 from .schema import GIB, MIB, PredictionResult
+from .graph_review import review_blockers
 from .visualize import render_prediction_html
 
 
@@ -20,6 +21,10 @@ def _sha256_file(path: Path) -> str:
 def write_prediction_bundle(result: PredictionResult, out_dir: Path, *, diagnostic: bool = False) -> Dict[str, str]:
     """Write prediction_summary.json, event_table.csv, event_table.md, curve_report.html, and seal.json."""
     audit = result.framework_profile["audit"]
+    review = audit.get("graph_review", {})
+    blockers = review_blockers(review)
+    if (not diagnostic or audit.get("purpose") == "prediction") and blockers:
+        raise ValueError("Complete graph review before sealing: " + ", ".join(blockers))
     if audit.get("purpose") != "prediction" and not diagnostic:
         raise ValueError("Diagnostic simulation is not a prediction; use run_prediction with source evidence")
     out = Path(out_dir)

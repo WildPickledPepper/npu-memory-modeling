@@ -88,10 +88,20 @@ def attention_contract(graph, plan, facts, root, audit):
     except (ValueError, TypeError):
         audit["warnings"].append("Invalid or conflicting attention dropout. Verify its effective probability.")
         return None
-    if prob == 0:
-        return None
     matches = []
+    overrides = []
     for b in graph.blocks:
+        for prev, softmax, drop, ctx in zip(b.ops, b.ops[1:], b.ops[2:], b.ops[3:]):
+            if (prev.op not in ("matmul", "bmm") or softmax.op != "softmax" or drop.op != "dropout"
+                    or ctx.op not in ("matmul", "bmm") or prev.outputs != softmax.inputs
+                    or softmax.outputs != drop.inputs or ctx.inputs[:1] != drop.outputs):
+                continue
+            supplied = drop.attrs.get("p")
+            if (prob is None and (supplied in (0, 1) or drop.attrs.get("training") is False)
+                    or prob is not None and (supplied != prob or drop.attrs.get("training") is False)):
+                overrides.append(drop.id)
+        if prob == 0:
+            continue
         for prev, softmax, ctx in zip(b.ops, b.ops[1:], b.ops[2:]):
             if (softmax.op != "softmax" or prev.op not in ("matmul", "bmm") or ctx.op not in ("matmul", "bmm")
                     or prev.outputs != softmax.inputs or len(softmax.outputs) != 1
@@ -99,25 +109,37 @@ def attention_contract(graph, plan, facts, root, audit):
                     or sum(n.inputs.count(softmax.outputs[0]) for n in b.ops) != 1):
                 continue
             matches.append(softmax.id)
-    if not matches:
+    if not matches and not overrides:
         return None
-    audit["assumptions"].append(f"{file}:{site}: applying local attention dropout to {len(matches)} "
+    if overrides:
+        audit["warnings"].append(f"{file}:{site}: graph dropout conflicts with indexed training inputs "
+                                 "or disables dropout without evidence. Recheck the effective probability.")
+    audit["assumptions"].append(f"{file}:{site}: applying local attention dropout to {len(matches)+len(overrides)} "
                                 "matmul-softmax-matmul paths. Verify runtime patches.")
     if prob is None:
         audit["assumptions"].append("Attention dropout probability unavailable. Assuming 0 < p < 1 "
                                     "for training. Check the no-dropout peak alternative.")
-    return dict(file=file, line=site, probability=prob, after=matches)
+    return dict(file=file, line=site, probability=prob, after=matches, overrides=overrides)
 
 
 def apply_attention(graph, contract):
     if not contract:
         return graph
     sites = set(contract["after"])
+    overrides = set(contract.get("overrides", ()))
     names = {key for b in graph.blocks for node in b.ops for key in (node.id, *node.inputs, *node.outputs)}
     blocks = []
     for b in graph.blocks:
         ops = []
         for node in b.ops:
+            if node.id in overrides:
+                attrs = dict(node.attrs)
+                for key in ("training", "p", "assume_active"):
+                    attrs.pop(key, None)
+                attrs.update(dict(p=contract["probability"]) if contract["probability"] is not None
+                             else dict(assume_active=True))
+                ops.append(replace(node, attrs=attrs))
+                continue
             if node.id not in sites:
                 ops.append(node)
                 continue

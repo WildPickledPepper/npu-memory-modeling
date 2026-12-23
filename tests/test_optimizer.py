@@ -7,6 +7,29 @@ import pytest
 from mempred import DeferredPeak, InvalidConfiguration, UnmodeledConfiguration, optimize_configurations
 
 
+def test_pending_peaks_guide_search_but_never_set_cutoffs_or_win_rankings():
+    def predict(c):
+        peak = c["x"]
+        return DeferredPeak(dict(framework="a", lower_bound_bytes=peak, uses_offload=False),
+                            lambda: dict(peak_bytes=peak, recommendation_eligible=peak > 1,
+                                         cost_proxy={"cost": peak}))
+
+    args = dict(space={"framework": ["a"], "x": [1, 40, 50]}, fixed={}, predict=predict, top_k=1,
+                group_by="framework", partition_by="framework")
+    first = optimize_configurations(**args, budget=1)
+    assert first["best"] is first["minimum_evaluated_id"] is None
+    assert first["group_minimum_ids"] == {} and not first["top_ids"]
+    assert first["allocation"]["branches"][0]["minimum_evaluated_peak_bytes"] is None
+    r = optimize_configurations(**args, resume_from=json.loads(json.dumps(first)))
+    assert r["evaluated"] == 2 and r["pruned"] == 1 and r["feedback"]
+    assert r["review_required_ids"] == [0] and not r["complete"]
+    assert r["best"]["peak_bytes"] == 40 and r["minimum_evaluated_id"] == 1
+    assert r["allocation"]["branches"][0]["minimum_evaluated_peak_bytes"] == 40
+    assert set(r["recommendations"].values()) == {1}
+    assert r["group_minimum_ids"] == {"a": 1} and r["top_ids"] == [1]
+    assert set(r["solutions"]) == {"1"}
+
+
 def test_partition_budget_and_independent_feedback():
     space = {"framework": list("abcd"), "x": list(range(100))}
 

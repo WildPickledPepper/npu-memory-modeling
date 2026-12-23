@@ -14,13 +14,19 @@ description: >-
 
 ## 先确定哪些条件不能改
 
+- 两个寻优脚本都接受 `--hardware` 或 `--hardware-profile`。有目标环境时，先查 [硬件规则与容量口径](../../docs/显存建模.md#硬件和算子实现)。单卡预算取实际总容量减去已指定的预留与独立通信缓冲，再与用户的逻辑上限取较小值。检查报告 `hardware.budget`。不得将设备总容量、当前空闲显存和训练峰值混用。
+
 - 读取模型结构、卡数和用户提供的训练脚本或配置。模型、任务、训练范围、序列长度、全局批量、精度、优化器保持固定。若用户要求全参训练，不把微调当作候选。
 - 只给模型和卡数时，先从现有材料推导缺失信息，在报告里列明假设。全局批量等于每卡微批量 × 数据并行度 × 梯度累积步数。数据并行度等于卡数除以 TP、PP、CP 的乘积，分片组大小和 EP 不重复计入。
 - 每卡逻辑预算用 `--capacity-gib`。仅在允许 CPU 卸载时加入 `--allow-offload`，所有进程合计的主机预算用 `--host-capacity-gib`。主机容量未知时注明卸载方案的前提。物理卡容量还需要给分配器、通信库和未建模工作区留出空间。
 
 ## 选择入口
 
-自动图是草稿。Agent 先按[建图复核流程](../npu-memory-modeling/references/source_to_graph_guide.md#agent-review)检查源码，修正缺失算子、张量生命周期和分片布局，再把 `--model-graph reviewed.json --require-graph-review`、同一份 `--plan`、`--facts` 和 `--evidence-root` 交给搜索器。只用自动图试算时明确标作初筛。检查入选方案各进程的 `source_events` 和 `prediction_pending`。若出现 `recheck_candidate`，复核发生变化的执行路径，用候选实际图、计划与对应证据重新预测。修订影响排名或容量时重新搜索。无法核实的关键分支保留风险说明。
+同一任务内的相邻配置优先复用 `prepare_prediction_context`。调整局部节点时用 `patch-graph`，变更计划时向 `review-graph` 提供 `--draft-plan`，生成清单时可用 `--reuse-review` 复用依赖未变的判断。检查冲突、未决项和候选覆盖。快速诊断跳过额外试算，只用于初筛。最终推荐方案需按实际图和计划完整复算。
+
+自动图是草稿。Agent 先按[建图复核流程](../npu-memory-modeling/references/source_to_graph_guide.md#agent-review)检查源码，修正缺失算子、张量生命周期和分片布局，再把 `--model-graph reviewed.json --require-graph-review`、同一份 `--plan`、`--facts` 和 `--evidence-root` 交给搜索器。只用自动图试算时，`screening_only=true`，排名仅供初筛，方案导出到 `screening/`。检查各进程的 `source_events` 和 `prediction_pending`。无法核实的关键分支保留风险说明。
+
+训练源码启用词表分块交叉熵时，检查 `loss_mode` 和 `tile_schedule`。显式搜索可用 `{"loss_tile_tokens":["source",0,128,64]}`。`"source"` 只用于搜索，重放时省略该字段，让预测器按目标框架源码推导。0 保留输入图损失，正整数指定每块 token 数。
 
 **通用模型。** 用[预测 Skill](../npu-memory-modeling/SKILL.md)核对模型、训练框架和后端。优先利用已有源码和全局计算图，按[构图指南](../npu-memory-modeling/references/source_to_graph_guide.md)补齐复杂模型。用户无需手工准备各并行拓扑的图。下面用仓库内的 MoE 图演示[通用搜索](./scripts/search_config.py)。
 
@@ -54,7 +60,9 @@ python skills/npu-memory-search/scripts/search_qwen3.py --cards 8 --auto --budge
 
 ## 交付与复核
 
-1. 多框架搜索先看 `framework_allocation` 的基础配额和各框架成功试算数。预算有限或可行候选不足时，明确指出哪些框架只试了少量配置或未能试算。查看 `complete`、`stop_reason`、`remaining`、`rejected`、`unresolved`。未完成时只报告已评估候选中的最佳方案。若 `best=null`，说明当前未找到可行解，检查预算与拒绝原因。
+1. 多框架搜索先看 `framework_allocation` 的基础配额和各框架成功试算数。查看 `complete`、`stop_reason`、`remaining`、`rejected`、`unresolved`、`review_required_ids`。未完成时只报告已评估且可排名的方案。若 `best=null`，先查待复核项、预算和拒绝原因，不能直接断定无解。
 2. 用 `recommendations` 和 `framework_best_ids` 中的编号查 `solutions` 的字符串键。给出最低峰值、无卸载及均衡方案，注明重合或缺失项。均衡方案按显存约束内的操作次数估计开销，未给约束时上限为最低峰值的 110%。这项指标不能预测吞吐。
 3. 报告各框架目标版本、实际策略、分片组、关键参数、最坏进程、触发事件和峰值分项。列出假设和 `unknown_items`。区分模拟方案与可启动配置。
 4. 用原始训练输入、相同证据和固定条件恢复[预测上下文](../../docs/显存建模.md#单次预测与搜索共用的接口)，读取 `choice.json`，用 `predict_rank(ctx, choice, rank=best["worst_rank"])` 重放。核对 `resolved_config.json`、峰值和触发事件。只用预设时也可以把已变换的 `graph.json`、`plan.json` 交给预测 Skill，不再传 `--options`。导出计划从 rank 0 开始，其他进程需要更新计划副本中的 `rank` 和 `pp_stage`。峰值一致只验证内部一致性。
+
+待复核候选按 `history[id].review_blockers` 逐进程处理。`--export-dir` 下的 `review_required/<id>.json` 只含候选改动。对 `recheck_candidate` 使用 `review-graph --rank N --options review_required/<id>.json`，保留基准计划、全局批量和证据，填写复核表后用 `--decisions` 绑定。下一进程使用上一步输出的完整图，保留已绑定回执。基础图有阻断项时先修正基础图。切换框架要用目标框架的源码和计划重新建立复核上下文。回执更新后重新搜索，不沿用旧报告续搜。

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Tuple
 
 from ..schema import dtype_width
+from ..static_model import _local_divisor
 from .buckets import BucketRuntime
 
 
@@ -18,6 +19,24 @@ class FSDP2Runtime(BucketRuntime):
         self.replace_window = execution.get("replace_window", False)
         self.retain_reduce = execution.get("reduce_input") == "next_reduce_or_last_callback"
         self.eager_sharded_reduction = eager_sharded_reduction
+        self.unit_shards = {}
+        self.single_divide = set(execution.get("single_shard_divide", ()))
+        if eager_sharded_reduction:
+            mixed = set()
+            for param in self.manifest.parameters:
+                group = param.module_group
+                if param.host_only or param.tied_to or group not in self.units:
+                    continue
+                sizes = tuple(_local_divisor(self.p, self.rs, param, kind)
+                              for kind in ("weight", "gradient"))
+                if self.unit_shards.setdefault(group, sizes) != sizes:
+                    mixed.add(group)
+            for group in mixed:
+                # An unsplit EP graph does not identify independent hook boundaries.
+                self.unit_shards.pop(group)
+                self.g.backend.assumptions[
+                    f"{group}: mixed shard groups use the enclosing collective schedule. "
+                    "Split owners to model independent expert hooks."] = None
         self.pending_hsdp_shards: Dict[str, int] = {}
         self._pending_async_reduce: List[int] = []
         self._all_reduce_refs: Dict[str, List[int]] = {}
@@ -41,7 +60,8 @@ class FSDP2Runtime(BucketRuntime):
                 self.flush_async_reduce()
 
     def _effective_shards_for_unit(self, uname: str) -> int:
-        _ = uname
+        if uname in self.unit_shards:
+            return self.unit_shards[uname][0]
         if self.rs.param_shard_mode == "replicated":
             return 1
         if self.rs.param_shard_mode == "fsdp":
@@ -51,7 +71,8 @@ class FSDP2Runtime(BucketRuntime):
         return self.p.fsdp_size
 
     def _effective_grad_shards_for_unit(self, uname: str) -> int:
-        _ = uname
+        if uname in self.unit_shards:
+            return self.unit_shards[uname][1]
         if self.rs.grad_shard_mode == "replicated":
             return 1
         if self.rs.grad_shard_mode == "fsdp":
@@ -404,14 +425,16 @@ class FSDP2Runtime(BucketRuntime):
                 return
 
             # FSDP2 waits on the previous RS before entering foreach_reduce.
-            eager_fsdp = self.eager_sharded_reduction and grad_shards > 1
+            single_copy = (self.eager_sharded_reduction and grad_shards == 1
+                           and (self.p.fsdp_size > 1 or uname in self.single_divide))
+            eager_fsdp = self.eager_sharded_reduction and (grad_shards > 1 or single_copy)
             if eager_fsdp:
                 self._complete_async_reduce(uname)
                 self._drop_all_reduce_ref(uname)
 
             rs_buf: Optional[int] = None
             need_staging = (
-                grad_shards > 1
+                single_copy or grad_shards > 1
                 or self.p.compute_dtype != self.p.reduction_dtype(uname)
                 or self.p.world_size > grad_shards
                 or self.p.sharding_strategy in ("ddp", "zero1", "zero2")
@@ -433,12 +456,28 @@ class FSDP2Runtime(BucketRuntime):
 
             # v2.10 _fsdp_collectives.py:504-530: clear() drops the list after
             # copy-in, but the Python loop variable still references the last grad.
-            if eager_fsdp:
+            if single_copy:
+                # The last-grad loop variable only exists in the multi-shard branch.
+                self.g.release(f"fsdp.free_full_grad.{uname}", full_grad_ids, module=uname)
+            elif eager_fsdp:
                 retained_grad = full_grad_ids[-1]
                 self.g.release(f"fsdp.free_full_grad.{uname}", full_grad_ids[:-1], module=uname)
 
             shard_outs: List[int] = []
-            if grad_shards > 1:
+            if single_copy:
+                dtype = self.p.reduction_dtype(uname)
+                sb = self.g.temp(f"fsdp.reduce_output.{uname}", shard_red_bytes, module=uname,
+                                 category="grad_shard", dtype=dtype, external=True, pinned=True)
+                # The out-of-place division is evaluated after output allocation.
+                source = rs_buf
+                if uname in self.single_divide:
+                    source = self.g.temp(f"fsdp.divide.{uname}", reduce_bytes, module=uname,
+                                         inputs=[rs_buf], category="comm_buffer", dtype=dtype, external=True)
+                self.g.emit(f"fsdp.copy_reduce_output.{uname}", module=uname, inputs=[source, sb],
+                            external=True, free_ids=[source] if source != rs_buf else [])
+                if sb is not None:
+                    shard_outs = [sb]
+            elif grad_shards > 1:
                 sb = self.g.temp(
                     f"fsdp.reduce_scatter.{uname}",
                     shard_red_bytes,

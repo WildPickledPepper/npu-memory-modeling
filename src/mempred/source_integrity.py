@@ -1,4 +1,7 @@
 """Recover full local sources without relying on a terminal's display window."""
+import ast
+from copy import deepcopy
+from functools import lru_cache
 import hashlib
 import os
 import re
@@ -6,6 +9,54 @@ import re
 
 _TRUNCATED = re.compile(rb"(?im)^\s*(?:#\s*)?(?:\[earlier output truncated\]|\[output truncated.*?\]|"
                         rb"\.\.\.\s*\d+\s+tokens truncated\s*\.\.\.|<truncated>)\s*$")
+
+
+@lru_cache(maxsize=192)
+def source_tree(data: bytes):
+    """Read-only AST for indexed bytes. Callers must not attach parents or rewrite nodes."""
+    return ast.parse(data)
+
+
+def active_syntax(tree):
+    """Exclude docstrings and provably unreachable sites from structural matching."""
+    class Prune(ast.NodeTransformer):
+        def visit_Expr(self, node):
+            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                return None
+            return self.generic_visit(node)
+
+        def visit_If(self, node):
+            node = self.generic_visit(node)
+            if isinstance(node.test, ast.Constant):
+                return node.body if node.test.value else node.orelse
+            return node
+
+        def visit_IfExp(self, node):
+            node = self.generic_visit(node)
+            if isinstance(node.test, ast.Constant):
+                return node.body if node.test.value else node.orelse
+            return node
+
+        def generic_visit(self, node):
+            node = super().generic_visit(node)
+            for field in ("body", "orelse", "finalbody"):
+                statements = getattr(node, field, None)
+                if not isinstance(statements, list):
+                    continue
+                for i, stmt in enumerate(statements):
+                    if isinstance(stmt, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+                        # Synthetic modules may use a top-level raise as a no-import sentinel.
+                        if not isinstance(node, ast.Module):
+                            del statements[i+1:]
+                        break
+            return node
+
+    return Prune().visit(deepcopy(tree))
+
+
+@lru_cache(maxsize=32)
+def active_tree(data: bytes):
+    return active_syntax(source_tree(data))
 
 
 def read_complete(path, expected=None, *, chunk_size=65536):

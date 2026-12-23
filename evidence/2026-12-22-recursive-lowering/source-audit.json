@@ -1,0 +1,39 @@
+{
+  "engine_sha256": "62f55b2ab8951219c5fd6185b8abe989a510be5365af45cd6761c7d18e36b695",
+  "scope": "pre-run source reconstruction and synthetic storage checks",
+  "measurement_scoring": false,
+  "torch": "2.10.0+cpu",
+  "source_snapshot_sha256": "23e48ed4c0fa01c6ad2cd61cf4b62fc5b5e059dc175360d53fb4a80efe21f921",
+  "skill_inventory_sha256": "d4251d5dd3f2c7b81ebcd8c135a5ab4bda5cf86c5d1af6faeb1299a5e2cf7ac3",
+  "branch_rebuild_sha256": "97776c45264555fd9189f849e545bbfe8163b35ffa7ee6715503d1689d62fc9e",
+  "synthetic": {
+    "module-predictions": {
+      "cases": 12,
+      "sha256": "6c2a08feb77f394aa1daec508e54c9990d295cf2f6f6a230a060f6a11e7757e7"
+    },
+    "saved": {
+      "cases": 9,
+      "sha256": "41bbb00476e99aeba3f8884c2d5bb626b7c1a8d7715164d9e8657a83189e0ea6"
+    },
+    "scan": {
+      "cases": 6,
+      "sha256": "14387ff8e94eaa16c4a6f81c1119beee444b11529d36d9dc7585400410e138cb"
+    },
+    "features": {
+      "cases": 12,
+      "sha256": "2e713e5b57a99c69f78de491ef37f0c76b9b1e656a311746c0ad03947ed84337"
+    },
+    "composed": {
+      "cases": 32,
+      "sha256": "733ddb6379886133d43c8b612b4d78a3609e99897307bff933393e9684342149"
+    }
+  },
+  "source_runs": 144,
+  "conditional_image": 7,
+  "custom_nodes": 0,
+  "checks": {
+    "repository": 411,
+    "layout": 540,
+    "multiply_saved": 3
+  }
+}
