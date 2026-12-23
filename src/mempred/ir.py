@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
+from .optimizer import UnmodeledConfiguration
 from .schema import (
     BufferSpec,
     ModelManifest,
@@ -267,7 +268,7 @@ class ModelGraphSpec:
                 name, axis, expected = json.loads(note.partition("=")[2])
                 shape = next((t.shape for t in inputs if t.name == name), ())
                 if not -len(shape) <= axis < len(shape) or shape[axis] != expected:
-                    raise ValueError(f"{name}: branch input changed. Regenerate the source graph.")
+                    raise UnmodeledConfiguration(f"{name}: branch input changed. Regenerate the source graph.")
         expanded_blocks = _expand_repeated_blocks(list(raw.get("blocks", ())))
         blocks = tuple(ModuleBlock.from_dict(b, dims) for b in expanded_blocks)
         return cls(

@@ -119,6 +119,29 @@ def test_fsdp1_root_and_flat_cast():
         assert rows[-1]["after_bytes"] == r.static_ledger.resident_steady_bytes
 
 
+@pytest.mark.parametrize("root_reshard", [True, False, None])
+def test_parent_hooks_span_all_children_and_exclude_external_loss(root_reshard):
+    p = TrainingPlan(framework_profile="pytorch_2.10_fsdp2", world_size=4, fsdp_size=4,
+                     fsdp_root_unit="embed", fsdp_root_reshard_after_forward=root_reshard,
+                     reshard_after_forward=True, grad_accum_steps=2)
+    r = run_prediction(graph(shared=True), p)
+    for micro in (1, 2):
+        events = [e for e in r.event_table if e["step"] == 2 and e["microbatch"] == micro]
+        ops = [e["op"] for e in events]
+        assert ops.count("fsdp.all_gather.embed") == (2 if root_reshard else 1)
+        assert "fsdp.prefetch.embed" not in ops
+        assert ops.index("fsdp.all_gather.embed") < ops.index("lookup") < ops.index("project") < ops.index("tied")
+        assert ops.index("project") < ops.index("fsdp.reshard.inner") < ops.index("tied")
+        assert ops.index("fsdp.free_ag_comm.embed") < ops.index("project")
+        if root_reshard:
+            assert ops.index("tied") < ops.index("fsdp.reshard.embed") < ops.index("tied.backward")
+        else:
+            assert "fsdp.reshard.embed" not in ops
+        assert ops.index("tied.backward") < ops.index("lookup.backward") < ops.index("fsdp.reshard_bwd.embed")
+        assert ops.count("fsdp.reduce_scatter.embed") == 1
+    assert r.event_table[-1]["after_bytes"] == r.static_ledger.resident_steady_bytes
+
+
 def test_noreshard_shared_storage_survives_until_last_backward():
     p = TrainingPlan(framework_profile="pytorch_2.10_fsdp2", world_size=4, fsdp_size=4,
                      reshard_after_forward=False)

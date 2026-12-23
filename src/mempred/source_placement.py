@@ -324,7 +324,138 @@ def bind_nested_groups(manifest, plan, facts, notes):
     return replace(manifest, parameters=params)
 
 
+def fsdp2_root_evidence(trainer, tree, mode, files, read):
+    """Recognize a tied pair excluded from child wraps, followed by a parent wrap."""
+    matches = []
+    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    callers = [call for fn in functions if fn.name == "main" for call in _entry_calls(fn.body, mode, {})]
+    for fn in functions:
+        if fn.name != "main" and not any(ast.unparse(c.func) == fn.name for c in callers):
+            continue
+        for i, guard in enumerate(fn.body):
+            if (not isinstance(guard, ast.If) or guard.orelse or len(guard.body) != 1
+                    or not isinstance(guard.test, ast.UnaryOp) or not isinstance(guard.test.op, ast.Not)
+                    or not ast.unparse(guard.test.operand).endswith(".tie_word_embeddings")):
+                continue
+            add = guard.body[0]
+            if not isinstance(add, ast.Expr) or not isinstance(add.value, ast.Call):
+                continue
+            call = add.value
+            if not isinstance(call.func, ast.Attribute) or len(call.args) != 1:
+                continue
+            group = ast.unparse(call.func.value)
+            tail = fn.body[i+1:]
+            refs = [_reference(trainer, guard)]
+            if call.func.attr == "extend" and isinstance(call.args[0], (ast.List, ast.Tuple)):
+                if not any(isinstance(s, ast.ImportFrom) and s.module == "torch.distributed.fsdp"
+                           and any(a.name == "fully_shard" for a in s.names) for s in [*tree.body, *fn.body[:i]]):
+                    continue
+                if any(isinstance(s, (ast.Return, ast.Raise)) for s in _selected(fn.body[:i], mode)):
+                    continue
+                if len(tail) < 2 or not isinstance(tail[0], ast.For) or ast.unparse(tail[0].iter) != group:
+                    continue
+                loop, parent = tail[:2]
+                if not isinstance(parent, ast.Expr) or not isinstance(parent.value, ast.Call):
+                    continue
+                root = parent.value
+                if (ast.unparse(root.func) != "fully_shard" or len(root.args) != 1 or len(loop.body) != 1
+                        or not isinstance(loop.body[0], ast.Expr) or not isinstance(loop.body[0].value, ast.Call)):
+                    continue
+                owner = ast.unparse(root.args[0])
+                child = loop.body[0].value
+                if (ast.unparse(child.func) != "fully_shard" or len(child.args) != 1
+                        or ast.unparse(child.args[0]) != ast.unparse(loop.target)):
+                    continue
+                paths = [ast.unparse(v) for v in call.args[0].elts]
+                if not all(v.startswith(owner + ".") for v in paths):
+                    continue
+                paths = [v[len(owner)+1:] for v in paths]
+                options = list(root.keywords)
+                unpack = [k.value for k in options if k.arg is None]
+                if unpack:
+                    if len(unpack) != 1 or not isinstance(unpack[0], ast.Name):
+                        continue
+                    opts = unpack[0].id
+                    configs = [s.value for s in fn.body[:i] if isinstance(s, ast.Assign)
+                               and ast.unparse(s.targets[0]) == opts]
+                    if (len(configs) != 1 or not isinstance(configs[0], ast.Call)
+                            or ast.unparse(configs[0].func) != "dict" or configs[0].args
+                            or any(k.arg is None for k in configs[0].keywords)):
+                        continue
+                    if any((isinstance(n, ast.Subscript) and ast.unparse(n.value) == opts
+                            and isinstance(n.ctx, ast.Store) and ast.unparse(n.slice) == "'reshard_after_forward'")
+                           or (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                               and ast.unparse(n.func.value) == opts)
+                           for s in fn.body[:i] for n in ast.walk(s)):
+                        continue
+                    options.extend(configs[0].keywords)
+                flags = [k.value for k in options if k.arg == "reshard_after_forward"]
+                if len(flags) > 1 or any(k.arg == "ignored_params" for k in options):
+                    continue
+                flag = flags[0] if flags else None
+                if flag is None or isinstance(flag, ast.Constant) and flag.value is None:
+                    reshard = False
+                else:
+                    reshard = _mode(flag, mode)
+                if reshard is None:
+                    continue
+                refs.extend(_reference(trainer, n) for n in (flag, loop, parent) if n is not None)
+            elif call.func.attr == "update" and isinstance(call.args[0], ast.Dict):
+                if not any(isinstance(s, ast.Assign) and isinstance(s.value, ast.Call)
+                           and ast.unparse(s.value.func) == "FSDPTurbo" for s in tail):
+                    continue
+                paths = [k.value for k in call.args[0].keys if isinstance(k, ast.Constant)]
+                plans = [s.value for s in tail if isinstance(s, ast.Assign) and isinstance(s.value, ast.Call)
+                         and ast.unparse(s.value.func) == "FSDPPlanConfig"]
+                if len(plans) != 1:
+                    continue
+                options = {k.arg: ast.unparse(k.value) for k in plans[0].keywords}
+                if options.get("apply_modules") != group or options.get("fsdp_implementation") != "'native'":
+                    continue
+                wrapper = _one_file(files, "fully_shard_parallel.py")
+                state = _one_file(files, "_fsdp_state.py")
+                if not wrapper or not state:
+                    continue
+                funcs = [n for n in ast.parse(read(wrapper)).body if isinstance(n, ast.FunctionDef)
+                         and n.name == "fully_shard_parallel_modules"]
+                if (len(funcs) != 1 or "fully_shard_fn(model, **config)" not in map(ast.unparse, funcs[0].body)
+                        or "reshard_after_forward" in ast.unparse(funcs[0])
+                        or b"self._fsdp_param_group and self._auto_reshard_after_forward" not in read(state)):
+                    continue
+                reshard = False
+                refs.extend((_reference(trainer, plans[0]), _reference(wrapper, funcs[0])))
+            else:
+                continue
+            if len(paths) == 2 and all(isinstance(p, str) and p for p in paths):
+                matches.append(dict(paths=paths, reshard=reshard, evidence=refs))
+    if len(matches) == 1:
+        return dict(value=matches[0], source=trainer)
+
+
+def bind_fsdp2_root(graph, plan, facts, notes):
+    rule = (facts or {}).get("derived", {}).get("placement:fsdp2_root", {}).get("value")
+    if not rule or plan.framework_profile != "pytorch_2.10_fsdp2" or plan.pp_size > 1:
+        return plan
+    manifest = graph.manifest
+    paths = set(rule["paths"])
+    owners = {manifest.resolve_owner_param(p.name).module_group for p in manifest.parameters
+              if p.tied_to and {p.name.rpartition(".")[0], p.tied_to.rpartition(".")[0]} == paths}
+    if not owners:
+        return plan
+    if len(owners) != 1:
+        raise UnmodeledConfiguration("Combine tied parent parameters into one FSDP2 root group")
+    root, = owners
+    if any(not p.host_only and p.module_group == root and p.name.rpartition(".")[0] not in paths
+           for p in manifest.parameters):
+        raise UnmodeledConfiguration("Separate the FSDP2 root from child parameters")
+    if plan.fsdp_root_unit not in (None, root) or plan.fsdp_root_reshard_after_forward not in (None, rule["reshard"]):
+        raise ValueError("FSDP2 root policy conflicts with the indexed wrapper")
+    notes.append(f"Parent wrap owns {root} across model blocks. Root reshard={rule['reshard']}.")
+    return replace(plan, fsdp_root_unit=root, fsdp_root_reshard_after_forward=rule["reshard"])
+
+
 def bind_flat_graph(graph, plan, facts, notes):
+    plan = bind_fsdp2_root(graph, plan, facts, notes)
     manifest, plan, owners = flat_groups(graph.manifest, plan, facts, notes)
     if not owners:
         return graph, plan

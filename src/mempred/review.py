@@ -122,7 +122,7 @@ def review_inputs(graph, plan, spec, facts, root, lookup, profile):
     view = isinstance(facts, CandidateEvidence)
     verified = facts if view else verify_facts(facts, root) if facts is not None else {}
     if verified:
-        apply_facts(plan.to_dict(), verified)
+        apply_facts(dict(plan.to_dict(), sequence_parallel=plan.sequence_parallel), verified)
         if view:
             if facts.original:
                 profile["facts"] = facts.original

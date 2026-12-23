@@ -1,0 +1,75 @@
+{
+  "cards": 8,
+  "steps": 3,
+  "lr": 1e-05,
+  "forecast_sha256": "85a6714e1374adf4f5a768c3a8bdf63b2fcc4f5e9e3a609bbde1ffe704169156",
+  "trainer_sha256": "7d220018692d65b4757506a855fdc3d1fccb10778174de0e21288e06d0d79ed3",
+  "bench_sha256": "a12501b22783f2009c576d5e8ebd379adfa851c16d39c9f8557b215f7111c430",
+  "shapes": {
+    "model.embed_tokens.weight": [
+      151936,
+      5120
+    ],
+    "model.layers.{i}.input_layernorm.weight": [
+      5120
+    ],
+    "model.layers.{i}.self_attn.q_proj.weight": [
+      8192,
+      5120
+    ],
+    "model.layers.{i}.self_attn.k_proj.weight": [
+      1024,
+      5120
+    ],
+    "model.layers.{i}.self_attn.v_proj.weight": [
+      1024,
+      5120
+    ],
+    "model.layers.{i}.self_attn.o_proj.weight": [
+      5120,
+      8192
+    ],
+    "model.layers.{i}.post_attention_layernorm.weight": [
+      5120
+    ],
+    "model.layers.{i}.mlp.gate_proj.weight": [
+      25600,
+      5120
+    ],
+    "model.layers.{i}.mlp.up_proj.weight": [
+      25600,
+      5120
+    ],
+    "model.layers.{i}.mlp.down_proj.weight": [
+      5120,
+      25600
+    ],
+    "model.layers.{i}.self_attn.q_norm.weight": [
+      128
+    ],
+    "model.layers.{i}.self_attn.k_norm.weight": [
+      128
+    ],
+    "model.norm.weight": [
+      5120
+    ],
+    "lm_head.weight": [
+      151936,
+      5120
+    ]
+  },
+  "jobs": {
+    "A01": "1f6dea51f3e474fe7f797138f867b9ca63e5e349e327de9c5a4a6b7d3aa5cf61",
+    "A02": "63081b12bac2bd4ef4db0e4bceac0e0ea8cee113168d291049b23066fda867d3",
+    "A03": "c64c636d84c092b26540f2bbff09b08b3ce541e6af61473eb85e7257c928d93e",
+    "A04": "5abf47932817bdabf7a8342443b2e9fe76f0a942bbec2b05721a0d98704604c5",
+    "A05": "27db8c025d909b575a5473f3088d8a44927d54c67f432896de5edc40322afdd9",
+    "A06": "10f557ff37284decd744f6d94b379052aa560ffd439f44c8c48226ebb32f727d",
+    "A07": "7c6f4b0848ff56adea5126c9159edaef40c8bfde6af521b546e15ff47ae63887",
+    "A08": "6d1e101f6deab4fd19b4d4bffbeb88e0ea2506d2e0af0f9a8dd6b5dbfa6914be",
+    "B01": "b1ebd3b05d2352298cc29d0f362b59a5ca2f19c40f79a9a5a31421dc23deec95",
+    "B02": "953fb2e9845060abe1ab7cd3ead82108738b513a2b343103ef852215531e4184",
+    "C01": "5770d464dc8e3ac281b3349e768a69bfaab46620e6be6c8d866d4d7a61ec6599",
+    "C02": "8a6981da8db1a06c507f16969a17c8fd442e8b764c7a8a6220f31f1eb1bb16af"
+  }
+}

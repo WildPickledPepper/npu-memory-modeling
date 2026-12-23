@@ -67,6 +67,43 @@ def source(root, files, **cfg):
                          sources=[name for name in files if name != "trainer.py"])
 
 
+@pytest.mark.parametrize("kwargs,reshard", [("", False), (", **opts", True),
+                                            (", reshard_after_forward=False", False)])
+def test_tied_parent_policy_is_independent_of_children(tmp_path, kwargs, reshard):
+    code = f"""
+from torch.distributed.fsdp import fully_shard
+def main(model):
+    opts = dict(reshard_after_forward=True)
+    groups = list(model.layers)
+    if not model.config.tie_word_embeddings:
+        groups.extend([model.table, model.output])
+    for group in groups:
+        fully_shard(group, **opts)
+    fully_shard(model{kwargs})
+"""
+    facts = source(tmp_path, {"trainer.py": code})
+    b = ModelGraphBuilder("tied")
+    w = b.add_param("table.weight", "edge", (32, 8))
+    v = b.add_param("output.weight", "edge", (32, 8), tied_to=w)
+    ids = b.add_input("ids", (1, 4), dtype="int64")
+    with b.block("lookup", inputs=(ids,), wrap_unit="edge"):
+        x = b.embedding(ids, w)
+    with b.block("head", inputs=(x,), wrap_unit="edge"):
+        y = b.linear(x, v)
+    with b.block("loss", inputs=(y,), is_loss_block=True):
+        b.square_mean_loss(y)
+    plan = dict(framework_profile="pytorch_2.10_fsdp2")
+    ctx = prepare_prediction_context(b.build(), plan, facts=facts, evidence_root=tmp_path)
+    point = prepare_candidate(ctx, rank=0)
+    assert point.plan.fsdp_root_unit == "edge"
+    assert point.plan.fsdp_root_reshard_after_forward is reshard
+    assert point.plan.reshard_after_forward
+    plain = prepare_prediction_context(graph(), plan, facts=facts, evidence_root=tmp_path)
+    assert prepare_candidate(plain, rank=0).plan.fsdp_root_unit is None
+    inactive = source(tmp_path, {"trainer.py": code.replace("def main", "def unused")})
+    assert "placement:fsdp2_root" not in inactive["derived"]
+
+
 @pytest.mark.parametrize("mode,reshard", [("full", True), ("grad", False)])
 def test_source_flat_handles_and_cli_static(tmp_path, mode, reshard):
     files = {"trainer.py": WRAP, "_runtime_utils.py": ROOT, "_flat_param.py": FLAT}

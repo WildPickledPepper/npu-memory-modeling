@@ -106,6 +106,8 @@ class BackendAllocations:
                          params=[list(ctx.effective_param_shape(n)) for n in node.params],
                          attrs=node.attrs, layout=node.attrs.get("layout", "unspecified"),
                          grad_targets=[name for name, *_ in ctx.param_grad_targets(node.params)] if phase == "backward" else [])
+        if node.op == "linear" and "_sp_tokens" in node.attrs:
+            signature["inputs"][0][1] = node.attrs["_sp_tokens"]
         if node.op == "linear" and phase == "backward":
             signature["input_grad"] = ctx.tensors[node.inputs[0]].requires_grad
         signature = json.loads(json.dumps(signature))

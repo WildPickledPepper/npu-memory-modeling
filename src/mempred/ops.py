@@ -10,6 +10,7 @@ from .backend import MATRIX_OPS
 from .config import TrainingPlan
 from .graph import MemoryGraph
 from .ir import OpNode
+from .optimizer import UnmodeledConfiguration
 from .schema import ModelManifest, ParameterSpec, dtype_width, normalize_dtype
 from .static_model import effective_shape_after_tp_ep, lora_adapters_for_param
 from .tensor_layout import contiguous, dense_strides, preserved_strides, reshape_strides
@@ -222,6 +223,24 @@ def _norm_shape_tail(shape: Tuple[int, ...]) -> Tuple[int, ...]:
     return (*shape[:-1], 1) if len(shape) >= 2 else (1,)
 
 
+def _sp_column_input(ctx, node, x, module, name):
+    """Megatron saves the shard and gathers again for wgrad into the shared mpu buffer."""
+    tokens = node.attrs["_sp_tokens"]
+    if len(x.shape) != 3 or x.shape[1] * ctx.plan.tp_size != tokens:
+        raise ValueError(f"{name}: invalid sequence shard {x.shape}")
+    shape = (x.shape[0], tokens, x.shape[2])
+    size = ctx.nbytes(shape, x.dtype)
+    buffers = ctx.g.sp_gather_buffers
+    old = buffers.get(x.dtype)
+    if old is None or ctx.g.blocks[old].nbytes < size:
+        buffers[x.dtype] = ctx.g.temp(name, size, module=module, inputs=[x.block_id],
+                                      category="comm_buffer", shape=shape, dtype=x.dtype, pinned=True,
+                                      external=True, free_ids=[] if old is None else [old])
+    else:
+        ctx.g.emit(name, module=module, inputs=[x.block_id, old], external=True)
+    return buffers[x.dtype], shape
+
+
 def _emit_param_grads_for_node(
     ctx: GraphExecContext,
     node: OpNode,
@@ -405,7 +424,15 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
         if op == "autograd":
             from .autograd_ir import forward
             return forward(ctx, node, module, pfx)
-        if op == "cp_exchange":
+        if op == "sp_reduce_scatter":
+            x = ctx.tensors[node.inputs[0]]
+            if len(x.shape) != 3 or x.shape[1] != node.attrs["tokens"]:
+                raise ValueError(f"{pfx}: expected full CP-local sequence before reduce-scatter")
+            shape = (x.shape[0], x.shape[1] // node.attrs["size"], x.shape[2])
+            bid = ctx.g.temp(pfx, ctx.nbytes(shape, x.dtype), module=module, inputs=[x.block_id],
+                             category="comm_buffer", shape=shape, dtype=x.dtype, external=True)
+            ctx.tensors[node.outputs[0]] = TensorState(bid, shape, x.dtype, requires_grad=x.requires_grad)
+        elif op == "cp_exchange":
             x = ctx.tensors[node.inputs[0]]
             cp, seq = node.attrs["size"], node.attrs["seq"]
             if len(x.shape) != 4:
@@ -452,8 +479,11 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
                 raise ValueError(f"{pfx}: linear input {x.shape} incompatible with weight {w_shape}")
             if len(node.params) > 1 and ctx.effective_param_shape(node.params[1]) != (w_shape[0],):
                 raise ValueError(f"{pfx}: linear bias does not match output width {w_shape[0]}")
-            out_shape = (*x.shape[:-1], w_shape[0])
-            bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, c_dt), module=module, inputs=[x.block_id, *w_ids], shape=out_shape, dtype=c_dt)
+            source, shape = x.block_id, x.shape
+            if "_sp_tokens" in node.attrs:
+                source, shape = _sp_column_input(ctx, node, x, module, f"sp.all_gather.{pfx}")
+            out_shape = (*shape[:-1], w_shape[0])
+            bid = ctx.g.temp(pfx, ctx.nbytes(out_shape, c_dt), module=module, inputs=[source, *w_ids], shape=out_shape, dtype=c_dt)
             ctx.tensors[node.outputs[0]] = TensorState(bid, out_shape, c_dt, requires_grad=True)
             saved = [x.block_id] if x.block_id is not None else []
 
@@ -705,7 +735,7 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
                 if not -len(x.shape) <= dim < len(x.shape):
                     raise ValueError(f"{pfx}: invalid slice dimension")
                 if node.attrs.get("expected_extent", x.shape[dim]) != x.shape[dim]:
-                    raise ValueError(f"{pfx}: split extent changed, regenerate the source graph")
+                    raise UnmodeledConfiguration(f"{pfx}: split extent changed, regenerate the source graph")
                 start = int(node.attrs.get("start", 0))
                 end = int(node.attrs.get("end", x.shape[dim]))
                 lst = list(x.shape)
@@ -798,7 +828,7 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
                     or any(type(size) is not int or size <= 0 for size in sizes)
                     or sum(sizes) != extent or extent != node.attrs["expected_extent"]
                     or "sizes" in node.attrs and "width" in node.attrs):
-                raise ValueError(f"{pfx}: split extent changed, regenerate the source graph")
+                raise UnmodeledConfiguration(f"{pfx}: split extent changed, regenerate the source graph")
             ctx.g.emit(f"{pfx}(split)", module=module, inputs=[x.block_id])
             offset = 0
             for size, name in zip(sizes, node.outputs):
@@ -1168,7 +1198,8 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             bid = ctx.tensors[node.outputs[0]].block_id
             if bid is not None:
                 _matrix_scratch(ctx, node, "forward", ctx.g.blocks[bid].born_event)
-        if node.attrs.get("_tp_axis") == "row" or (op == "embedding" and node.attrs.get("_tp_axis") == "col"):
+        if not node.attrs.get("_sp_scatter") and (node.attrs.get("_tp_axis") == "row"
+                                                 or (op == "embedding" and node.attrs.get("_tp_axis") == "col")):
             ctx.g.emit(f"tp.all_reduce.{pfx}", module=module, inputs=[ctx.tensors[node.outputs[0]].block_id],
                        external=True)
         for rname in node.release_inputs_after_forward:
@@ -1348,6 +1379,14 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
                 action = ".backward.scale" if op == "mean_dim" else ".backward.scatter"
                 dx = ctx.g.temp(pfx + action, ctx.nbytes(x.shape, x.dtype), module=module,
                                 inputs=[d_out, *state.saved_ids], shape=x.shape, dtype=x.dtype)
+            ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
+        return
+    if op == "sp_reduce_scatter":
+        x = ctx.tensors[node.inputs[0]]
+        if x.requires_grad:
+            dx = ctx.g.temp(f"sp.all_gather.dx.{node.outputs[0]}", ctx.nbytes(x.shape, x.dtype),
+                            module=module, inputs=[d_out], category="comm_buffer", shape=x.shape,
+                            dtype=x.dtype, external=True)
             ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
         return
     if op == "cp_exchange":
@@ -1577,6 +1616,25 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
         x = ctx.tensors[node.inputs[0]]
         _emit_param_grads_for_node(ctx, node, module, pfx, [d_out, *state.saved_ids, *w_ids], [],
                                    [(node.inputs[0], x.shape, x.dtype)])
+        return
+    if op == "linear" and "_sp_tokens" in node.attrs:
+        x = ctx.tensors[node.inputs[0]]
+        inputs = [d_out, *w_ids]
+        if ctx.param_grad_targets(node.params):
+            gathered, _ = _sp_column_input(ctx, node, x, module, f"sp.all_gather.dw.{pfx}")
+            inputs.append(gathered)
+        if x.requires_grad:
+            full = (x.shape[0], node.attrs["_sp_tokens"], x.shape[2])
+            dx = ctx.g.temp(f"{pfx}.dgrad", ctx.nbytes(full, x.dtype), inputs=[d_out, *w_ids],
+                            module=module, shape=full, dtype=x.dtype)
+            shard = ctx.g.temp(f"sp.reduce_scatter.dx.{pfx}", ctx.nbytes(x.shape, x.dtype),
+                               inputs=[dx], category="comm_buffer", module=module, shape=x.shape,
+                               dtype=x.dtype, external=True)
+            # The asynchronous scatter reads dx until the weight gradient finishes.
+            inputs.extend((dx, shard))
+        _emit_param_grads_for_node(ctx, node, module, pfx, inputs, [], [])
+        if x.requires_grad:
+            ctx.accumulate_tensor_grad(node.inputs[0], shard, module)
         return
     if op in ("linear", "conv2d", "conv3d", "conv1d", "batch_norm2d", "layer_norm"):
         x = ctx.tensors[node.inputs[0]]

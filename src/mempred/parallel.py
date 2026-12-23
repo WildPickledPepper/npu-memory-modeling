@@ -91,6 +91,11 @@ def cp_policy(graph, plan):
 
 def validate_parallel(graph, plan):
     tp, cp = plan.tp_size, plan.cp_size
+    if plan.sequence_parallel:
+        if not sequence_length(graph) or sequence_length(graph) % (tp * cp):
+            raise ValueError("Sequence length must be divisible by tp_size * cp_size")
+        if plan.ep_size > 1 or any(p.is_expert for p in graph.manifest.parameters):
+            raise UnmodeledConfiguration("Sequence-parallel expert dispatch needs an explicit local graph")
     if tp > 1:
         rs = plan.resolved_runtime_spec()
         if rs.tp_default_all_params:
@@ -150,9 +155,15 @@ def lower_parallel(graph, plan):
                          "backward reduce-scatter and in-place parameter gradient reduction. "
                          "No causal load balancing or collective library scratch.")
     if tp > 1:
-        notes.append(f"TP/{tp}: column/row projections, in-place reductions, gathered logits for standard CE, "
+        notes.append(f"TP/{tp}: column/row projections, gathered logits for standard CE, "
                      "vocabulary-parallel statistics for tiled CE. "
                      "Collective library scratch is unknown.")
+    sp = plan.sequence_parallel
+    if sp:
+        if "TP" in explicit or "CP" in explicit:
+            raise UnmodeledConfiguration("Cannot add sequence parallelism to pre-partitioned communication")
+        notes.append(f"Sequence parallel: {seq // (cp*tp)} residual tokens per rank. Assume batch-major "
+                     "vocab embedding reduce-scatter and a shared per-dtype column gather buffer.")
     if tp == cp == 1:
         return graph, notes, False
     rs = plan.resolved_runtime_spec()
@@ -167,6 +178,11 @@ def lower_parallel(graph, plan):
             if w.tp_axis != "row" or rs.effective_tp_for_param(w, tp) == 1:
                 ce_inputs.add(n.inputs[0])
     split_by = {}
+    sharded_tokens = set()
+    if sp and not any(n.op == "embedding" for n in nodes):
+        sharded_tokens = {t.name for t in inputs if len(t.shape) == 3 and t.shape[1] == seq // cp}
+        inputs = tuple(replace(t, shape=(t.shape[0], seq // (tp*cp), t.shape[2]))
+                       if t.name in sharded_tokens else t for t in inputs)
     blocks = []
     used_tp = False
     reserved = {name for n in nodes for name in (*n.inputs, *n.outputs)}
@@ -195,6 +211,22 @@ def lower_parallel(graph, plan):
                     if attrs["out_dim"] % tp:
                         raise ValueError(f"{node.id}: grouped projection does not divide evenly")
                     attrs["out_dim"] //= tp
+            local_tokens = sp and any(n in sharded_tokens for n in names)
+            scatter = sp and (axis == "row" or node.op == "embedding")
+            if sp:
+                if node.op == "embedding" and axis != "col":
+                    raise UnmodeledConfiguration("Sequence parallelism requires a vocabulary-sharded embedding")
+                if node.op == "linear" and axis == "col":
+                    if names[0] not in sharded_tokens:
+                        raise UnmodeledConfiguration(f"{node.id}: expected a sequence-sharded column input")
+                    attrs["_sp_tokens"] = seq // cp
+                    local_tokens = False
+                elif local_tokens and node.op not in (
+                        "add", "mul", "dropout", "clone", "cast", "contiguous", "scalar_pointwise",
+                        "rmsnorm", "layer_norm", "weight_mul", "square", "rsqrt", "mean_last"):
+                    raise UnmodeledConfiguration(f"{node.id}: no sequence-parallel layout for {node.op}")
+                if local_tokens or scatter:
+                    sharded_tokens.update(node.outputs)
             if node.op in ("view", "reshape"):
                 attrs["_local_view"] = (factor, cp, seq)
             elif node.op == "slice":
@@ -268,6 +300,15 @@ def lower_parallel(graph, plan):
                 attrs["_vocab_parallel"] = tp
                 factor = 1
             local = replace(node, inputs=tuple(names), attrs=attrs)
+            if scatter:
+                name = f"__sp.{node.id}"
+                if name in reserved or len(node.outputs) != 1:
+                    raise ValueError(f"Invalid sequence-parallel output at {node.id}")
+                reserved.add(name)
+                attrs["_sp_scatter"] = True
+                ops.append(replace(local, outputs=(name,)))
+                local = OpNode(f"sp.reduce_scatter.{node.id}", "sp_reduce_scatter", (name,), node.outputs,
+                               attrs={"size": tp, "tokens": seq // cp})
             if factor > 1 and node.outputs and node.outputs[0] in ce_inputs:
                 name = f"__tp.{node.id}"
                 if name in reserved:
@@ -283,4 +324,6 @@ def lower_parallel(graph, plan):
         blocks.append(replace(block, ops=tuple(ops)))
     if tp > 1 and not used_tp:
         raise UnmodeledConfiguration("No tensor-parallel parameter axes in the model manifest")
+    if sp and not sharded_tokens:
+        raise UnmodeledConfiguration("Could not identify a sequence-parallel boundary")
     return replace(graph, inputs=inputs, blocks=tuple(blocks)), notes, cp > 1

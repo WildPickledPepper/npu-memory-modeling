@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .ast_graph import symbolic_graph_from_source
 from .config import TrainingPlan
-from .engine import run_prediction
+from .prediction import predict_rank
 from .facts import apply_facts, extract_facts, verify_facts
 from .review import review_framework
 from .frameworks.baselines import STRATEGIES, describe_baselines
@@ -115,6 +115,13 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     parser = argparse.ArgumentParser(prog="mempred", description="Model-agnostic source-driven GPU/NPU memory predictor")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
+    batch = sub.add_parser("review-batch", help="Prepare, review and seal a resumable set of workloads")
+    batch.add_argument("--manifest", type=Path, required=True)
+    batch.add_argument("--evidence-root", type=Path, required=True)
+    batch.add_argument("--out", type=Path, required=True)
+    batch.add_argument("--responses", type=Path, help="Answers and revisions for the latest queue")
+    batch.add_argument("--seal", action="store_true", help="Seal cases with completed, unblocked reviews")
+    batch.add_argument("--diagnostic", action="store_true", help="Export blocked cases as diagnostic only")
     p_ins = sub.add_parser("inspect-source", help="Extract AST facts from modeling_*.py and/or train script")
     _model_config_args(p_ins)
     p_ins.add_argument("--model-source", type=Path, default=None)
@@ -201,6 +208,8 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     search.add_argument("--capabilities", type=Path, help="JSON allowlists of supported axis values")
     search.add_argument("--no-prune", action="store_true", help="Simulate all legal candidates for comparison")
     search.add_argument("--export-dir", type=Path, help="New directory for reusable recommendation inputs")
+    search.add_argument("--review-dir", type=Path, help="Prepare or continue a rank-by-rank review-batch before ranking")
+    search.add_argument("--review-responses", type=Path, help="Answers for the latest search review queue")
     add_prediction_inputs(search)
     search.add_argument("--budget", type=int, help="Stop after this many successful candidate evaluations")
     search.add_argument("--resume-from", type=Path, help="Reuse a matching search report, with cumulative budget")
@@ -293,6 +302,17 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         p_pub.add_argument("--cache-dir", type=Path, default=None)
 
     args = parser.parse_args(argv)
+    if args.cmd == "review-batch":
+        from .review_batch import _read as read_batch, review_batch
+        try:
+            result = review_batch(read_batch(args.manifest), args.evidence_root, args.out,
+                                  responses=read_batch(args.responses) if args.responses else None,
+                                  seal=args.seal, diagnostic=args.diagnostic)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            parser.error(str(exc))
+        print(json.dumps(dict(counts=result["counts"], questions=len(result["questions"]),
+                              invalid=len(result["invalid"]), queue=str(args.out / "queue.json"))))
+        return 1 if result["counts"].get("error") or result["invalid"] else 0
     if getattr(args, "require_graph_review", False) and not args.model_graph:
         parser.error("--require-graph-review requires the bound --model-graph")
     if getattr(args, "config_source", None) and not args.model_config:
@@ -336,6 +356,11 @@ def main(argv=None, *, include_benchmarks=True) -> int:
             evidence = prediction_inputs(args)
             fixed = evidence["training_requirements"] or {}
             source_context = _training_source_context(args) if args.model_source else None
+            if args.review_dir and source_context and not args.facts:
+                root = evidence["evidence_root"].resolve()
+                paths = [path.relative_to(root).as_posix() for path, _ in source_context.model_files]
+                evidence["facts"] = extract_facts(root, config=args.config, trainer=args.trainer, entry=args.entry,
+                                                   sources=list(dict.fromkeys([*args.source, *paths])))
             raw = source_context.graph if source_context else _model_graph(args)
             graph, plan, total, notes = resolve_workload(
                 raw, _read(args.plan) if args.plan else None, args.cards or fixed.get("world_size"),
@@ -345,7 +370,8 @@ def main(argv=None, *, include_benchmarks=True) -> int:
                 source_context.check()
             report = search_configurations(
                 graph, plan, cards=args.cards, global_batch=total, allow_offload=args.allow_offload,
-                context_id=[digest for _, digest in source_context.model_files] if source_context else None,
+                source_context=source_context, review_dir=args.review_dir,
+                review_responses=_read(args.review_responses) if args.review_responses else None,
                 **evidence,
                 space="auto" if args.auto else _read(args.space) if args.space else None,
                 host_capacity_bytes=int(args.host_capacity_gib * GIB) if args.host_capacity_gib is not None else None,
@@ -365,6 +391,10 @@ def main(argv=None, *, include_benchmarks=True) -> int:
             parser.error(str(exc))
         print(f"Evaluated {report['evaluated']}, rejected {report['rejected']}, pruned {report['pruned']}, unresolved {report['unresolved']}, remaining {report['remaining']}")
         print(f"Search report: {args.out} ({report['stop_reason']})")
+        if args.review_dir and report["review_batch"]["cases"]:
+            batch = report["review_batch"]
+            print(f"Review: {batch['counts']}, questions={batch['questions']}, "
+                  f"invalid={len(batch['invalid'])}, queue={args.review_dir / 'work/queue.json'}")
         if report["screening_only"]:
             print("Draft graph: preliminary screening only. Review the source graph before using results.")
         if report["review_required_ids"]:
@@ -635,7 +665,14 @@ def main(argv=None, *, include_benchmarks=True) -> int:
 
     if args.cmd == "predict":
         try:
-            raw_graph = _model_graph(args)
+            from .prediction import prepare_prediction_context
+            source = dict(model_source=args.model_source, signature=_source_signature(args),
+                          **_source_args(args)) if args.model_source and args.signature else {}
+            context = prepare_prediction_context(
+                None if source else _model_graph(args), plan, **source, facts=facts, evidence_root=root,
+                framework_spec=spec, global_batch=args.global_batch,
+                source_lookup=_read(args.source_lookup) if args.source_lookup else None)
+            raw_graph = context.graph
             graph_spec = ModelGraphSpec.from_dict(raw_graph)
         except (OSError, SyntaxError, ValueError, KeyError, TypeError) as exc:
             parser.error(str(exc))
@@ -645,11 +682,8 @@ def main(argv=None, *, include_benchmarks=True) -> int:
                 print(json.dumps({"error": "safetensors_mismatch", "safetensors_check": chk}, indent=2, ensure_ascii=False), file=sys.stderr)
                 return 2
         try:
-            result = run_prediction(raw_graph, plan, framework_spec=spec, global_batch=args.global_batch,
-                                    quick=args.quick, sensitivity=not args.peak_only,
-                                    options=_read(args.options) if args.options else None,
-                                    facts=facts, evidence_root=root,
-                                    source_lookup=_read(args.source_lookup) if args.source_lookup else None)
+            result = predict_rank(context, _read(args.options) if args.options else None, rank=plan.rank,
+                                  quick=args.quick, sensitivity=not args.peak_only)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             parser.error(str(exc))
         audit = result.framework_profile["audit"]

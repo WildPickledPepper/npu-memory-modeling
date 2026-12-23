@@ -5,10 +5,17 @@ import json
 import re
 
 from .framework_spec import _digest, _file
+from .frameworks.baselines import framework_for_plan, get_baseline
+from .frameworks.knowledge import framework_capabilities
 from .graph_patch import check_flow
 from .ir import ModelGraphSpec
 from .review_checks import source_conflicts
 from .source_integrity import read_complete
+
+
+OPERATOR_REVIEWS = {"chunk_delta": "delta_scan", "ngram_ids": "token_history",
+                    "lookup_ids": "table_routing", "group_linear": "grouped_attention",
+                    "stream_projection": "stream_mixing"}
 
 
 def _review_sites(graph):
@@ -104,6 +111,12 @@ def _checklist(raw, plan, facts, root):
         checks["stream_mixing"] = "Verify iterative normalization, parameter casts and residual stream layout."
     if plan.tp_size > 1:
         checks["vocabulary"] = "Check embedding and output partition axes, logit gathering and loss implementation."
+    if plan.sequence_parallel:
+        checks["placement"] += (" Verify sequence-parallel residual shards after CP, embedding reduce-scatter,"
+                                " column input regather in backward and row output collectives.")
+    if plan.framework_profile == "pytorch_2.10_fsdp2" and plan.fsdp_root_unit:
+        checks["placement"] += (f" Check root owner {plan.fsdp_root_unit}, model/loss boundary and explicit"
+                                " versus automatic root reshard policy independently of child hooks.")
     if plan.disable_implicit_prefetch_units:
         checks["prefetch_scope"] = ("Trace the setter, registration order and owners with implicit prefetch disabled: "
                                     + ", ".join(plan.disable_implicit_prefetch_units))
@@ -151,12 +164,12 @@ def _checklist(raw, plan, facts, root):
         checks["conflict/" + key] = message
     if graph.unknown_items:
         checks["unknown"] = "Resolve or quantify the remaining assumptions. Keep outstanding risks visible."
-    dependencies = _dependencies(raw, plan, facts, cfg, checks)
+    dependencies = _dependencies(raw, plan, facts, cfg, checks, graph, sites)
     return dict(graph_sha256=_digest(raw), plan_sha256=_digest(plan.to_dict()), facts_sha256=_digest(facts),
                 sites=sites, unknown=list(graph.unknown_items), checks=checks, dependencies=dependencies)
 
 
-def _dependencies(raw, plan, facts, cfg, checks):
+def _dependencies(raw, plan, facts, cfg, checks, graph, sites):
     """Reuse only independent judgments, never peaks or the validity of a candidate."""
     values = plan.to_dict()
     # Explicit runtime fields can change without changing the model forward path.
@@ -171,12 +184,33 @@ def _dependencies(raw, plan, facts, cfg, checks):
     model = _digest([common, raw])
     # Operator storage is local to the unchanged graph. Do not transfer it
     # across changes in precision, layout or the operator's active branch.
-    local = _digest([model, {k: values.get(k) for k in ("activation_offload", "cpu_offload_params",
-                                                    "reshard_after_forward", "all_gather_dual_buffer")}])
     full = _digest([model, values, facts])
     scopes = {"environment": common, "execution": model, "implementation": _source_paths(raw, facts)}
-    return {k: _digest([msg, local if k.startswith("custom/") else scopes.get(k, full)])
-            for k, msg in checks.items()}
+    if sites or set(checks).intersection(OPERATOR_REVIEWS.values()):
+        # Bind the producer chain and the complete containing block, not unrelated downstream blocks.
+        lineage = {t.name: _digest(t.to_dict()) for t in graph.inputs}
+        owners = {}
+        contracts = defaultdict(list)
+        inputs = _digest([common, graph.dims, graph.manifest.to_dict(), graph.unknown_items,
+                          {k: values.get(k) for k in runtime - {"device_id", "num_steps"}}])
+        for block in graph.blocks:
+            edges = []
+            for node in block.ops:
+                fingerprint = _digest([node.to_dict(), [lineage[n] for n in node.inputs]])
+                edges.append(fingerprint)
+                for out in node.outputs:
+                    lineage[out] = fingerprint
+            scope = _digest([inputs, block.name, block.wrap_unit, block.pp_stage_group, block.checkpoint,
+                             block.inputs, block.outputs, edges])
+            for node in block.ops:
+                if node.op == "custom_op":
+                    owners[node.id] = scope
+                if node.op in OPERATOR_REVIEWS:
+                    contracts[OPERATOR_REVIEWS[node.op]].append(scope)
+        scopes.update(contracts)
+        for key, ids in sites.items():
+            scopes[key] = [owners[i] for i in ids]
+    return {k: _digest([msg, scopes.get(k, full)]) for k, msg in checks.items()}
 
 
 def _changes(draft, raw):
@@ -226,7 +260,8 @@ def _reuse(sheet, previous, facts):
         sheet["decisions"][key] = dict(deepcopy(answer), reused_from=receipt["sha256"])
 
 
-def review_graph(raw, plan, facts, root, *, draft=None, decisions=None, previous=None, draft_plan=None):
+def review_graph(raw, plan, facts, root, *, draft=None, decisions=None, previous=None, draft_plan=None,
+                 _target_baseline=None):
     """Return a review worksheet or a new graph bound to the agent's cited decisions."""
     if "agent_review" in raw:
         raise ValueError("Review the unbound graph, preserving previous receipts separately")
@@ -246,7 +281,14 @@ def review_graph(raw, plan, facts, root, *, draft=None, decisions=None, previous
         record["draft_plan_sha256"] = _digest(old)
         record["plan_changes"] = {k: [old.get(k), new.get(k)] for k in plan.__dataclass_fields__
                                   if _digest(old.get(k)) != _digest(new.get(k))}
+        if _target_baseline:
+            record["target_baseline"] = _target_baseline
+            pending = " ".join(_target_baseline["verification"]["pending"])
+            record["checks"]["placement"] += f" For {_target_baseline['key']}: {pending}"
+            record["dependencies"]["placement"] = _digest([record["dependencies"]["placement"], _target_baseline])
         for k in record["plan_changes"]:
+            if _target_baseline and k in _target_baseline["derived_fields"]:
+                continue
             record["checks"]["override/" + k] = "Cite the active implementation and explain the changed value."
     record = json.loads(json.dumps(record))
     if decisions is None:
@@ -282,6 +324,13 @@ def _validate_answers(record, facts, root, raw):
         sources = answer.get("sources")
         if not isinstance(sources, list) or not sources:
             raise ValueError(f"Cite indexed source lines for {key}")
+        if "basis" in answer or "impact" in answer:
+            from .review_evidence import validate_claim
+            validate_claim(key, answer, record, facts, root)
+        elif key == "override/pp_schedule" and answer["status"] == "checked":
+            from .review_evidence import _schedule_evidence
+            if not _schedule_evidence(record["plan_changes"]["pp_schedule"][1], sources, facts, root):
+                raise ValueError("override/pp_schedule: cite the selected schedule or leave it unresolved")
         if (key.startswith(("override/", "replacement/", "missing_", "prefetch_scope", "tile_loop/",
                             "conditional/", "autograd/", "delta_scan", "table_routing", "stream_mixing",
                             "grouped_attention", "token_history"))
@@ -331,20 +380,70 @@ def verify_review(raw, plan, facts, root):
     _validate_answers(sheet, facts, root, graph)
 
 
-def _candidate_binding(context, choice, inputs):
+def candidate_review_facts(context, graph, plan, view):
+    """Use the target runtime's effective facts plus only the source files bound to this model."""
+    if framework_for_plan(plan) == framework_for_plan(context.plan):
+        return context.facts
+    facts = deepcopy(dict(view))
+    origins = {n.partition("=")[2] for n in graph.manifest.notes if n.partition("=")[0].endswith("_sha256")}
+    for name, digest in context.facts["files"].items():
+        if digest in origins and facts["files"].setdefault(name, digest) != digest:
+            raise ValueError(f"Conflicting model evidence for {name}")
+    return facts
+
+
+def _review_baseline(context, choice, inputs):
+    from .configuration import _data_parallel, _sharding_changes, candidate_base_plan
+    _, plan, _, profile = inputs
+    family = framework_for_plan(plan)
+    if family == framework_for_plan(context.plan):
+        return None
+    strategy = choice["sharding_strategy"]
+    rule = get_baseline(family, strategy, version=profile["version"])
+    if plan.framework_profile != rule.profile or plan.sharding_strategy != rule.placement:
+        raise ValueError("Target profile or sharding placement differs from its framework baseline")
+    entry = framework_capabilities(family, strategy, version=rule.version)
+    # Derive the switch from the same placement code as prediction. Only exact matches
+    # are covered. Source overrides, scheduling and other changes still need evidence.
+    reset = candidate_base_plan(context.plan, choice, family)
+    defaults = _sharding_changes(reset, choice, _data_parallel(plan))
+    defaults.update(rule.bind(reset))
+    before, after = context.plan.to_dict(), plan.to_dict()
+    derived = []
+    for name in plan.__dataclass_fields__:
+        if before.get(name) == after.get(name):
+            continue
+        expected = defaults.get(name, getattr(reset, name))
+        if getattr(plan, name) == expected:
+            derived.append(name)
+    target = context.framework_sources.get(family)
+    return dict(key=rule.key, framework=family, strategy=strategy, version=rule.version,
+                inherits=rule.inherits, derived_fields=derived, verification=entry["verification"],
+                communication=entry["execution"]["communication"], source_references=entry["source_references"],
+                rules_sha256=_digest(entry), target_sha256=_digest(target) if target else None,
+                evidence_mode="indexed" if target else "preset")
+
+
+def _candidate_binding(context, choice, inputs, baseline=None):
     _, _, program, profile = inputs
-    return _digest([context.graph["agent_review"]["sha256"], choice, program.data if program else None,
-                    profile["audit"]["execution_rules"]])
+    fields = [context.graph["agent_review"]["sha256"], choice, program.data if program else None,
+              profile["audit"]["execution_rules"]]
+    if baseline:
+        fields.extend([baseline, inputs[1].to_dict()])
+    return _digest(fields)
 
 
-def _candidate_sheet(context, choice, inputs, decisions=None):
+def _candidate_sheet(context, choice, inputs, view, decisions=None):
+    from .prediction import _branch_graph
     graph, plan, _, _ = inputs
-    binding = _candidate_binding(context, choice, inputs)
+    facts = candidate_review_facts(context, graph, plan, view)
+    baseline = _review_baseline(context, choice, inputs)
+    binding = _candidate_binding(context, choice, inputs, baseline)
     if decisions is not None and (not isinstance(decisions, dict) or decisions.get("binding") != binding
                                   or not isinstance(decisions.get("worksheet"), dict)):
         raise ValueError("Candidate review inputs changed")
-    reviewed = review_graph(graph.to_dict(), plan, context.facts, context.evidence_root,
-                            draft=ModelGraphSpec.from_dict(context.graph).to_dict(), draft_plan=context.plan,
+    reviewed = review_graph(graph.to_dict(), plan, facts, context.evidence_root, _target_baseline=baseline,
+                            draft=ModelGraphSpec.from_dict(_branch_graph(context, choice)).to_dict(), draft_plan=context.plan,
                             previous=context.graph if decisions is None else None,
                             decisions=decisions["worksheet"] if decisions is not None else None)
     return (dict(binding=binding, worksheet=reviewed) if decisions is None
@@ -354,14 +453,12 @@ def _candidate_sheet(context, choice, inputs, decisions=None):
 def review_candidate(point, *, decisions=None):
     """Review one materialized rank. The resulting graph still takes the original options once."""
     from .prediction import _point
-    from .frameworks.baselines import framework_for_plan
     point = _point(point, None)
     ctx = point.context
     if len(point._ranks) != 1 or "agent_review" not in ctx.graph:
         raise ValueError("Prepare a single rank from a bound base graph")
-    if point.framework != framework_for_plan(ctx.plan):
-        raise ValueError("Review a framework switch in a new context with the target evidence")
-    result = _candidate_sheet(ctx, point.choice, point._ranks[0].inputs, decisions)
+    row = point._ranks[0]
+    result = _candidate_sheet(ctx, point.choice, row.inputs, row.facts, decisions)
     if decisions is None:
         return result
     raw = deepcopy(ctx.graph)
@@ -381,12 +478,12 @@ def review_blockers(review):
 
 def _blockers(sheet):
     return [key for key, answer in sheet["decisions"].items()
-            if answer["status"] == "unresolved" and key.startswith(
+            if answer["status"] == "unresolved" and (answer.get("impact") == "material" or key.startswith(
                 ("conflict/", "missing_", "replacement/", "override/", "revision", "prefetch_scope",
-                 "tile_loop/", "autograd/", "conditional/"))]
+                 "tile_loop/", "autograd/", "conditional/")))]
 
 
-def audit_review(context, graph, plan, inputs, switched, choice):
+def audit_review(context, graph, plan, inputs, switched, choice, view=None):
     raw = context.graph
     audit = inputs[3]["audit"]
     receipt = raw.get("agent_review")
@@ -405,10 +502,10 @@ def audit_review(context, graph, plan, inputs, switched, choice):
     # Older receipts contained just one candidate. Do not transfer it to an
     # unrelated choice which happens to materialize the same graph.
     legacy = receipt.get("candidate")
-    if not candidate and legacy and legacy.get("binding") == _candidate_binding(context, choice, inputs):
+    if not switched and not candidate and legacy and legacy.get("binding") == _candidate_binding(context, choice, inputs):
         candidate = legacy
-    if changed and candidate and not switched:
-        expected = _candidate_sheet(context, choice, inputs, candidate)
+    if changed and candidate:
+        expected = _candidate_sheet(context, choice, inputs, view, candidate)
         if expected != candidate:
             raise ValueError("Candidate review receipt changed")
         receipt, sheet, changed = candidate, candidate["worksheet"], False
@@ -416,6 +513,9 @@ def audit_review(context, graph, plan, inputs, switched, choice):
     if changed:
         blockers.append("recheck_candidate")
     gaps = {k: v["note"] for k, v in sheet["decisions"].items() if v["status"] == "unresolved"}
+    baseline = sheet.get("target_baseline")
+    if baseline and baseline["evidence_mode"] == "preset":
+        gaps["target_framework"] = f"{baseline['key']} uses a preset without indexed target sources."
     status = ("recheck_candidate" if changed else "blocked" if blockers else
               "reviewed_with_gaps" if gaps or inputs[0].unknown_items else "reviewed")
     audit["graph_review"] = dict(status=status, sha256=receipt["sha256"], unresolved=gaps,
@@ -423,6 +523,9 @@ def audit_review(context, graph, plan, inputs, switched, choice):
                                  unknown_count=len(inputs[0].unknown_items),
                                  reused=[k for k, v in sheet["decisions"].items() if v.get("reused_from")],
                                  semantic_proof=False)
+    if baseline:
+        audit["graph_review"]["target_baseline"] = baseline["key"]
+        audit["graph_review"]["evidence_mode"] = baseline["evidence_mode"]
     if changed:
         audit["warnings"].append("Base graph review does not cover this candidate. Recheck changed execution paths.")
     if blockers:

@@ -57,7 +57,7 @@ def candidate_base_plan(base, choice, target):
     if switched:
         # Never carry the previous runtime overlay, source-derived mesh or per-unit rules into a different family.
         base = replace(base, framework_profile="pytorch_2.10_fsdp2", runtime_spec=None,
-                       fsdp_root_unit=None, fsdp_flat_alignment=None, zero_ipg_elements=None,
+                       fsdp_root_unit=None, fsdp_root_reshard_after_forward=None, fsdp_flat_alignment=None, zero_ipg_elements=None,
                        fsdp_mesh_ndim=None, hsdp_defer_replica_sync=None,
                        gradient_as_bucket_view=None, main_grad_dtype=None, unit_reduce_dtypes=None,
                        grad_bucket_elements=None, grad_bucket_alignment=None, overlap_grad_reduce=None,
@@ -127,8 +127,10 @@ def _sharding_changes(plan, choice, dp):
         if choice.get("gradient_as_bucket_view") is False:
             raise ValueError("Separate parameter gradient copies require PyTorch DDP")
         changes["gradient_as_bucket_view"] = None
-    if strategy != "fsdp1":
+    if strategy != plan.sharding_strategy or strategy not in ("fsdp1", "fsdp2", "hsdp"):
         changes["fsdp_root_unit"] = None
+        changes["fsdp_root_reshard_after_forward"] = None
+    if strategy != "fsdp1":
         changes["fsdp_flat_alignment"] = None
     if plan.sharding_strategy != strategy:
         changes["zero_ipg_elements"] = None

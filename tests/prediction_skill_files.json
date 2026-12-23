@@ -1,5 +1,5 @@
 {
-  "SKILL.md": "f5cd7f06b45cca95ad4a7809c51eeace839d0a5025fdecf068ec85fbfe17b4d1",
+  "SKILL.md": "7efbcfe2a13523d3cc922648643b758a4e8096672e814e0c54641f7778684073",
   "agents/openai.yaml": "447e331d3a468325639a4fb5ba29be635bec4fa574d0a31ea0837e911330b3cf",
   "examples/custom_runtime_spec_example.json": "3b8da40d6de6ec2872fbea28a1a59a2ba2611f52630b86da2bbcb1b747c25244",
   "examples/deepseek_mla_moe_4l_graph.json": "693f4896f1da37925b236dc9c5b7932a2a278722d54dd7ba94309a0b23b11ef3",
@@ -17,7 +17,7 @@
   "references/framework_profiles.md": "701ff3e04e8a94660a07b7cd4b856cf3388deecc8d4f4bb42263b2230393632d",
   "references/framework_program.md": "e58b51908dc85973156eb16f2de709b4e630fee97428ac557b493d2a5a894e2b",
   "references/schema_and_fields.md": "501d1b50c9cb457008a6fb8350d23681b17913429135b260ca700c6b3b36704b",
-  "references/source_to_graph_guide.md": "f13288952a6eddca5f26b5bebc7c161e32c9a88d99abb7c5b41750b6ee44cee5",
+  "references/source_to_graph_guide.md": "5edf62cc9c3b65fb8399424e513896c92f1a044415c303d982eb398a76ebaa16",
   "scripts/predict_memory.py": "11f70d3f9fd999375fb201d77de096e50126110b978a0a036652b13a329a32cc",
   "scripts/search_qwen3.py": "86b7303494c727062e25dbbb2c2d1035dd4c90a9a9f1227881f9041d50c9c2d4",
   "scripts/train_qwen3.py": "579086f9e261c5032edd5722b0f57dc7f74fa340acad5c588bd241368eeb4293"

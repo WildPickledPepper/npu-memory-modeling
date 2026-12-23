@@ -166,6 +166,15 @@ def execution_plan(plan, profile, program, facts, graph, blocks, audit):
         layers.append(Layer("device_backend", (base,), dict(backend=backend_dependencies(audit["backend"])),
                             evidence=(dict(sha256=_key(audit["backend"])),)))
     derived = (facts or {}).get("derived", {})
+    if plan.fsdp_root_unit and plan.framework_profile == "pytorch_2.10_fsdp2":
+        root = derived.get("placement:fsdp2_root", {}).get("value", {})
+        layers.append(Layer("fsdp2_parent", (base,), dict(fsdp2_parent=dict(
+            unit=plan.fsdp_root_unit, reshard_after_forward=bool(plan.fsdp_root_reshard_after_forward))),
+            evidence=tuple(root.get("evidence", ()))))
+    if plan.sequence_parallel:
+        layers.append(Layer("sequence_parallel", (base,), dict(
+            sequence_parallel=dict(group="tp", shards=plan.tp_size, residual_axis=1,
+                                   column_input="all_gather", row_output="reduce_scatter"))))
     flat = derived.get("placement:fsdp1", {}).get("value")
     if flat and plan.framework_profile == "pytorch_2.10_fsdp1" and plan.fsdp_root_unit:
         layers.append(Layer("flat_parameter", (base,), dict(flat_handle=dict(

@@ -57,6 +57,7 @@ class MemoryGraph:
     def __init__(self, backend=None) -> None:
         self.backend = BackendAllocations(backend)
         self.auto_cp = False
+        self.sp_gather_buffers: Dict[str, int] = {}
         self.events: List[Event] = []
         self.blocks: List[StorageBlock] = []
         self.step: int = 0

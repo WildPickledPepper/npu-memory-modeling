@@ -115,6 +115,8 @@ class TrainingPlan:
     backend: Optional[Dict[str, Any]] = None
     inference_only: bool = False
     cp_comm_type: Optional[str] = None
+    fsdp_root_reshard_after_forward: Optional[bool] = None
+    sequence_parallel: bool = False
 
     def __post_init__(self) -> None:
         for value in (self.grad_bucket_elements, self.grad_bucket_alignment):
@@ -233,8 +235,16 @@ class TrainingPlan:
 
         if self.fsdp_root_unit is not None and (
                 not isinstance(self.fsdp_root_unit, str) or not self.fsdp_root_unit.strip()
-                or self.framework_profile != "pytorch_2.10_fsdp1"):
-            raise ValueError("fsdp_root_unit requires an FSDP1 root group name")
+                or self.framework_profile not in ("pytorch_2.10_fsdp1", "pytorch_2.10_fsdp2")):
+            raise ValueError("fsdp_root_unit requires an FSDP root group name")
+        if self.fsdp_root_reshard_after_forward is not None and (
+                type(self.fsdp_root_reshard_after_forward) is not bool or not self.fsdp_root_unit
+                or self.framework_profile != "pytorch_2.10_fsdp2"):
+            raise ValueError("Root reshard policy requires an FSDP2 root group")
+        if self.fsdp_root_unit and self.framework_profile == "pytorch_2.10_fsdp2" and self.pp_size != 1:
+            raise ValueError("FSDP2 root ownership requires a single pipeline stage")
+        if type(self.sequence_parallel) is not bool or (self.sequence_parallel and self.tp_size <= 1):
+            raise ValueError("sequence_parallel requires tensor parallelism (tp_size > 1)")
         if self.fsdp_flat_alignment is not None and (
                 type(self.fsdp_flat_alignment) is not int or self.fsdp_flat_alignment < 1
                 or self.framework_profile != "pytorch_2.10_fsdp1"):
@@ -342,12 +352,14 @@ class TrainingPlan:
         if self.accumulation_is_default:
             d["grad_accum_steps"] = int(self.grad_accum_steps)
         for key in ("main_grad_dtype", "unit_reduce_dtypes", "gradient_as_bucket_view", "fsdp_root_unit",
-                    "fsdp_flat_alignment", "zero_ipg_elements",
+                    "fsdp_flat_alignment", "fsdp_root_reshard_after_forward", "zero_ipg_elements",
                     "grad_bucket_elements", "grad_bucket_alignment", "overlap_grad_reduce"):
             if d[key] is None:
                 d.pop(key)
         if not self.disable_implicit_prefetch_units:
             d.pop("disable_implicit_prefetch_units")
+        if not self.sequence_parallel:
+            d.pop("sequence_parallel")
         if self.fsdp_mesh_ndim is None:
             d.pop("fsdp_mesh_ndim")  # Keep existing reviewed program digests valid.
         if self.cp_comm_type is None:

@@ -14,6 +14,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
+import json
 from pathlib import Path
 
 from .candidate_evidence import CandidateEvidence
@@ -47,14 +48,18 @@ class PredictionContext:
     framework_factory: object
     source_lookup: dict | None
     model_files: tuple = ()
+    source_recipe: dict | None = field(default=None, repr=False)
     _cache: dict = field(default_factory=dict, repr=False, compare=False)
     _traces: dict = field(default_factory=dict, repr=False, compare=False)
     _fingerprint: str = field(init=False, repr=False)
 
     def fingerprint(self):
-        return _digest([self.graph, self.plan.to_dict(), self.global_batch, self.facts,
-                        self.framework_sources, self.training_requirements, self.source_lookup,
-                        self.framework_spec.data if self.framework_spec else None])
+        inputs = [self.graph, self.plan.to_dict(), self.global_batch, self.facts,
+                  self.framework_sources, self.training_requirements, self.source_lookup,
+                  self.framework_spec.data if self.framework_spec else None]
+        if self.source_recipe:
+            inputs.append(self.source_recipe)
+        return _digest(inputs)
 
     def __post_init__(self):
         object.__setattr__(self, "_fingerprint", self.fingerprint())
@@ -132,6 +137,7 @@ class PreparedCandidate:
         graph, plan, _, profile = self._ranks[0].inputs
         return dict(framework=self.framework, version=profile["version"],
                     execution_sha256=profile["audit"]["execution_rules"]["sha256"],
+                    graph_rebuilt=("branch_graph", (self._choice or {}).get("micro_batch")) in self.context._cache,
                     plan=deepcopy(plan.to_dict()), dims=dict(graph.dims),
                     backend=deepcopy(profile["audit"]["backend"]), choice=self.choice or {},
                     tile_schedule=deepcopy(profile["audit"].get("tile_schedule")),
@@ -247,6 +253,7 @@ def prepare_prediction_context(model_graph=None, plan=None, *, global_batch=None
     root = Path(evidence_root or Path.cwd()).resolve()
     original = verify_facts(facts, root) if facts is not None else None
     model_files = ()
+    recipe = None
     if model_source is not None:
         if model_graph is not None or signature is None:
             raise ValueError("Use model_source with a signature or an existing model_graph")
@@ -254,6 +261,13 @@ def prepare_prediction_context(model_graph=None, plan=None, *, global_batch=None
         from .decoder_source import bind_signature
         signature = bind_signature(signature, original, root)
         module_sources = tuple(Path(p) for p in module_sources)
+        if signature.get("architecture") != "decoder":
+            recipe = dict(signature=deepcopy(signature), config_section=config_section,
+                          module_sources=[str(p.absolute()) for p in module_sources])
+            for key, value in (("model_source", model_source), ("model_config", model_config),
+                               ("config_source", config_source)):
+                if value is not None:
+                    recipe[key] = str(Path(value).absolute())
         paths = [Path(p).resolve() for p in (model_source, model_config, config_source, base_model_config,
                                            trainer, *module_sources) if p]
         model_files = tuple((p, sha256(read_complete(p)).hexdigest()) for p in paths)
@@ -342,7 +356,7 @@ def prepare_prediction_context(model_graph=None, plan=None, *, global_batch=None
         from .graph_review import verify_review
         verify_review(graph, plan, original, root)
     return PredictionContext(graph, deepcopy(plan), global_batch, root, original, reports, fixed,
-                             deepcopy(framework_spec), framework_factory, deepcopy(source_lookup), model_files)
+                             deepcopy(framework_spec), framework_factory, deepcopy(source_lookup), model_files, recipe)
 
 
 def _validate_fixed(context, graph, plan, framework, choice):
@@ -374,6 +388,47 @@ def _unchanged_choice(base, choice, batch):
     return True
 
 
+def _branch_graph(ctx, choice):
+    """Re-lower only batch-specialized source paths. Keep the original workload and evidence."""
+    micro = (choice or {}).get("micro_batch")
+    if not ctx.source_recipe or type(micro) is not int or micro < 1 or micro == ctx.graph["dims"].get("B"):
+        return ctx.graph
+    key = ("branch_graph", micro)
+    if key in ctx._cache:
+        return ctx._cache[key]
+    inputs = {t["name"]: t["shape"] for t in ctx.graph["inputs"]}
+    for note in ctx.graph["manifest"]["notes"]:
+        if note.startswith("shape_guard="):
+            name, axis, expected = json.loads(note.partition("=")[2])
+            if inputs[name][axis] == "B" and expected != micro:
+                break
+    else:
+        return ctx.graph
+    recipe = deepcopy(ctx.source_recipe)
+    signature = recipe["signature"]
+    for name, shape in inputs.items():
+        if shape and shape[0] == "B":
+            if name == "__labels":
+                signature["labels_shape"] = [micro, *signature["labels_shape"][1:]]
+            else:
+                item = signature["inputs"][name]
+                item["shape"] = [micro, *item["shape"][1:]]
+    try:
+        rebuilt = prepare_prediction_context(**recipe, plan=ctx.plan)
+    except (ValueError, SyntaxError, NotImplementedError) as exc:
+        ctx.check()
+        raise UnmodeledConfiguration(f"Rebuild source graph for micro_batch={micro}: {exc}") from exc
+    ctx.check()
+    if rebuilt.model_files != ctx.model_files:
+        raise ValueError("Model dependencies changed during graph reconstruction")
+    old = ModelGraphSpec.from_dict(ctx.graph).manifest
+    new = ModelGraphSpec.from_dict(rebuilt.graph).manifest
+    if (old.parameters, old.buffers) != (new.parameters, new.buffers):
+        raise UnmodeledConfiguration("Rebuilt branch changes model parameters or buffers. Verify model ownership.")
+    ctx._cache[key] = rebuilt.graph
+    return rebuilt.graph
+
+
 def _materialize(ctx, choice):
     base = ctx.plan
     original = framework_for_plan(base)
@@ -393,7 +448,13 @@ def _materialize(ctx, choice):
         if "micro_batch" in choice and not any(t["shape"] and t["shape"][0] == "B" for t in ctx.graph["inputs"]):
             if choice["micro_batch"] != batch:
                 raise UnmodeledConfiguration("Changing micro_batch requires symbolic B or signature.batch_inputs")
-        graph, plan = prepare_configuration(ctx.graph, base, choice, ctx.global_batch, cache=ctx._cache)
+        raw = _branch_graph(ctx, choice)
+        cache, total = ctx._cache, ctx.global_batch
+        if raw is not ctx.graph:
+            cache = ctx._cache.setdefault(("branch_cache", choice["micro_batch"]), {})
+            if total is None:
+                total = _batch(ModelGraphSpec.from_dict(ctx.graph), ctx.plan)
+        graph, plan = prepare_configuration(raw, base, choice, total, cache=cache)
     else:
         graph, plan = ModelGraphSpec.from_dict(ctx.graph), base
     if ctx.global_batch is not None and _batch(graph, plan) != ctx.global_batch:
@@ -469,7 +530,7 @@ def prepare_candidate(context, candidate_config=None, *, rank=None):
                                      evidence_root=context.evidence_root,
                                      source_lookup=None if switched else context.source_lookup)
         from .graph_review import audit_review
-        audit_review(context, graph, local, inputs, switched, candidate_config)
+        audit_review(context, graph, local, inputs, switched, candidate_config, view)
         effective_graph, effective_plan, _, _ = inputs
         if choice.get("use_fused_rmsnorm") and inputs[3]["audit"]["backend"].get(
                 "operator_support", {}).get("use_fused_rmsnorm") is False:

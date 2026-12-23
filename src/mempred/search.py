@@ -18,6 +18,7 @@ from .frameworks.baselines import (ALL_STRATEGIES, default_framework,
 from .frameworks.knowledge import framework_capabilities, legal_shards
 from .hardware import hardware_report, resolve_backend
 from .graph_review import review_blockers
+from .framework_spec import _digest
 from .tiled import has_source_loss
 
 
@@ -365,9 +366,12 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                           host_capacity_bytes=None, prune=True, capabilities=None, allow_offload=False,
                           resume_from=None, stop_on_unresolved=False, context_id=None,
                           facts=None, evidence_root=None, framework_sources=None, training_requirements=None,
-                          source_lookup=None, framework_spec=None, hardware_profile=None):
+                          source_lookup=None, framework_spec=None, hardware_profile=None,
+                          source_context=None, review_dir=None, review_responses=None):
     """Minimize the largest per-rank allocated peak in a finite space, without training."""
     _positive("top_k", top_k)
+    if review_responses is not None and review_dir is None:
+        raise ValueError("Review responses require a review directory")
     if host_capacity_bytes is not None:
         _positive("host_capacity_bytes", host_capacity_bytes)
     if capabilities is None:
@@ -393,7 +397,7 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                 ctx.graph, ctx.plan, global_batch=global_batch, facts=ctx.facts, evidence_root=ctx.evidence_root,
                 framework_sources=ctx.framework_sources, training_requirements=ctx.training_requirements,
                 source_lookup=ctx.source_lookup, framework_factory=ctx.framework_factory, framework_spec=ctx.framework_spec)
-            ctx = replace(updated, model_files=ctx.model_files)
+            ctx = replace(updated, model_files=ctx.model_files, source_recipe=ctx.source_recipe)
     else:
         fixed = training_requirements or {}
         if plan is None:
@@ -416,6 +420,15 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                                          global_batch=global_batch, framework_factory=framework_factory,
                                          framework_spec=framework_spec, source_lookup=source_lookup,
                                          hardware_profile=hardware_profile)
+    if source_context is not None:
+        source_context.check()
+        if {**source_context.graph, "dims": ctx.graph.get("dims", {})} != ctx.graph:
+            raise ValueError("Model source signature differs from the resolved workload")
+        ctx = replace(ctx, model_files=source_context.model_files, source_recipe=source_context.source_recipe)
+    if review_dir is not None and ctx.model_files and not ctx.facts:
+        from .facts import extract_facts
+        sources = [path.relative_to(ctx.evidence_root).as_posix() for path, _ in ctx.model_files]
+        ctx = replace(ctx, facts=extract_facts(ctx.evidence_root, sources=sources), _cache={}, _traces={})
     raw, plan, global_batch = ctx.graph, ctx.plan, ctx.global_batch
     device = hardware_report(resolve_backend(plan, ctx.facts), capacity_bytes)
     capacity_bytes = device["budget"]["allocated_budget_bytes"]
@@ -545,10 +558,16 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
     if "sharding_strategy" not in axes and set(axes) & {"tp_size", "cp_size", "pp_size"}:
         assumptions.append("Changing model parallelism also changes DP and accumulation. When omitted, "
                            "the FSDP shard size is the GCD of the original group size and new DP.")
+    reviewed = {}
+    batch_info = {}
+
+    def candidate_context(choice):
+        return reviewed.get(_digest(choice), ctx) if reviewed else ctx
+
     def score(choice):
         micro = choice.get("micro_batch", batch)
         try:
-            point = prepare_candidate(ctx, choice)
+            point = prepare_candidate(candidate_context(choice), choice)
             static = point.static
             local = point.plan
             policy = cp_policy(point.graph, local)
@@ -579,6 +598,7 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
                             fsdp_size=local.fsdp_size, reshard_after_forward=local.reshard_after_forward,
                             dp_size=_data_parallel(local), uses_offload=offload, host_static_budget_bytes=host)
             metadata["cp_policy"] = policy
+            metadata["graph_rebuilt"] = static["resolved_config"]["graph_rebuilt"]
             metadata["tile_schedule"] = static["resolved_config"]["tile_schedule"]
             metadata["loss_mode"] = ("vocabulary" if metadata["tile_schedule"] else
                                      "tokens" if choice.get("loss_tile_tokens") else "input_graph")
@@ -609,6 +629,11 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
         def simulate():
             try:
                 row = _evaluate(point, host)
+                if review_dir is not None:
+                    for rank, status in row["review_status"].items():
+                        if status == "draft":
+                            row["review_blockers"][rank] = ["draft"]
+                            row["recommendation_eligible"] = False
                 tile = choice.get("loss_tile_tokens")
                 if tile and "S" in graph.dims:
                     row["cost_proxy"]["tile_projection_replays"] = (
@@ -721,7 +746,22 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
 
     if resume_from is not None and framework_factory and context_id is None:
         raise ValueError("Supply a stable context_id when resuming with a custom framework_factory")
-    context = ["shared-prediction-v2", ctx.fingerprint(), [digest for _, digest in ctx.model_files],
+    def review_pending(history, ids):
+        from .search_review import review_frontier
+        contexts, info = review_frontier(ctx, dict(history=history, review_required_ids=ids),
+                                         review_dir, review_responses)
+        reviewed.update(contexts)
+        batch_info.update(info)
+        updates = {}
+        for index in info["approved_ids"]:
+            trial = score(history[index]["choice"])
+            checked = trial.simulate()
+            if checked["rank_peaks_bytes"] != history[index]["rank_peaks_bytes"]:
+                raise ValueError("Rank predictions changed after review. Recheck the search inputs.")
+            updates[index] = checked
+        return updates
+
+    context = ["shared-prediction-v3", ctx.fingerprint(), [digest for _, digest in ctx.model_files],
                host_capacity_bytes, capabilities, device, automatic, pins, baselines, [catalog[f] for f in pins],
                framework_factory is not None, context_id]
     report = optimize_configurations(
@@ -730,11 +770,15 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
         is_valid=screen, omit_values={"loss_tile_tokens": "source"} if inherit_loss else None,
         group_by="framework" if pins else None,
         partition_by="framework" if len(axes.get("framework", ())) > 1 else None,
+        review_pending=review_pending if review_dir is not None else None,
         resume_from=resume_from, stop_on_unresolved=stop_on_unresolved, context_id=context)
+    if review_dir is not None:
+        report["review_batch"] = batch_info
     if "allocation" in report:
         report["framework_allocation"] = report.pop("allocation")
     report["review_required"] = len(report["review_required_ids"])
-    report["screening_only"] = any("draft" in r.get("review_status", {}).values() for r in report["history"])
+    report["screening_only"] = any(r.get("recommendation_eligible") and "draft" in r["review_status"].values()
+                                   for r in report["history"])
     report.update({
         "prediction_context_sha256": ctx.fingerprint(), "training_requirements": deepcopy(ctx.training_requirements),
         "hardware": device,
@@ -751,7 +795,7 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
         "framework_best_ids": {f: report.get("group_minimum_ids", {}).get(f) for f in pins},
     })
     for solution in report["solutions"].values():
-        point = prepare_candidate(ctx, solution["choice"])
+        point = prepare_candidate(candidate_context(solution["choice"]), solution["choice"])
         resolved = point.resolved_config
         exported = _plan_dict(point.plan)
         if resolved["backend"]:

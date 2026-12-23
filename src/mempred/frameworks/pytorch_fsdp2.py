@@ -170,6 +170,15 @@ class FSDP2Runtime(BucketRuntime):
         return self._copy_out(uname, comm_id, release_comm=bwd_copy or not self.p.all_gather_dual_buffer)
 
     def _copy_out(self, uname: str, comm_id: int, *, release_comm: bool) -> Tuple[List[int], List[int]]:
+        # Only the root weights survive the first child's copy-out, not the
+        # previous collective result held in the shared communication context.
+        root = self.p.fsdp_root_unit
+        if (self.p.framework_profile == "pytorch_2.10_fsdp2" and root and root != uname
+                and self.g.phase == "forward" and root in self._unsharded_state):
+            weights, pending = self._unsharded_state[root]
+            if pending:
+                self.g.release(f"fsdp.free_ag_comm.{root}", pending, module=root, external=True)
+                self._unsharded_state[root] = (weights, [])
         out_id = self.g.temp(
             f"fsdp.alloc_all_gather_outputs.{uname}",
             self.g.blocks[comm_id].nbytes,
@@ -207,7 +216,11 @@ class FSDP2Runtime(BucketRuntime):
     def post_forward(self, uname: Optional[str], *, is_loss=False) -> None:
         if (is_loss and uname not in self.wrapped_units) or uname is None or uname not in self.units:
             return
-        if self.p.reshard_after_forward:
+        reshard = self.p.reshard_after_forward
+        if self.p.framework_profile == "pytorch_2.10_fsdp2" and uname == self.p.fsdp_root_unit:
+            # Native automatic mode retains the outer group's weights until backward.
+            reshard = self.p.fsdp_root_reshard_after_forward is True
+        if reshard:
             self.reshard(uname)
         elif not self.rs.keep_comm_buffer_on_noreshard:
             # Release temporary AllGather comm buffers after copy-out even when weights stay unsharded

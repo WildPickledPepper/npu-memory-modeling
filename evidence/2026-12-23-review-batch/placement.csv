@@ -1,0 +1,6 @@
+id,rank,physical_device,cards,step,root,root_reshard,sequence_parallel,peak_B,trigger,engine_sha256,previous_B,snapshot_step3_B,error_pct
+33,0,4,4,3,embed_tokens,False,False,8009021952,embed_tokens.embedding.backward,dd1696e1c369e20734e06c2e30cf53747fba1d5dd1ff0f44567a34b5f4676031,8009021952,8150757896,-1.73893
+35,0,4,4,3,embed_tokens,True,False,6599611904,embed_tokens.embedding.backward,dd1696e1c369e20734e06c2e30cf53747fba1d5dd1ff0f44567a34b5f4676031,6599611904,6741348360,-2.102494
+37,0,4,4,3,embed_tokens,True,False,12703999488,embed_tokens.embedding.backward,dd1696e1c369e20734e06c2e30cf53747fba1d5dd1ff0f44567a34b5f4676031,12703999488,12723876360,-0.156217
+38,0,4,4,3,embed_tokens,False,False,6909652096,layer.26.input_layernorm.backward,dd1696e1c369e20734e06c2e30cf53747fba1d5dd1ff0f44567a34b5f4676031,6909652096,7579982344,-8.843428
+140,0,4,4,3,,,True,1837731840,__loss.ce.local_float,dd1696e1c369e20734e06c2e30cf53747fba1d5dd1ff0f44567a34b5f4676031,1906972672,1871692832,-1.814453

@@ -35,6 +35,15 @@ Before constructing a new framework model, run `python scripts/predict_memory.py
 
 ## 6-Step Agent Workflow
 
+**Default for reviewed predictions, including single cases.** Use `review-batch` to manage the steps below. Follow the [batch protocol](./references/source_to_graph_guide.md#batch-protocol). Create a declarative manifest, inspect `review.md`, `queue.json` and the indexed sources, then submit only decisions and necessary edits. Do not write a Python loop for ordinary preparation, candidate handling, retries, reuse, timing or sealing. Let the tool group matching evidence within one authorized batch. Use a separate output directory per independent reviewer. Continue reading outside the suggested snippets when the active implementation requires it.
+
+```bash
+python scripts/predict_memory.py review-batch --manifest JOBS.json --evidence-root INPUT --out WORK
+python scripts/predict_memory.py review-batch --manifest JOBS.json --evidence-root INPUT --out WORK --responses DECISIONS.json --seal
+```
+
+Repeat the second command with fresh responses for remaining questions. Inspect the per-case states, including `candidate`, `blocked` and `error`. A successful command can still leave open work. The individual commands below remain available for investigation, source recovery, custom graph development and standalone reviews. Never turn a failed review into an unreviewed primary prediction.
+
 ### Step 1: Confirm Metric Scope & Prediction Fields
 - For batches, enumerate the supplied case index. Resolve the index and its referenced input paths relative to `--evidence-root`. Keep distinct cases sharing a model. Report a result or specific blocker for every requested ID.
 - Each prediction covers the plan's rank. For a request covering every card, run separate plans with their actual rank, device and stage. For a bound program, regenerate the draft for each changed plan and review its claims and events before binding. Label any symmetry-based extrapolation.

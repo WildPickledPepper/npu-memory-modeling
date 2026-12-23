@@ -58,6 +58,22 @@ python skills/npu-memory-search/scripts/search_qwen3.py --cards 8 --auto --budge
 - 框架或算子变化时，复用仍适用的规则，重新生成受影响的图、放置和生命周期。检查 `cp_policy.source`，内置 CP 自动推导支持 `all_gather`。不能把指定的环形交换替换成默认的完整 K/V 聚合。仅在语义等价时考虑融合注意力或分块交叉熵。
 - 需要自定义预测时，使用 `mempred.optimize_configurations(fixed, space, predict)`。预测函数每次接收一份候选配置，返回所有进程和事件的最高分配字节数。已知非法候选用 `InvalidConfiguration`，缺少预测规则用 `UnmodeledConfiguration`。暂停、补规则与续搜见[搜索说明](../../docs/显存建模.md#按峰值归因搜索训练配置)。
 
+## 批量复核候选
+
+当普通模块用输入尺寸选择分支或展开分块循环时，优先保留 `--model-source` 和 `--signature`。微批量改变相关尺寸时，预测器重新建图，`history[].graph_rebuilt` 记录是否发生重建。只有旧图或新分支暂时无法解析时，查看 `unresolved`，按原始源码补足输入后重搜。
+
+需要正式推荐时，通用搜索加 `--review-dir outputs/review`。源码和依赖放在 `--evidence-root` 内。已有 `--facts` 时核对它是否完整索引相关源码。下面的文件名代表本次工作负载，`space.json` 可用 `{"micro_batch":[1,2]}`。
+
+```bash
+python skills/npu-memory-search/scripts/search_config.py --model-source model.py --signature signature.json --evidence-root . --plan plan.json --space space.json --review-dir outputs/review --out outputs/first.json
+python skills/npu-memory-search/scripts/search_config.py --model-source model.py --signature signature.json --evidence-root . --plan plan.json --space space.json --review-dir outputs/review --review-responses answers.json --out outputs/second.json
+```
+
+1. 首次调用后看 `outputs/review/work/review.md` 和 `queue.json`。按[批量复核协议](../npu-memory-modeling/references/source_to_graph_guide.md#batch-protocol)查源码，依据 `answers-template.json` 填写 `answers.json`，保留队列摘要。尚无可推荐项且等待复核时退出码为 2。
+2. 保持相同输入和复核目录，每次换新报告路径。基础复核后可能出现新的候选问题，按最新队列继续答复。查看 `review_batch.case_status`、`invalid`、`errors`、`blockers`、`skipped`。每次调用重跑搜索，同一批次的复核记录会保留。此模式不使用 `--resume-from`。
+3. 不同框架的候选可以在同一批次复核。用 `review_batch.target_baselines` 核对目标版本和策略，查看各任务的 `candidate.json` 和 `candidate_facts.json`。核对 `target_baseline.derived_fields` 中的预设推导项，重点检查 `verification.pending` 和实际配置对预设的改动。`evidence_mode=preset` 表示缺少目标框架源码，交付时保留这项假设。`indexed` 表示已提供目标证据，仍需核实其覆盖范围。
+4. 所有相关进程通过后才重新预测并更新排名。需修改基础图或计划时先在预测侧修订，再用新目录重搜。自定义事件程序和外部源码查询沿用独立预测复核。
+
 ## 交付与复核
 
 1. 多框架搜索先看 `framework_allocation` 的基础配额和各框架成功试算数。查看 `complete`、`stop_reason`、`remaining`、`rejected`、`unresolved`、`review_required_ids`。未完成时只报告已评估且可排名的方案。若 `best=null`，先查待复核项、预算和拒绝原因，不能直接断定无解。
@@ -65,4 +81,4 @@ python skills/npu-memory-search/scripts/search_qwen3.py --cards 8 --auto --budge
 3. 报告各框架目标版本、实际策略、分片组、关键参数、最坏进程、触发事件和峰值分项。列出假设和 `unknown_items`。区分模拟方案与可启动配置。
 4. 用原始训练输入、相同证据和固定条件恢复[预测上下文](../../docs/显存建模.md#单次预测与搜索共用的接口)，读取 `choice.json`，用 `predict_rank(ctx, choice, rank=best["worst_rank"])` 重放。核对 `resolved_config.json`、峰值和触发事件。只用预设时也可以把已变换的 `graph.json`、`plan.json` 交给预测 Skill，不再传 `--options`。导出计划从 rank 0 开始，其他进程需要更新计划副本中的 `rank` 和 `pp_stage`。峰值一致只验证内部一致性。
 
-待复核候选按 `history[id].review_blockers` 逐进程处理。`--export-dir` 下的 `review_required/<id>.json` 只含候选改动。对 `recheck_candidate` 使用 `review-graph --rank N --options review_required/<id>.json`，保留基准计划、全局批量和证据，填写复核表后用 `--decisions` 绑定。下一进程使用上一步输出的完整图，保留已绑定回执。基础图有阻断项时先修正基础图。切换框架要用目标框架的源码和计划重新建立复核上下文。回执更新后重新搜索，不沿用旧报告续搜。
+单独诊断时可按 `history[id].review_blockers` 逐进程处理。`--export-dir` 下的 `review_required/<id>.json` 只含候选改动。对 `recheck_candidate` 使用 `review-graph --rank N --options review_required/<id>.json`，保留基准计划、全局批量和证据，填写复核表后用 `--decisions` 绑定。下一进程使用上一步输出的完整图，保留已绑定回执。基础图有阻断项时先修正基础图。回执更新后重新搜索，不沿用旧报告续搜。

@@ -645,6 +645,10 @@ def _module_graph(path, signature, *, model_config=None, config_section=None, co
                             or not -len(shape) <= axis < len(shape)):
                         unsupported(iterator)
                     extent = shape[axis]
+                    guard = json.dumps([source, axis, extent])
+                    if guard not in guards:
+                        builder.add_note("shape_guard=" + guard)
+                        guards.add(guard)
                     if method == "chunk":
                         width = (extent + width - 1) // width
                     count = (extent + width - 1) // width

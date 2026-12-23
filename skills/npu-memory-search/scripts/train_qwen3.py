@@ -28,7 +28,7 @@ def validate(job, config, world_size, tokens, steps):
         raise ValueError("Insufficient int64 token IDs for the requested updates")
 
 
-def train(job, args, count):
+def train(job, args, count, *, observe=None):
     import torch
     import torch_npu  # noqa: F401 - register NPU and HCCL
     import torch.distributed as dist
@@ -122,14 +122,19 @@ def train(job, args, count):
     samples = tokens[:args.steps * job["global_batch"] * (job["sequence"] + 1)].view(
         args.steps, ga, job["cards"], micro, job["sequence"] + 1)
     for step in range(args.steps):
+        if observe is not None:
+            observe("begin", step + 1)
         optimizer.zero_grad(set_to_none=True)
         for m in range(ga):
             data = samples[step, m, rank].to(device)
             loss = trainer(data[:, :-1].contiguous(), data[:, 1:].contiguous()) / ga
             loss.backward()
         optimizer.step()
-    dcp.save({"model": trainer.state_dict(), "optimizer": optimizer.state_dict()},
-             checkpoint_id=args.save)
+        if observe is not None:
+            observe("end", step + 1)
+    if args.save is not None:
+        dcp.save({"model": trainer.state_dict(), "optimizer": optimizer.state_dict()},
+                 checkpoint_id=args.save)
     dist.destroy_process_group()
 
 

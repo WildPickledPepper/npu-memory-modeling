@@ -143,7 +143,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
                             prune=True, attempt_limit=None, priority_fn=None, linked=None, seeds=(),
                             is_valid=None, resume_from=None, stop_on_unresolved=False,
                             resolve=None, mechanism_key=None, context_id=None, group_by=None,
-                            partition_by=None, omit_values=None):
+                            partition_by=None, omit_values=None, review_pending=None):
     """Minimize the peak returned by predict(config) over a discrete space.
 
     fixed and space are disjoint. Return peak bytes (maximum over ranks and
@@ -160,6 +160,8 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
     from the actual prediction input, including saved choices and retries.
     Predictions with recommendation_eligible=False still guide exploration,
     but cannot set pruning thresholds or win any ranking.
+    review_pending(history, pending_ids) may return rechecked rows by ID after
+    exploration. Their numerical objective must be unchanged.
     resolve(config, error) may supply a predictor for the missing mechanism.
     It is reused only within this run and only for an explicit mechanism_key.
     For an external agent, pause on unresolved and resume with the saved
@@ -174,6 +176,8 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
             raise ValueError(f"{name} must be a positive integer")
     if type(stop_on_unresolved) is not bool:
         raise ValueError("stop_on_unresolved must be a boolean")
+    if review_pending and resume_from is not None:
+        raise ValueError("Continue the review batch instead of resuming an earlier ranking")
     axes = {}
     for k, values in space.items():
         if not isinstance(values, list) or not values:
@@ -254,7 +258,7 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
     paused_on_unresolved = False
 
     def register_evaluated(row, point):
-        nonlocal evaluated, best_score, no_host_score
+        nonlocal evaluated
         evaluated += 1
         rid = row["id"]
         parent = row.get("parent")
@@ -268,6 +272,11 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         if row.get("recommendation_eligible", True) is not True:
             pending_scores[rid] = score
             return
+        rank_evaluated(row, branch, score)
+
+    def rank_evaluated(row, branch, score):
+        nonlocal best_score, no_host_score
+        rid = row["id"]
         if branch.eligible_minimum is None or row["peak_bytes"] < branch.eligible_minimum:
             branch.eligible_minimum = row["peak_bytes"]
         scores[rid] = score
@@ -452,6 +461,17 @@ def optimize_configurations(fixed, space, predict, *, budget=None, capacity_byte
         if paused_on_unresolved:
             break
         expand_from(row, point)
+    if review_pending:
+        signature = None  # Review receipts must be validated again on each run.
+        updates = review_pending(history, sorted(pending_scores, key=pending_scores.get))
+        for rid, checked in updates.items():
+            if rid not in pending_scores or checked.get("peak_bytes") != history[rid]["peak_bytes"]:
+                raise ValueError("Review changed the objective. Start a fresh search with revised inputs.")
+            row = history[rid]
+            predict_calls += 1
+            row.update(checked)
+            if row.get("recommendation_eligible") is True:
+                rank_evaluated(row, branch_at(row["point"]), pending_scores.pop(rid))
     exhausted = len(history) == size
     stop_reason = ("unresolved_pause" if paused_on_unresolved else
                    ("unresolved" if unresolved else "review_required" if pending_scores else "complete") if exhausted else

@@ -12,14 +12,14 @@ from .framework_spec import _digest, _file
 from .schema import normalize_dtype
 from .source_integrity import read_complete, source_tree
 from .mesh import indexed_mesh_sites, infer_mesh, infer_wrapper_mesh
-from .source_placement import placement_defaults, fsdp1_evidence, zero_bucket_evidence
+from .source_placement import placement_defaults, fsdp1_evidence, fsdp2_root_evidence, zero_bucket_evidence
 from .model_config import config_path
 
 
 _UNKNOWN = object()
 _FIELDS = {
     "world_size", "fsdp_size", "fsdp_mesh_ndim", "tp_size", "pp_size", "cp_size", "cp_comm_type", "ep_size",
-    "grad_accum_steps", "zero_grad_set_to_none", "reshard_after_forward",
+    "grad_accum_steps", "zero_grad_set_to_none", "reshard_after_forward", "sequence_parallel",
     "weight_dtype", "compute_dtype", "master_dtype", "moment_dtype", "grad_dtype",
     "main_grad_dtype", "gradient_as_bucket_view", "reduce_dtype", "cpu_offload_params", "cpu_offload_optimizer", "amsgrad",
     "async_reduce_scatter_overlap",
@@ -451,6 +451,11 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
     if isinstance(args, list) and all(isinstance(arg, str) for arg in args):
         for i, arg in enumerate(args):
             flag, sep, value = arg.partition("=")
+            if flag == "--sequence-parallel":
+                if sep:
+                    raise ValueError("Expected a standalone --sequence-parallel flag")
+                lock("sequence_parallel", True, f"{config}:args[{i}]")
+                continue
             if flag not in ("--cp-comm-type", "--context-parallel-algo", "--context-parallel-size"):
                 continue
             if not sep:
@@ -610,6 +615,9 @@ def extract_facts(root: Path, *, config=None, trainer=None, entry=None, sources=
                                  environment.get("torch", cfg.get("torch_version")))
         if wrapper:
             derived["placement:fsdp1"] = wrapper
+        owner = fsdp2_root_evidence(trainer, trainer_tree, cfg.get("mode", case.get("mode")), files, read)
+        if owner:
+            derived["placement:fsdp2_root"] = owner
         from .source_lifecycle import lifecycle_evidence
         lifecycle = lifecycle_evidence(root, trainer, trainer_tree, body, cfg, environment, files, read, manifest)
         if lifecycle:

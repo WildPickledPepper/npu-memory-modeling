@@ -242,6 +242,18 @@ def _run_micro_forward(
             recv_inputs.append(in_name)
 
     block_units_list = [_block_wrap_units(b, manifest, units) for b in stage_blocks]
+    root = plan.fsdp_root_unit if plan.framework_profile == "pytorch_2.10_fsdp2" else None
+    root_end = None
+    if root:
+        # The parent owns one pair of hooks around the model, not a pair per consumer.
+        model_positions = [i for i, b in enumerate(stage_blocks) if not b.is_loss_block]
+        if (not model_positions or model_positions != list(range(len(model_positions)))
+                or not any(root in block_units_list[i] for i in model_positions)
+                or any(root in us for us in block_units_list[len(model_positions):])):
+            raise ValueError("FSDP2 root requires consecutive model blocks and a separate external loss")
+        root_end = model_positions[-1]
+        block_units_list = [[u for u in us if u != root] for us in block_units_list]
+        ctx.unit_weight_ids[root], _ = unit_rt.pre_forward(root)
     checkpoints: Dict[str, List[Tuple[str, int, Tuple[int, ...], str]]] = {}
     ckpt_boundary_specs: Dict[str, List[Tuple[Tuple[int, ...], str, int]]] = {}
     saved_blocks: Dict[str, List[OpSavedState]] = {}
@@ -302,6 +314,9 @@ def _run_micro_forward(
         for u in b_units:
             unit_rt.post_forward(u, is_loss=blk.is_loss_block)
             ctx.unit_weight_ids[u] = list(unit_rt.resident_weights.get(u, ()))
+        if pos == root_end:
+            unit_rt.post_forward(root)
+            ctx.unit_weight_ids[root] = list(unit_rt.resident_weights.get(root, ()))
 
     send_outputs: List[str] = []
     if plan.pp_size > 1 and plan.pp_stage < plan.pp_size - 1 and stage_blocks:
@@ -326,6 +341,7 @@ def _run_micro_forward(
         "ctx": ctx,
         "stage_blocks": stage_blocks,
         "block_units_list": block_units_list,
+        "root_end": root_end,
         "outstanding_gathers": prefetched_fwd,
         "checkpoints": checkpoints,
         "ckpt_boundary_specs": ckpt_boundary_specs,
@@ -381,6 +397,9 @@ def _run_micro_backward(
     ckpt_pos_map = {name: idx for idx, name in enumerate(ckpt_block_order)}
 
     prefetched_bwd = state["outstanding_gathers"]
+    root = plan.fsdp_root_unit if state["root_end"] is not None else None
+    if root:
+        last_bwd_pos_for_unit[root] = 0
     bwd_positions = list(reversed(range(len(stage_blocks))))
     g.phase = "backward"
     for target in getattr(unit_rt, "root_backward_prefetch", ()):
@@ -392,6 +411,12 @@ def _run_micro_backward(
         b_units = block_units_list[pos]
         g.phase = "backward"
 
+        if pos == state["root_end"]:
+            ctx.unit_weight_ids[root], _ = unit_rt.pre_backward(root)
+            if not b_units and plan.effective_bwd_prefetch and root not in plan.disable_implicit_prefetch_units:
+                prior = next((us for us in reversed(block_units_list[:pos]) if us), ())
+                if prior:
+                    unit_rt.issue_prefetch(prior[-1], prefetched_bwd)
         _prepare_wrap_units(ctx, unit_rt, block_units_list, pos, prefetched_bwd, plan.effective_bwd_prefetch, backward=True)
 
         if blk.checkpoint:
@@ -433,7 +458,7 @@ def _run_micro_backward(
             for st in reversed(op_states):
                 emit_backward(ctx, st, module=blk.name)
 
-        for u in reversed(b_units):
+        for u in reversed(([root] if root and pos == 0 else []) + b_units):
             is_final_u = last_bwd_pos_for_unit.get(u) == pos
             grad_map = ctx.unit_full_grads.pop(u, {}) if is_final_u else {}
             grad_ids = [grad_map[name] for name in sorted(grad_map, key=lambda n: param_order.get(n, len(param_order)))]
@@ -667,6 +692,9 @@ def _simulate_events(graph_spec, plan, framework_spec, backend, *, optimizer_sou
     hooks = RuntimeHookExecutor(g, plan, ledger, rs, units)
     args = (g, graph_spec.manifest, plan, ledger, units)
     runtime = runtime_name(plan.framework_profile, framework_spec is not None, plan)
+    if plan.framework_profile == "pytorch_2.10_fsdp2" and plan.fsdp_root_unit and (
+            runtime != "FSDP2Runtime" or plan.fsdp_root_unit not in units):
+        raise ValueError("fsdp_root_unit must name an active FSDP2 preset unit")
     if execution and execution["runtime"] != runtime:
         raise ValueError("Execution rules and reviewed runtime disagree")
     if runtime == "ProgramRuntime":
@@ -858,5 +886,7 @@ def _simulate_events(graph_spec, plan, framework_spec, backend, *, optimizer_sou
 
     if framework_spec is not None and unit_rt.unused_temporaries:
         raise ValueError(f"copy_temp rule(s) never executed: {sorted(unit_rt.unused_temporaries)}")
+    if g.sp_gather_buffers:
+        g.release("sp.release_gather_buffers", list(g.sp_gather_buffers.values()), module="runtime", external=True)
     sweep = g.sweep(expected_steady_bytes=ledger.resident_steady_bytes)
     return g, ledger, sweep

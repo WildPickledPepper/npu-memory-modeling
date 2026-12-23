@@ -68,6 +68,41 @@ def test_every_rank_matches_standalone_and_export(choice):
     assert raw == initial
 
 
+def test_sequence_parallel_composes_with_cp_and_reuses_gather_buffer():
+    graph = ModelGraphSpec.from_dict(decoder())
+    original = graph.to_dict()
+    plan = replace(base(), tp_size=2, cp_size=2, fsdp_size=1, sequence_parallel=True)
+    memory, ledger, sweep = _simulate_events(graph, plan, None, {})
+    events = {e.op: e for e in memory.events}
+    shapes = {b.name: b.shape for b in memory.blocks}
+    assert shapes["layer.0.q_proj"] == (1, 8, 16)
+    assert shapes["sp.reduce_scatter.layer.0.o_proj"] == (1, 4, 16)
+    assert shapes["sp.reduce_scatter.dx.layer.0.q_proj"] == (1, 4, 16)
+    assert shapes["layer.0.q_proj.dgrad"] == (1, 8, 16)
+    assert shapes["tp.all_gather.lm_head"] == (1, 8, 64)
+    assert "tp.all_reduce.layer.0.o_proj" not in events
+    assert "tp.all_reduce.dx.layer.0.q_proj" not in events
+    assert "sp.all_gather.dw.layer.0.q_proj" in events
+    assert sum(len(e.writes) for e in memory.events if e.op.startswith("sp.all_gather.")
+               and not e.op.startswith("sp.all_gather.dx.")) == 1
+    assert sweep.rows[-1]["after_bytes"] == ledger.resident_steady_bytes
+    assert graph.to_dict() == original
+
+
+def test_sequence_parallel_cli_and_invalid_topology(tmp_path):
+    from mempred import extract_facts, apply_facts
+    cfg = tmp_path/"args.json"
+    cfg.write_text(json.dumps({"args": ["--sequence-parallel", "--tensor-model-parallel-size", "2"]}))
+    facts = extract_facts(tmp_path, config=cfg.name)
+    assert apply_facts({}, facts)["sequence_parallel"] is True
+    with pytest.raises(ValueError, match="Locked fact conflict"):
+        apply_facts({"sequence_parallel": False}, facts)
+    with pytest.raises(ValueError, match="sequence_parallel"):
+        replace(base(), sequence_parallel=True)
+    with pytest.raises(ValueError, match="divisible"):
+        run_prediction(decoder(), replace(base(3), fsdp_size=1, tp_size=3, sequence_parallel=True))
+
+
 def test_moe_and_dense_automatic_space():
     raw = json.loads((EX / "deepseek_mla_moe_4l_graph.json").read_bytes())
     moe = ModelGraphSpec.from_dict(raw)

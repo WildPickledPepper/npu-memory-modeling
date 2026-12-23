@@ -4,6 +4,33 @@ Instead of hardcoding model templates in Python, `mempred` v2 lets you inspect *
 
 ---
 
+## Batch protocol
+
+Start with one indexed evidence root, a new writable directory and a JSON manifest. Keep original source, hand-written decisions and sealed output separate. Use a fresh batch for another independent blind run. Use one writer for a batch. The same command takes either one case or many. IDs must be unique and contain only letters, digits, underscores and hyphens. Repeat the exact manifest and root when resuming.
+
+```json
+{
+  "defaults": {
+    "plan": "plan.json",
+    "extract": {"config": "resolved.json", "trainer": "train.py", "sources": ["parallel.py"]}
+  },
+  "cases": [
+    {"id": "base", "source": {"model_source": "model.py", "signature": "signature.json"}},
+    {"id": "small", "source": {"model_source": "model.py", "signature": "signature.json"},
+     "options": {"micro_batch": 1}}
+  ]
+}
+```
+
+Case fields replace the corresponding default field as a whole. File references are relative to the evidence root. `plan`, `signature`, `options`, `facts` and `graph` also accept inline objects. Choose `extract` (arguments for `extract-facts` in Python snake case, including any `env_profiles`, `case_index`, `case_id`, `input_manifest`) or a verified `facts` report. Choose `source` or a supplied unbound `graph`. `source` also accepts `model_config`, `config_section`, `base_model_config`, `config_source`, `trainer` and `module_sources`. Supply `framework_spec` as a relative file when needed. Use distinct cases for distinct ranks. Preserve the requested workload and rank in the plan.
+
+1. Run `review-batch --manifest JOBS.json --evidence-root INPUT --out WORK` with the prediction CLI. Read `WORK/review.md` first. Each case in `queue.json` gives the selected plan fields, source sites, locked facts and pointers into `evidence.json`. `questions` links each decision ID to the exact affected cases and stage. For a question's topic, look up the file IDs in the case's `hints`, then the file path, digest and numbered excerpts in the catalog. These are bounded suggestions. Read the actual definitions, callers and guards before citing. Inspect case files in `cases/<id>/`, including `facts.json`, `draft.json`, `graph.json`, `plan.json` and `base.json`.
+2. If needed, submit `{"queue":"<digest>","revisions":{"base":{"edits":[...],"plan":{"bwd_prefetch":null}}}}`. Use the [local edit format](#agent-review) without the outer patch hash. Alternatively supply `graph` as a full revised graph object instead of `edits`. Each case revision is a replacement relative to the original draft. Include all edits you wish to keep. Revision changes reopen affected questions. Original shape, inputs, rank and workload coordinates must not be altered. Use a new manifest for another workload.
+3. Use `answers-template.json` as a starting point. Write a separate JSON file for each reply. Supply the current `queue` digest and an `answers` object keyed by the provided question IDs. Omit unfinished questions or leave their status `pending`. For example, a direct code definition decision might be `{"status":"checked","basis":"direct","impact":"none","note":"The block calls the local gate before the output projection.","sources":["model.py:83"]}`. Confirm all targets of a shared question. `reopen` takes an array of active answered IDs for reconsideration on unsealed cases. Never overwrite reused answers with a blanket decision.
+4. `checked` or `inactive` requires direct or derived evidence and `impact="none"` for the claim. For `basis="derived"` include a specific `derivation`. For `unresolved`, choose `basis` from `assumption`, `missing`, `partial` and `impact` from `bounded`, `unknown`, `material`. Give `bound` and its derivation for a bounded effect. A known significant mismatch is material and prevents primary export. Retain missing evidence even if the automatic graph happens to give a plausible peak. The existing per-check fields below still apply. A schedule override requires a cited explicit selection, not just `train_step`. For `conditional/image` only confirm the conditional fallback scenario when warranted, give `scenario="conditional_fallback"` and cite the exact image construction. To predict an observed image grid, regenerate with that input. Always label the assumption.
+5. Submit with `--responses DECISIONS.json --seal`. Read the new queue. The tool checks the actual graph and plan even with empty options. For `candidate`, inspect `effective.json` and `candidate.json` and repeat with the current IDs. Do not manually reapply options. A `ready` case can be sealed by adding `--seal` without sending the answers again. `--diagnostic` finalizes only blocked cases for diagnosis. A finalized bundle is immutable. `error` and invalid answers require correction. After a source, manifest or engine change, start a new directory. Do not change generated files.
+6. Review every final bundle, remaining assumptions and audit status. The primary path runs the main timeline without extra sensitivity simulations. When needed, use the bound graph and the same options in the standalone commands for sensitivity analysis. `timing.json` reports per-invocation preparation, review, candidate, prediction and export times. Gaps between invocations include user or agent work, queueing and idle time.
+
 ## Agent review
 
 Use `extract-graph --training` for training drafts. For inference, omit the loss. Index model code and the trainer in `extract-facts` and supply `--env-profiles` when the configuration names a profile. Use a fresh working directory outside the Skill.
@@ -97,6 +124,10 @@ Preserve the source digest, `decoder_settings`, `decoder_forward_sites` and ever
 Try `extract-graph --model-source model.py --model-config config.json --signature signature.json --out graph.json` first. The signature supplies the entry class, weight dtype and named input shapes and dtypes. For direct `predict --model-source`, also specify the external training loss in the signature. Check the emitted parameter names, folded guards and helper calls in manifest notes.
 
 The reader follows same-file submodules, fixed module lists and tensor helpers within one wrap unit. Supported forward expressions include typed casts, per-feature weights, square, last-axis mean with a retained dimension, reciprocal square root, scalar arithmetic, multiplication, views, transposes, batched matmul, softmax and out-of-place dropout. A model can read view dimensions from an earlier tensor's shape. Check each reshape after a transpose. Strided copies are assumptions. Verify separate wrapping, custom autograd, dynamic routing, native kernels and patched implementations independently.
+
+For FSDP2, check which parameters remain outside the child registrations. A tied embedding and head may belong to a single parent `fsdp_root_unit`. Verify the parent call independently. On the PyTorch 2.10 preset, automatic `fsdp_root_reshard_after_forward` retains the full parent through backward. Explicit true releases it after the last model block and gathers it again on backward entry. Keep an external loss outside that boundary. Confirm the owner and call sites in the effective plan and execution rules. Separate parameter ownership from the lifetime of collective buffers.
+
+For `--sequence-parallel`, check the locked `sequence_parallel` flag, tensor and context group sizes, token divisibility, vocabulary embedding and column/row projection axes. Verify residual length `S / (CP * TP)`, column gather to `S / CP`, saved input shard, backward regather, and row reduce-scatter. The dense preset assumes a shared gather buffer per dtype and vocabulary embedding reduce-scatter. Verify different embedding paths, custom kernels or expert dispatch separately.
 
 Check `framework_profile.audit.attention_source` when an indexed local Megatron attention implementation includes dropout on both sequence-parallel paths. The predictor can insert it on a missing matmul–softmax–matmul edge for training. Verify the CLI probability. With an unknown probability the estimate assumes active dropout and reports a separate `omit_attention_dropout` trial in `release_impact`. The default logical mask uses one boolean per element. A packed backend mask can differ. Explicit zero probability and fused attention bypass insertion. Compare the supplied and effective graph digests in `audit.graph`.
 

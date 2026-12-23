@@ -7,6 +7,8 @@
 | 这份配置能放下吗？峰值出现在哪里？ | [显存峰值预测](skills/npu-memory-modeling/SKILL.md) · `npu-memory-modeling` | 模型、完整训练或推理配置，尽量附上源码和环境信息 | 指定进程的静态常驻量、冷启动与稳态峰值、触发事件、存活张量和显存曲线 |
 | 有 8 张昇腾卡，训练 Qwen3-32B 怎么配最省显存？ | [训练配置寻优](skills/npu-memory-search/SKILL.md) · `npu-memory-search` | 模型和可用卡数。可补充每卡容量、全局批量、精度等约束 | 已评估方案中最高单卡峰值最低的配置、各框架最佳候选和可复核的预测计划 |
 
+批量预测默认走 `review-batch`。工具负责准备输入、定位证据、复用相同判断、生成待办和封存，Agent 核对实际执行路径，提交判断和局部修订。见[复核协议](skills/npu-memory-modeling/references/source_to_graph_guide.md#batch-protocol)和[批次验证记录](experiments/2026-12-23-review-batch/README.md)。
+
 ## 直接对 Agent 说
 
 > 用 `$npu-memory-modeling` 读这份训练脚本、模型源码和配置，预测每张卡的显存峰值，解释峰值时哪些张量还活着。
@@ -87,6 +89,8 @@ python skills/npu-memory-search/scripts/search_qwen3.py --cards 8 --auto --budge
 
 自动搜索会保留训练源码启用的词表分块损失方案。若 `screening_only=true`，排名仅供初筛。任一进程复核受阻的候选都不参与排名。`best` 为空时先查 `review_required_ids`、预算和拒绝原因。搜索未完成时，结论只适用于已试算且能参与排名的候选。
 
+提供普通模块源码和输入签名后，微批量改变分支或分块循环时，预测器会按需重新建图。通用搜索加 `--review-dir outputs/review` 可[批量复核候选](skills/npu-memory-search/SKILL.md#批量复核候选)。Agent 提交源码判断后，搜索器重新预测通过复核的候选并更新排名。
+
 - `minimum` 给出最低峰值方案，`no_offload` 给出禁止卸载时的最低峰值方案。
 - `balanced` 在显存约束内按重计算和通信等操作次数选择，吞吐量需实测。三个推荐可以重合。
 - `framework_<名称>` 保存对应框架的最佳候选。仅有可行解的目录会生成。
@@ -117,6 +121,8 @@ python skills/npu-memory-search/scripts/train_qwen3.py --check-only --job output
 </details>
 
 ## 预测口径与验证
+
+[Qwen3-32B 八卡上机验证](experiments/2026-12-21-qwen3-search-validation/README.md)已封存 12 组预测，提供分组采样、运行前检查和逐进程对账脚本，尚未上机。
 
 峰值按每张卡同一时刻存活的存储计算，口径为逻辑分配量（`allocated`）。分配器保留量（`reserved`）、进程占用和整卡占用分别统计。即使预测峰值低于卡容量，分配器碎片、通信库和未覆盖的算子工作区仍可能导致显存不足。
 
