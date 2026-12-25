@@ -11,6 +11,9 @@ from .config import TrainingPlan
 from .graph import MemoryGraph
 from .ir import OpNode
 from .optimizer import UnmodeledConfiguration
+from .operator_workspace import apply_scratch, descriptor, tied_workspace
+from .workspace_model import VERSION, modeled
+from . import workspace_contracts as contracts
 from .schema import ModelManifest, ParameterSpec, dtype_width, normalize_dtype
 from .static_model import effective_shape_after_tp_ep, lora_adapters_for_param
 from .tensor_layout import contiguous, dense_strides, preserved_strides, reshape_strides
@@ -57,6 +60,7 @@ class GraphExecContext:
     ) -> None:
         self.g = graph
         self.manifest = manifest
+        self.decoder_source = any(note.startswith("decoder_forward_sites=") for note in manifest.notes)
         self.plan = plan
         self.param_map: Dict[str, ParameterSpec] = manifest.param_map()
         self.param_blocks: Dict[str, int] = dict(param_blocks or {})
@@ -164,9 +168,15 @@ class GraphExecContext:
             op = f"grad.accumulate_tied.{owner_name}"
             backend = self.g.backend
             inplace = backend.config.get("tied_grad_add") == "inplace"
+            scratch = None if inplace else tied_workspace(backend, old, fresh)
             if "tied_grad_add" not in backend.config:
-                backend.assumptions[f"{op}: assume out-of-place addition; add kernel scratch unknown"] = None
-            backend.record(op, len(self.g.events), 0 if inplace else old.nbytes,
+                backend.assumptions[f"{op}: assume out-of-place addition"] = None
+                if scratch is None:
+                    backend.assumptions[f"{op}: add kernel scratch unknown"] = None
+            if not inplace and (backend.operator_records or backend.workspace_audit) and scratch is None:
+                backend.missed_ops.add(("grad_add", "backward"))
+            extra = scratch["bytes"] if scratch else 0
+            backend.record(op, len(self.g.events), 0 if inplace else old.nbytes + extra,
                            old.nbytes if inplace else 0, "inplace" if inplace else "out_of_place")
             if inplace:
                 self.g.emit(op, module=module, inputs=[prev_bid, grad_bid], free_ids=[grad_bid])
@@ -175,6 +185,10 @@ class GraphExecContext:
                     op, old.nbytes, module=module, inputs=[prev_bid, grad_bid], free_ids=[prev_bid, grad_bid],
                     category="full_grad", dtype=old.dtype, shape=old.shape, pinned=True,
                     note="Shared gradient sum owns new storage until the last consumer")
+                if scratch:
+                    eid = len(self.g.events) - 1
+                    self.g.scratch(eid, op + ".workspace", extra)
+                    backend.record(op + ".workspace", eid, extra, 0, scratch["source"])
         else:
             unit_map[owner_name] = grad_bid
 
@@ -265,7 +279,7 @@ def _emit_param_grads_for_node(
         outs.append((f"{pfx}.dx.{tname}", "activation", nbytes, shape, dt))
     scratch = ctx.g.backend.workspace(ctx, node, "backward") if node.op in MATRIX_OPS else None
     replaced_bytes = 0
-    if scratch is not None and scratch[0] is not None:
+    if scratch is not None and scratch[0] is not None and scratch[1] not in (VERSION, contracts.VERSION):
         # A measured total includes internal workspaces such as a grouped weight transpose.
         replaced_bytes = sum(item[2] for item in extra_outs if item[1] == "workspace")
         extra_outs = [item for item in extra_outs if item[1] != "workspace"]
@@ -295,6 +309,11 @@ def _emit_param_grads_for_node(
             gbid = ctx.g.temp(f"{pfx}.accumulate_grad.contiguous", src.nbytes, module=module,
                               inputs=[gbid], category="full_grad", shape=src.shape, dtype=src.dtype)
         ctx.g.blocks[gbid].pinned = True
+        if (ctx.g.backend.operator_records or ctx.g.backend.workspace_audit) and ctx.plan.trainable_scope != "lora":
+            if node.op == "embedding" and not node.attrs.get("sparse"):
+                ctx.g.blocks[gbid].grad_layout = "N"
+            elif node.op == "linear" and node.id in ctx.g.backend.transposed_dw:
+                ctx.g.blocks[gbid].grad_layout = "T"
         ctx.record_param_grad(unit_name, owner_name, gbid, module)
 
 
@@ -414,6 +433,7 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
     saved: List[int] = []
     extra: Dict[str, Any] = {}
     prev_phase = ctx.g.phase
+    event_start = len(ctx.g.events)
     if node.phase:
         ctx.g.phase = node.phase
 
@@ -423,6 +443,8 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
 
         if op == "autograd":
             from .autograd_ir import forward
+            if ctx.g.backend.workspace_audit:
+                ctx.g.backend.workspace_audit.mark(op, "forward", "expanded")
             return forward(ctx, node, module, pfx)
         if op == "sp_reduce_scatter":
             x = ctx.tensors[node.inputs[0]]
@@ -454,9 +476,14 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             x = ctx.tensors[node.inputs[0]]
             shape = list(x.shape)
             axis = -2 if node.attrs["group"] == "cp" else -1
-            if axis == -2 and (len(shape) < 3 or shape[axis] * node.attrs["size"] != node.attrs["seq"]):
+            if "global_extent" in node.attrs:
+                if shape[axis] != node.attrs["local_extent"]:
+                    raise ValueError(f"{pfx}: inconsistent local gather shape")
+                shape[axis] = node.attrs["global_extent"]
+            elif axis == -2 and (len(shape) < 3 or shape[axis] * node.attrs["size"] != node.attrs["seq"]):
                 raise ValueError(f"{pfx}: unexpected local KV shape {shape}")
-            shape[axis] *= node.attrs["size"]
+            else:
+                shape[axis] *= node.attrs["size"]
             shape = tuple(shape)
             bid = ctx.g.temp(pfx, ctx.nbytes(shape, x.dtype), module=module, inputs=[x.block_id],
                              category="comm_buffer", shape=shape, dtype=x.dtype, external=True)
@@ -861,7 +888,11 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
                 up_dt = ctx.resolve_dtype(str(up_dt))
             if up_dt and up_dt != x.dtype:
                 xf32 = ctx.g.temp(f"{pfx}.to_{up_dt}", ctx.nbytes(x.shape, up_dt), module=module, inputs=[x.block_id], shape=x.shape, dtype=up_dt)
-                rstd = ctx.g.temp(f"{pfx}.rstd", ctx.nbytes(_norm_shape_tail(x.shape), up_dt), module=module, inputs=[xf32], shape=_norm_shape_tail(x.shape), dtype=up_dt)
+                squared = xf32
+                if ctx.g.backend.contracts:
+                    squared = ctx.g.temp(f"{pfx}.square", ctx.nbytes(x.shape, up_dt), inputs=[xf32],
+                                         module=module, shape=x.shape, dtype=up_dt)
+                rstd = ctx.g.temp(f"{pfx}.rstd", ctx.nbytes(_norm_shape_tail(x.shape), up_dt), module=module, inputs=[squared], shape=_norm_shape_tail(x.shape), dtype=up_dt)
                 nf32 = ctx.g.temp(f"{pfx}.norm_{up_dt}", ctx.nbytes(x.shape, up_dt), module=module, inputs=[xf32, rstd], shape=x.shape, dtype=up_dt)
                 ncast = ctx.g.temp(f"{pfx}.norm_cast", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[nf32], shape=x.shape, dtype=x.dtype)
                 out = ctx.g.temp(f"{pfx}.out", ctx.nbytes(x.shape, x.dtype), module=module, inputs=[ncast, *w_ids], shape=x.shape, dtype=x.dtype)
@@ -937,6 +968,11 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
                 bid, *saved = ctx.g.emit(pfx, module=module, inputs=[x.block_id], outputs=outputs)
                 ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, x.dtype, requires_grad=x.requires_grad)
 
+        elif (op == "scalar_pointwise" and ctx.g.backend.contracts
+              and contracts.operation(ctx, node) == "rotary"
+              and (rotary_saved := contracts.rotary(ctx, node, module, prefix)) is not None):
+            saved = rotary_saved
+            extra["rotary"] = True
         elif op in ("mul", "weight_mul", "scalar_pointwise", "square", "rsqrt", "mean_last", "clone"):
             x = ctx.tensors[node.inputs[0]]
             shape = _norm_shape_tail(x.shape) if op == "mean_last" else x.shape
@@ -1048,6 +1084,12 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             # can have a different value width from the query/key width.
             from .hardware import attention_stats
             rule = attention_stats(ctx.g.backend.config, ctx.plan, q.shape, k.shape, v.shape, nh)
+            if not rule and ((ctx.g.backend.contracts and contracts._shape_cost(
+                    ctx, node, "flash_attention", "forward") is not None)
+                             or (op in ctx.g.backend.profile_ops
+                              and descriptor(ctx, node, "forward") in ctx.g.backend.operator_records)
+                             or (ctx.g.backend.workspace_audit and modeled(ctx, node, "forward") is not None)):
+                rule = dict(fp32_lanes=8, saved_stats=["softmaxMax", "softmaxSum"])
             out_shape = (*q.shape[:-1], v.shape[-1])
             mask_ids = []
             if len(node.inputs) > 3:
@@ -1108,6 +1150,9 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             vocab = w_shape[0]
             if "tile_schedule" in node.attrs:
                 saved, extra = _vocab_tiled_forward(ctx, node, pfx, module, w_ids, hidden, labels, tokens, vocab)
+                if ctx.g.backend.workspace_audit and not (
+                        ctx.g.backend.contracts and contracts.schedule(ctx, node, "forward", event_start)):
+                    ctx.g.backend.workspace_audit.mark(op, "forward", "explicit_tiles_scratch_unknown")
                 return OpSavedState(node=node, saved_ids=saved, extra=extra)
             tile_tokens = int(node.attrs.get("tile_tokens", 128))
             if tile_tokens <= 0:
@@ -1152,11 +1197,43 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
 
         elif op == "ep_all_to_all":
             x = ctx.tensors[node.inputs[0]]
+            shape = x.shape
+            source = x.block_id
+            if "_ep_rows" in node.attrs:
+                sent, received = node.attrs["_ep_rows"]
+                if len(x.shape) != 2 or x.shape[0] != sent:
+                    raise UnmodeledConfiguration(f"{pfx}: EP split does not match routed input {x.shape}")
+                shape = (received, x.shape[1])
+            elif "_ep_bound" in node.attrs:
+                info = node.attrs["_ep_bound"]
+                k = info["top_k"]
+                if len(x.shape) != 2 or x.shape[0] <= 0:
+                    raise UnmodeledConfiguration(f"{pfx}: expected nonempty EP row matrix")
+                sent = x.shape[0]
+                if info["pack"]:
+                    sent *= k
+                    packed = extra["packed"] = (sent, x.shape[1])
+                    source = ctx.g.temp(pfx + ".pack", ctx.nbytes(packed, x.dtype), inputs=[source],
+                                        module=module, shape=packed, dtype=x.dtype)
+                if k and sent % k:
+                    raise UnmodeledConfiguration(f"{pfx}: routed rows must be divisible by top-k")
+                group_rows = ctx.plan.ep_size * sent
+                received = group_rows // k * min(k, info["local_experts"]) if k else group_rows
+                ctx.g.ep_dispatches[node.id] = dict(
+                    top_k=k, local_experts=info["local_experts"], total_experts=info["total_experts"],
+                    sent_rows=sent, group_rows=group_rows, max_received_rows=received,
+                    rule="distinct_top_k" if k else "all_rows")
+                shape = (received, x.shape[1])
+            elif "_ep_return" in node.attrs:
+                dispatch = ctx.g.ep_dispatches[node.attrs["_ep_return"]]
+                if len(x.shape) != 2 or x.shape[0] != dispatch["max_received_rows"]:
+                    raise UnmodeledConfiguration(f"{pfx}: expert output changed routed row count")
+                shape = (dispatch["sent_rows"], x.shape[1])
             if ctx.ep_runtime is not None and ctx.plan.ep_size > 1:
-                bid = ctx.ep_runtime.all_to_all(pfx, module, x.block_id, ctx.nbytes(x.shape, x.dtype))
-                ctx.tensors[node.outputs[0]] = TensorState(bid, x.shape, x.dtype, requires_grad=x.requires_grad)
+                bid = ctx.ep_runtime.all_to_all(pfx, module, source, ctx.nbytes(shape, x.dtype), shape, x.dtype)
+                ctx.tensors[node.outputs[0]] = TensorState(bid, shape, x.dtype, requires_grad=x.requires_grad)
             else:
-                ctx.tensors[node.outputs[0]] = TensorState(x.block_id, x.shape, x.dtype, requires_grad=x.requires_grad)
+                ctx.tensors[node.outputs[0]] = TensorState(x.block_id, shape, x.dtype, requires_grad=x.requires_grad)
 
         elif op == "custom_op":
             out_specs = node.attrs.get("outputs", [])
@@ -1198,6 +1275,8 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
             bid = ctx.tensors[node.outputs[0]].block_id
             if bid is not None:
                 _matrix_scratch(ctx, node, "forward", ctx.g.blocks[bid].born_event)
+        elif ctx.g.backend.operator_records or ctx.g.backend.workspace_audit:
+            apply_scratch(ctx, node, "forward", event_start)
         if not node.attrs.get("_sp_scatter") and (node.attrs.get("_tp_axis") == "row"
                                                  or (op == "embedding" and node.attrs.get("_tp_axis") == "col")):
             ctx.g.emit(f"tp.all_reduce.{pfx}", module=module, inputs=[ctx.tensors[node.outputs[0]].block_id],
@@ -1217,6 +1296,15 @@ def emit_forward(ctx: GraphExecContext, node: OpNode, *, module: str, prefix: st
 
 def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) -> None:
     """Emit reverse-mode AD events consuming `state` and propagating gradients to inputs/params."""
+    start = len(ctx.g.events)
+    _backward(ctx, state, module=module)
+    if ((ctx.g.backend.operator_records or ctx.g.backend.workspace_audit) and state.node.op not in MATRIX_OPS
+            and state.node.op != "embedding" and len(ctx.g.events) > start
+            and not (state.node.op == "flash_attention" and ctx.g.backend.config.get("flash_attention_api"))):
+        apply_scratch(ctx, state.node, "backward", start)
+
+
+def _backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) -> None:
     node = state.node
     op = node.op
     pfx = node.id
@@ -1362,6 +1450,8 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
     d_out = ctx.grads.pop(out_name, None)
     if d_out is None:
         return
+    if state.extra.get("rotary"):
+        return contracts.rotary_grad(ctx, node, module, d_out, state.saved_ids)
     if op == "chunk_delta":
         from .delta_scan import backward
         return backward(ctx, state, module, d_out)
@@ -1426,7 +1516,8 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
                 dx = ctx.g.temp(f"{pfx}.backward.{idx}", ctx.nbytes(shape, x.dtype), module=module,
                                 inputs=[d_out, *state.saved_ids], shape=shape, dtype=x.dtype)
                 if shape != x.shape:
-                    dx = ctx.g.temp(f"{pfx}.sum_to_size", ctx.nbytes(x.shape, x.dtype), module=module,
+                    suffix = f".{idx}" if ctx.g.backend.contracts else ""
+                    dx = ctx.g.temp(f"{pfx}.sum_to_size{suffix}", ctx.nbytes(x.shape, x.dtype), module=module,
                                     inputs=[dx], shape=x.shape, dtype=x.dtype)
             ctx.accumulate_tensor_grad(name, dx, module)
         return
@@ -1499,6 +1590,12 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
         x = ctx.tensors[node.inputs[0]]
         out_dt = ctx.g.blocks[state.saved_ids[0]].dtype if state.saved_ids else x.dtype
         dx = ctx.g.temp(f"{pfx}.softmax.backward", ctx.nbytes(x.shape, out_dt), module=module, inputs=[d_out, *state.saved_ids], shape=x.shape, dtype=out_dt)
+        if x.dtype != out_dt and ((op in ctx.g.backend.profile_ops
+                                   and descriptor(ctx, node, "backward") in ctx.g.backend.operator_records)
+                                  or (ctx.g.backend.contracts and x.dtype in ("bf16", "fp32"))
+                                  or (ctx.g.backend.workspace_audit and modeled(ctx, node, "backward") is not None)):
+            dx = ctx.g.temp(f"{pfx}.softmax.cast_backward", ctx.nbytes(x.shape, x.dtype), module=module,
+                            inputs=[dx], shape=x.shape, dtype=x.dtype)
         ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
         return
 
@@ -1571,7 +1668,12 @@ def emit_backward(ctx: GraphExecContext, state: OpSavedState, *, module: str) ->
     if op == "ep_all_to_all":
         x = ctx.tensors[node.inputs[0]]
         if ctx.ep_runtime is not None and ctx.plan.ep_size > 1:
-            dx = ctx.ep_runtime.all_to_all(f"{pfx}.backward", module, d_out, ctx.nbytes(x.shape, x.dtype))
+            shape = state.extra.get("packed", x.shape)
+            dx = ctx.ep_runtime.all_to_all(f"{pfx}.backward", module, d_out, ctx.nbytes(shape, x.dtype),
+                                           shape, x.dtype)
+            if "packed" in state.extra:
+                dx = ctx.g.temp(pfx + ".unpack_grad", ctx.nbytes(x.shape, x.dtype), inputs=[dx],
+                                module=module, shape=x.shape, dtype=x.dtype)
             ctx.accumulate_tensor_grad(node.inputs[0], dx, module)
         else:
             ctx.accumulate_tensor_grad(node.inputs[0], d_out, module)

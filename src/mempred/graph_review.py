@@ -111,6 +111,16 @@ def _checklist(raw, plan, facts, root):
         checks["stream_mixing"] = "Verify iterative normalization, parameter casts and residual stream layout."
     if plan.tp_size > 1:
         checks["vocabulary"] = "Check embedding and output partition axes, logit gathering and loss implementation."
+    if plan.rank_order or plan.rank_devices:
+        checks["placement"] += " Confirm logical mesh ordering and rank-to-device mapping."
+    if plan.tp_splits or plan.cp_lengths:
+        checks["placement"] += " Verify declared TP/CP extents and variable-size communication support."
+    if plan.ep_expert_counts or plan.ep_dispatch_splits:
+        checks["placement"] += (" Verify local expert ownership and the source of dispatch row counts. "
+                                "Distinguish a routing scenario from observed traffic.")
+    if plan.ep_routing == "upper_bound":
+        checks["placement"] += (" Verify equal source token counts, distinct top-k, local expert ownership "
+                                "and unpadded grouped dispatch. Each rank is stressed independently.")
     if plan.sequence_parallel:
         checks["placement"] += (" Verify sequence-parallel residual shards after CP, embedding reduce-scatter,"
                                 " column input regather in backward and row output collectives.")

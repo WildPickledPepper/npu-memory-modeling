@@ -178,12 +178,11 @@ def _turbo_experts(graph, plan, shards):
         stages = {i: tuple(g for g, stage in mapping.items() if stage == i) +
                   tuple(new for g, new in split.items() if mapping[g] == i) for i in range(plan.pp_size)}
     plan = replace(plan, runtime_spec=spec, unit_reduce_dtypes=dtypes, wrap_units=wraps, pp_stage_groups=stages)
-    # The static ledger chunks dim 0. The native expert wrapper shards dim 1
-    # for matrices. Equal-size chunks are byte-equivalent, uneven ones are not.
+    # Native expert matrices shard dimension 1 after EP has selected the experts.
     for p in graph.manifest.parameters:
         if p.is_expert and not p.tied_to and not p.host_only:
             shape, _ = effective_shape_after_tp_ep(p, plan)
-            if any(d % shards for d in shape[:2]):
+            if shape[1 if len(shape) > 1 else 0] % shards:
                 raise UnmodeledConfiguration(f"Uneven FSDPTurbo expert sharding for {p.name}")
     return graph, plan
 
@@ -219,7 +218,7 @@ def _check_stages(graph, plan):
     mapping = group_pp_stage_map(graph.manifest, plan)
     order = []
     for stage in range(plan.pp_size):
-        blocks, _ = _stage_blocks(graph, replace(plan, pp_stage=stage))
+        blocks, _ = _stage_blocks(graph, replace(plan, pp_stage=stage, rank_order=None))
         if not blocks:
             raise ValueError(f"Empty pipeline stage {stage}")
         for block in blocks:
@@ -429,7 +428,7 @@ def prepare_configuration(model_graph, plan, choice, global_batch=None, *, cache
     if (pp == 1) != (schedule == "none"):
         raise ValueError("Pipeline schedule must match pp_size")
     stride = changes.get("tp_size", plan.tp_size) * changes.get("cp_size", plan.cp_size)
-    current = replace(plan, **changes, pp_schedule=schedule, pp_stage=plan.rank // stride % pp,
+    current = replace(plan, **changes, pp_schedule=schedule, pp_stage=plan.rank_slot(plan.rank) // stride % pp,
                       grad_accum_steps=accum)
     if (current.framework_profile == "pytorch_2.10_fsdp2" and current.cpu_offload_optimizer
             and not current.cpu_offload_params):

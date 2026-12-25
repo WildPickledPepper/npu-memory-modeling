@@ -38,7 +38,13 @@ python skills/npu-memory-modeling/scripts/predict_memory.py probe-hardware --dev
 python skills/npu-memory-modeling/scripts/predict_memory.py predict --model-graph skills/npu-memory-modeling/examples/qwen25_0.5b_graph.json --plan skills/npu-memory-modeling/examples/sample_plan.json --out outputs/peak
 ```
 
-打开 `outputs/peak/curve_report.html` 查看曲线，在 `prediction_summary.json` 中查看冷启动与稳态峰值、假设和未覆盖项。`event_table.csv` 提供完整事件明细。多卡配置需要按对应的 `rank` 和流水段分别预测。进程编号与物理设备编号分开记录。
+打开 `outputs/peak/curve_report.html` 查看曲线，在 `prediction_summary.json` 中查看冷启动与稳态峰值、假设和未覆盖项。`event_table.csv` 提供完整事件明细。多卡初查可用 `predict --all-ranks`，保留模型和计划参数，指定新输出目录后查看 `ranks.json`。逐卡诊断不生成正式封存，正式复核按各进程的实际计划分别绑定。见[逐卡布局与负载](docs/显存建模.md#逐卡布局与负载)。
+
+专家并行（EP）大于 1 且未指定路由矩阵时，逐卡诊断默认同时给出均衡预测和 `ep_upper_bound`。后者按各卡独立的最大接收行数复算显存。要让单次预测或搜索直接采用这种负载，在计划中设置 `"ep_routing": "upper_bound"`。详见[专家路由上界](docs/显存建模.md#专家路由上界)。
+
+在匹配的昇腾环境中，可用 `query-matmul-workspace --all-linear` 批量查询无偏置线性层前反向工作区，再用 `--hardware-profile` 离线预测。见[适用条件和验证](experiments/2026-12-24-aclnn-workspace/README.md)。
+
+目标环境为 A2 的 910B4、CANN 9.2.1、torch_npu 2.10.0.post7 时，核实 ACLNN 派发、连续 ND 线性层、数学模式和参考实现后，预测与搜索可使用 `--hardware-profile evidence/2026-12-25-workspace-contracts/profile.json`。本地无需 NPU 或 CANN。`framework_profile.audit.workspace_coverage` 中的 `conditional` 表示依赖实现假设。见[使用范围和复算](experiments/2026-12-25-workspace-contracts/README.md)。
 
 <details>
 <summary>有训练脚本和框架源码时，如何核对实际执行路径？</summary>

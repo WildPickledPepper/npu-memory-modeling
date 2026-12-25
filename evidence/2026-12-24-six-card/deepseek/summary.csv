@@ -1,0 +1,3 @@
+case,micro_batch,sequence,checkpoint,reshard_after_forward,ga,global_batch,step,rank,physical_device,peak_phase,peak_B,min_rank_peak_B,max_reserved_B,max_replay_B,model
+D01,1,128,True,True,1,6,3,3,3,backward,27874448896,26062908928,30331109376,27853168372,DeepSeek-V2-Lite
+D02,1,256,True,True,1,6,3,3,3,backward,27909462016,26101188096,30373052416,27886646188,DeepSeek-V2-Lite

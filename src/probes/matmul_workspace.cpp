@@ -1,10 +1,11 @@
-// One CANN planning query per process. No model, gradients or kernels are executed.
+// CANN planning only. Batch mode shares device initialization, never tensor storage.
 #include <acl/acl.h>
 #include <aclnnop/aclnn_matmul.h>
 #include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -50,33 +51,48 @@ struct Tensor {
     }
 };
 
+static uint64_t query(const std::string &line) {
+    std::istringstream in(line);
+    std::string dtype;
+    int mode, trans;
+    Shape b(2), a;
+    if (!(in >> dtype >> mode >> trans >> b[0] >> b[1]) || mode < 0 || mode > 3 ||
+        trans < 0 || trans > 2 || (dtype != "fp16" && dtype != "bf16" && dtype != "fp32"))
+        throw std::invalid_argument("Unsupported query");
+    int64_t dim;
+    while (in >> dim) a.push_back(dim);
+    if (!in.eof() || a.size() < 2 || a.size() > 8 || (trans == 1 && a.size() != 2))
+        throw std::invalid_argument("Invalid input shape");
+    const auto dt = dtype == "bf16" ? ACL_BF16 : dtype == "fp16" ? ACL_FLOAT16 : ACL_FLOAT;
+    Shape out = a;
+    if (trans == 1) std::swap(out[0], out[1]);
+    if (out.back() != b[trans == 2 ? 1 : 0]) throw std::invalid_argument("Inner dimensions differ");
+    out.back() = b[trans == 2 ? 0 : 1];
+    Tensor lhs(a, dt, trans == 1), rhs(b, dt, trans == 2), result(out, dt);
+    aclOpExecutor *executor = nullptr;
+    uint64_t bytes = 0;
+    check(aclnnMatmulGetWorkspaceSize(lhs.descriptor, rhs.descriptor, result.descriptor,
+                                     static_cast<int8_t>(mode), &bytes, &executor));
+    return bytes;
+}
+
 int main(int argc, char **argv) {
     try {
-        if (argc < 9) throw std::invalid_argument("device dtype math transpose K N ... M K");
-        const int device = std::stoi(argv[1]), mode = std::stoi(argv[3]);
-        const std::string dtype = argv[2];
-        const bool transpose = std::stoi(argv[4]) != 0;
-        if (device < 0 || mode < 0 || mode > 3 || (transpose && argc != 9) ||
-            (dtype != "fp16" && dtype != "bf16" && dtype != "fp32"))
-            throw std::invalid_argument("Unsupported query");
-        const auto dt = dtype == "bf16" ? ACL_BF16 : dtype == "fp16" ? ACL_FLOAT16 : ACL_FLOAT;
-        Shape b{std::stoll(argv[5]), std::stoll(argv[6])}, a;
-        for (int j = 7; j < argc; ++j) a.push_back(std::stoll(argv[j]));
-        Shape out = a;
-        if (transpose) std::swap(out[0], out[1]);
-        if (out.back() != b[0]) throw std::invalid_argument("Inner dimensions differ");
-        out.back() = b[1];
+        const bool batch = argc == 3 && std::string(argv[2]) == "--batch";
+        if (!batch && argc < 9) throw std::invalid_argument("device dtype math transpose K N ... M K");
+        const int device = std::stoi(argv[1]);
+        if (device < 0) throw std::invalid_argument("Invalid device");
         check(aclInit(nullptr));
         check(aclrtSetDevice(device));
-        uint64_t bytes = 0;
-        {
-            Tensor lhs(a, dt, transpose), rhs(b, dt), result(out, dt);
-            aclOpExecutor *executor = nullptr;
-            check(aclnnMatmulGetWorkspaceSize(lhs.descriptor, rhs.descriptor, result.descriptor,
-                                              static_cast<int8_t>(mode), &bytes, &executor));
+        std::string line;
+        if (batch) {
+            while (std::getline(std::cin, line)) std::cout << query(line) << std::endl;
+        } else {
+            for (int i = 2; i < argc; ++i) line += std::string(argv[i]) + " ";
+            std::cout << query(line) << std::endl;
         }
+        check(aclrtResetDevice(device));
         check(aclFinalize());
-        std::cout << bytes << '\n';
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
         return 1;

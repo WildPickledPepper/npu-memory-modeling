@@ -24,6 +24,10 @@ class WrapUnit:
     trainable_shard_elements: int = 0
     has_matrix_params: bool = True
     is_trainable: bool = True
+    padded_shard_elements: Optional[int] = None
+    gather_elements: Optional[int] = None
+    reduce_input_elements: Optional[int] = None
+    reduce_output_elements: Optional[int] = None
 
     def compute_bytes(self, compute_dtype: str) -> int:
         return self.compute_elements * dtype_width(compute_dtype)
@@ -33,10 +37,14 @@ class WrapUnit:
         return elems * dtype_width(dtype)
 
     def reduce_bytes(self, reduce_dtype: str) -> int:
+        if self.reduce_input_elements is not None:
+            return self.reduce_input_elements * dtype_width(reduce_dtype)
         elems = self.trainable_elements if (self.is_trainable and self.trainable_elements > 0) else self.compute_elements
         return elems * dtype_width(reduce_dtype)
 
     def shard_reduce_bytes(self, reduce_dtype: str) -> int:
+        if self.reduce_output_elements is not None:
+            return self.reduce_output_elements * dtype_width(reduce_dtype)
         elems = (
             self.trainable_shard_elements
             if (self.is_trainable and self.trainable_shard_elements > 0)
@@ -45,12 +53,7 @@ class WrapUnit:
         return elems * dtype_width(reduce_dtype)
 
     def shard_grad_bytes(self, grad_dtype: str) -> int:
-        elems = (
-            self.trainable_shard_elements
-            if (self.is_trainable and self.trainable_shard_elements > 0)
-            else self.shard_elements
-        )
-        return elems * dtype_width(grad_dtype)
+        return self.shard_reduce_bytes(grad_dtype)
 
 
 class RuntimeHookExecutor:
@@ -178,6 +181,10 @@ def build_wrap_units(manifest: ModelManifest, plan: TrainingPlan, ledger: Static
             grad_bytes=gdata["gradient_capacity"],
             trainable_elements=gdata.get("trainable_compute_elements", gdata["compute_elements"]),
             trainable_shard_elements=gdata.get("trainable_shard_elements", gdata["shard_elements"]),
+            padded_shard_elements=gdata.get("padded_shard_elements"),
+            gather_elements=gdata.get("gather_elements"),
+            reduce_input_elements=gdata.get("reduce_input_elements"),
+            reduce_output_elements=gdata.get("reduce_output_elements"),
             has_matrix_params=matrix_by_group.get(grp, False),
             is_trainable=is_tr,
         )

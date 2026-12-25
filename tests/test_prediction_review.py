@@ -160,6 +160,52 @@ def test_matmul_workspace_queries_follow_backward_lifetimes():
             linear_backward_workspace(dict(sig, **patch), query, math_type=0)
 
 
+def test_batch_aclnn_metadata_replay_and_misses(tmp_path, monkeypatch):
+    from subprocess import CompletedProcess
+    from mempred.matmul_workspace import query_profile
+    graph, plan = model()
+    graph.blocks[0].ops[1].attrs.clear()
+    env = dict(DEVICE, linear_layout="ND")
+    base = run_prediction(graph, plan, hardware_profile=env)
+    summary = dict(framework_profile=base.framework_profile)
+    sites = summary["framework_profile"]["audit"]["peak_impact"]
+    sites.extend([dict(i, signature=dict(i["signature"], node="another_layer")) for i in sites
+                  if i.get("signature", {}).get("op") == "linear"])
+    sizes = {"bf16 0 2 16 32 2 8 32": 1024, "bf16 0 1 16 16 16 32": 4096,
+             "bf16 0 0 16 32 2 8 16": 512}
+
+    def probe(args, **kw):
+        assert args[1:] == ["3", "--batch"]
+        requests = kw["input"].splitlines()
+        assert sorted(requests) == sorted(sizes)
+        return CompletedProcess(args, 0, "".join(f"{sizes[key]}\n" for key in requests), "")
+
+    monkeypatch.setattr("subprocess.run", probe)
+    (tmp_path/"summary.json").write_text(json.dumps(summary))
+    assert main(["query-matmul-workspace", "--all-linear", "--device", "3", "--math-type", "0",
+                 "--query-tool", __file__, "--summary", str(tmp_path/"summary.json"),
+                 "--out", str(tmp_path/"profile.json")]) == 0
+    profile = json.loads((tmp_path/"profile.json").read_bytes())
+    assert profile["aclnn_matmul"]["queries"] == sizes
+    replay = run_prediction(graph, plan, hardware_profile=profile)
+    for site in replay.framework_profile["audit"]["peak_impact"]:
+        if site["signature"]["node"] == "project":
+            assert site["bytes"] == (3072 if site["signature"]["phase"] == "backward" else 1024)
+            for i in site["events"]:
+                assert replay.event_table[i]["peak_bytes"] == base.event_table[i]["peak_bytes"] + site["bytes"]
+                assert replay.event_table[i]["after_bytes"] == base.event_table[i]["after_bytes"]
+    for update in (dict(hardware="910B4"), dict(cann="9.2.1"), dict(cube_math_type=1)):
+        with pytest.raises(ValueError, match="environment mismatch"):
+            replace(plan, backend=dict(profile, **update))
+    profile["aclnn_matmul"]["queries"].pop("bf16 0 0 16 32 2 8 16")
+    partial = run_prediction(graph, plan, hardware_profile=profile)
+    assert next(s for s in partial.framework_profile["audit"]["peak_impact"]
+                if s["name"] == "project.backward.op_workspace")["review"] == "unbounded"
+    monkeypatch.setattr("subprocess.run", lambda *a, **kw: CompletedProcess([], 0, "4\n", ""))
+    with pytest.raises(ValueError, match="Invalid CANN batch"):
+        query_profile(summary, __file__, 3, 0)
+
+
 def test_incomplete_workspace_and_custom_runtime_are_disclosed():
     graph, plan = model()
     graph.blocks[0].ops[0].attrs.pop("layout")

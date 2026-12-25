@@ -98,7 +98,10 @@ class FSDP2Runtime(BucketRuntime):
         comp_bytes = unit.compute_bytes(self.p.compute_dtype)
         if self.p.framework_profile == "pytorch_2.10_fsdp1":
             comp_bytes = unit.shard_elements * shards * dtype_width(self.p.compute_dtype)
-        shard_comp_bytes = unit.shard_elements * dtype_width(self.p.compute_dtype)
+        elif unit.gather_elements is not None:
+            comp_bytes = unit.gather_elements * dtype_width(self.p.compute_dtype)
+        local_elements = unit.shard_elements if unit.padded_shard_elements is None else unit.padded_shard_elements
+        shard_comp_bytes = local_elements * dtype_width(self.p.compute_dtype)
         local_ids = list(self.resident_weights.get(uname, ()))
 
         if self.p.cpu_offload_params:
@@ -106,7 +109,7 @@ class FSDP2Runtime(BucketRuntime):
             transfer_dtype = self.p.weight_dtype if self.eager_sharded_reduction else self.p.compute_dtype
             staging_id = self.g.temp(
                 f"h2d.staging.{uname}",
-                unit.shard_elements * dtype_width(transfer_dtype),
+                local_elements * dtype_width(transfer_dtype),
                 module=uname,
                 category="staging",
                 dtype=transfer_dtype,
@@ -375,12 +378,12 @@ class FSDP2Runtime(BucketRuntime):
         reduce_bytes = unit.reduce_bytes(self.p.reduction_dtype(uname))
         shard_red_bytes = (
             unit.shard_reduce_bytes(self.p.reduction_dtype(uname))
-            if shards > 1
+            if shards > 1 or unit.reduce_output_elements is not None
             else max(1, reduce_bytes // max(1, grad_shards))
         )
         shard_grad_bytes = (
             unit.shard_grad_bytes(self.p.grad_dtype)
-            if shards > 1
+            if shards > 1 or unit.reduce_output_elements is not None
             else max(1, unit.trainable_bytes(self.p.grad_dtype) // max(1, grad_shards))
         )
 

@@ -1,0 +1,733 @@
+{
+  "hardware": "910B4",
+  "arch": "DAV_2201",
+  "cann": "9.2.1",
+  "torch_npu": "2.10.0.post7",
+  "dispatch": "aclnn",
+  "cube_math_type": 0,
+  "linear_layout": "ND",
+  "aclnn_matmul": {
+    "environment": {
+      "hardware": "910B4",
+      "arch": "DAV_2201",
+      "cann": "9.2.1",
+      "torch_npu": "2.10.0.post7",
+      "dispatch": "aclnn",
+      "cube_math_type": 0
+    },
+    "queries": {
+      "bf16 0 1 512 151936 512 1024": 467797504,
+      "bf16 0 0 151936 1024 1 512 151936": 239469056,
+      "bf16 0 1 512 3072 512 1024": 0,
+      "bf16 0 0 3072 1024 1 512 3072": 0,
+      "bf16 0 1 512 1024 512 3072": 0,
+      "bf16 0 0 1024 3072 1 512 1024": 0,
+      "bf16 0 1 512 1024 512 2048": 0,
+      "bf16 0 0 1024 2048 1 512 1024": 0,
+      "bf16 0 1 512 1024 512 1024": 0,
+      "bf16 0 0 1024 1024 1 512 1024": 0,
+      "bf16 0 1 512 2048 512 1024": 0,
+      "bf16 0 0 2048 1024 1 512 2048": 0,
+      "bf16 0 2 151936 1024 1 512 1024": 0,
+      "bf16 0 2 1024 3072 1 512 3072": 0,
+      "bf16 0 2 3072 1024 1 512 1024": 0,
+      "bf16 0 2 1024 2048 1 512 2048": 0,
+      "bf16 0 2 1024 1024 1 512 1024": 0,
+      "bf16 0 2 2048 1024 1 512 1024": 0,
+      "bf16 0 1 2048 1024 2048 3072": 0,
+      "bf16 0 0 1024 3072 1 2048 1024": 0,
+      "bf16 0 2 1024 3072 1 2048 3072": 0,
+      "bf16 0 1 2048 3072 2048 1024": 0,
+      "bf16 0 0 3072 1024 1 2048 3072": 0,
+      "bf16 0 2 3072 1024 1 2048 1024": 0,
+      "bf16 0 1 2048 1024 2048 2048": 0,
+      "bf16 0 0 1024 2048 1 2048 1024": 0,
+      "bf16 0 2 1024 2048 1 2048 2048": 0,
+      "bf16 0 1 2048 151936 2048 1024": 937690624,
+      "bf16 0 0 151936 1024 1 2048 151936": 706216448,
+      "bf16 0 2 151936 1024 1 2048 1024": 20972032,
+      "bf16 0 1 2048 1024 2048 1024": 0,
+      "bf16 0 0 1024 1024 1 2048 1024": 0,
+      "bf16 0 2 1024 1024 1 2048 1024": 0,
+      "bf16 0 1 2048 2048 2048 1024": 0,
+      "bf16 0 0 2048 1024 1 2048 2048": 0,
+      "bf16 0 2 2048 1024 1 2048 1024": 0,
+      "bf16 0 2 151936 2048 1 256 2048": 0,
+      "bf16 0 1 256 151936 256 2048": 701171200,
+      "bf16 0 0 151936 2048 1 256 151936": 161677824,
+      "bf16 0 2 3072 1024 1 128 1024": 0,
+      "bf16 0 1 128 3072 128 1024": 0,
+      "bf16 0 0 3072 1024 1 128 3072": 0,
+      "bf16 0 1 1024 1024 1024 3072": 0,
+      "bf16 0 0 1024 3072 2 512 1024": 0,
+      "bf16 0 2 1024 3072 2 512 3072": 0,
+      "bf16 0 1 1024 3072 1024 1024": 0,
+      "bf16 0 0 3072 1024 2 512 3072": 0,
+      "bf16 0 1 1024 1024 1024 2048": 0,
+      "bf16 0 0 1024 2048 2 512 1024": 0,
+      "bf16 0 2 3072 1024 2 512 1024": 0,
+      "bf16 0 1 1024 151936 1024 1024": 624428544,
+      "bf16 0 0 151936 1024 2 512 151936": 395051520,
+      "bf16 0 2 1024 2048 2 512 2048": 0,
+      "bf16 0 1 1024 1024 1024 1024": 0,
+      "bf16 0 0 1024 1024 2 512 1024": 0,
+      "bf16 0 1 1024 2048 1024 1024": 0,
+      "bf16 0 0 2048 1024 2 512 2048": 0,
+      "bf16 0 2 1024 1024 2 512 1024": 0,
+      "bf16 0 2 2048 1024 2 512 1024": 0,
+      "bf16 0 2 151936 1024 2 512 1024": 0,
+      "bf16 0 0 151936 1024 4 512 151936": 706216448,
+      "bf16 0 0 1024 3072 4 512 1024": 0,
+      "bf16 0 2 1024 3072 4 512 3072": 0,
+      "bf16 0 0 3072 1024 4 512 3072": 0,
+      "bf16 0 2 3072 1024 4 512 1024": 0,
+      "bf16 0 0 1024 2048 4 512 1024": 0,
+      "bf16 0 2 1024 2048 4 512 2048": 0,
+      "bf16 0 2 151936 1024 4 512 1024": 20972032,
+      "bf16 0 0 1024 1024 4 512 1024": 0,
+      "bf16 0 2 1024 1024 4 512 1024": 0,
+      "bf16 0 0 2048 1024 4 512 2048": 0,
+      "bf16 0 2 2048 1024 4 512 1024": 0,
+      "bf16 0 1 4096 151936 4096 1024": 1564214784,
+      "bf16 0 0 151936 1024 2 2048 151936": 1282408960,
+      "bf16 0 1 4096 1024 4096 3072": 20972032,
+      "bf16 0 0 1024 3072 2 2048 1024": 20972032,
+      "bf16 0 2 1024 3072 2 2048 3072": 20972032,
+      "bf16 0 1 4096 3072 4096 1024": 20972032,
+      "bf16 0 0 3072 1024 2 2048 3072": 20972032,
+      "bf16 0 2 3072 1024 2 2048 1024": 20972032,
+      "bf16 0 1 4096 1024 4096 2048": 20972032,
+      "bf16 0 0 1024 2048 2 2048 1024": 20972032,
+      "bf16 0 2 1024 2048 2 2048 2048": 20972032,
+      "bf16 0 2 151936 1024 2 2048 1024": 20972032,
+      "bf16 0 1 4096 1024 4096 1024": 0,
+      "bf16 0 0 1024 1024 2 2048 1024": 0,
+      "bf16 0 2 1024 1024 2 2048 1024": 0,
+      "bf16 0 1 4096 2048 4096 1024": 20972032,
+      "bf16 0 0 2048 1024 2 2048 2048": 20972032,
+      "bf16 0 2 2048 1024 2 2048 1024": 20972032,
+      "bf16 0 0 1024 3072 1 4096 1024": 20972032,
+      "bf16 0 2 1024 3072 1 4096 3072": 20972032,
+      "bf16 0 0 3072 1024 1 4096 3072": 20972032,
+      "bf16 0 2 3072 1024 1 4096 1024": 20972032,
+      "bf16 0 0 1024 2048 1 4096 1024": 20972032,
+      "bf16 0 2 1024 2048 1 4096 2048": 20972032,
+      "bf16 0 0 151936 1024 1 4096 151936": 1282408960,
+      "bf16 0 2 151936 1024 1 4096 1024": 20972032,
+      "bf16 0 0 1024 1024 1 4096 1024": 0,
+      "bf16 0 2 1024 1024 1 4096 1024": 0,
+      "bf16 0 0 2048 1024 1 4096 2048": 20972032,
+      "bf16 0 2 2048 1024 1 4096 1024": 20972032,
+      "bf16 0 1 512 4096 512 4096": 0,
+      "bf16 0 0 4096 4096 1 512 4096": 0,
+      "bf16 0 1 512 12288 512 4096": 20972032,
+      "bf16 0 0 12288 4096 1 512 12288": 0,
+      "bf16 0 1 512 1024 512 4096": 0,
+      "bf16 0 0 1024 4096 1 512 1024": 0,
+      "bf16 0 1 512 4096 512 12288": 20972032,
+      "bf16 0 0 4096 12288 1 512 4096": 0,
+      "bf16 0 2 4096 12288 1 512 12288": 0,
+      "bf16 0 2 12288 4096 1 512 4096": 0,
+      "bf16 0 2 4096 4096 1 512 4096": 0,
+      "bf16 0 2 1024 4096 1 512 4096": 0,
+      "bf16 0 1 512 151936 512 4096": 1404438016,
+      "bf16 0 0 151936 4096 1 512 151936": 184943104,
+      "bf16 0 2 151936 4096 1 512 4096": 0,
+      "bf16 0 1 1024 12288 1024 4096": 20972032,
+      "bf16 0 0 12288 4096 2 512 12288": 0,
+      "bf16 0 1 1024 4096 1024 4096": 20972032,
+      "bf16 0 0 4096 4096 2 512 4096": 20972032,
+      "bf16 0 1 1024 4096 1024 12288": 20972032,
+      "bf16 0 0 4096 12288 2 512 4096": 0,
+      "bf16 0 1 1024 1024 1024 4096": 0,
+      "bf16 0 0 1024 4096 2 512 1024": 0,
+      "bf16 0 2 4096 12288 2 512 12288": 0,
+      "bf16 0 2 12288 4096 2 512 4096": 0,
+      "bf16 0 2 4096 4096 2 512 4096": 20972032,
+      "bf16 0 2 1024 4096 2 512 4096": 0,
+      "bf16 0 1 1024 151936 1024 4096": 1564214784,
+      "bf16 0 0 151936 4096 2 512 151936": 348914176,
+      "bf16 0 2 151936 4096 2 512 4096": 0,
+      "bf16 0 1 2048 12288 2048 4096": 20972032,
+      "bf16 0 0 12288 4096 1 2048 12288": 20972032,
+      "bf16 0 1 2048 4096 2048 12288": 20972032,
+      "bf16 0 0 4096 12288 1 2048 4096": 20972032,
+      "bf16 0 1 2048 4096 2048 4096": 20972032,
+      "bf16 0 0 4096 4096 1 2048 4096": 20972032,
+      "bf16 0 2 4096 12288 1 2048 12288": 20972032,
+      "bf16 0 2 12288 4096 1 2048 4096": 20972032,
+      "bf16 0 2 4096 4096 1 2048 4096": 20972032,
+      "bf16 0 1 2048 1024 2048 4096": 20972032,
+      "bf16 0 0 1024 4096 1 2048 1024": 20972032,
+      "bf16 0 2 1024 4096 1 2048 4096": 20972032,
+      "bf16 0 1 2048 151936 2048 4096": 1883768320,
+      "bf16 0 0 151936 4096 1 2048 151936": 676856320,
+      "bf16 0 2 151936 4096 1 2048 4096": 20972032,
+      "bf16 0 1 512 6144 512 2048": 0,
+      "bf16 0 0 6144 2048 1 512 6144": 0,
+      "bf16 0 1 512 2048 512 2048": 0,
+      "bf16 0 0 2048 2048 1 512 2048": 0,
+      "bf16 0 1 512 2048 512 6144": 0,
+      "bf16 0 0 2048 6144 1 512 2048": 0,
+      "bf16 0 2 2048 6144 1 512 6144": 0,
+      "bf16 0 2 6144 2048 1 512 2048": 0,
+      "bf16 0 2 2048 2048 1 512 2048": 0,
+      "bf16 0 1 512 16 512 2048": 0,
+      "bf16 0 0 16 2048 1 512 16": 0,
+      "bf16 0 1 512 4096 512 2048": 0,
+      "bf16 0 0 4096 2048 1 512 4096": 0,
+      "bf16 0 1 512 512 512 2048": 0,
+      "bf16 0 0 512 2048 1 512 512": 0,
+      "bf16 0 2 16 2048 1 512 2048": 0,
+      "bf16 0 2 512 2048 1 512 2048": 0,
+      "bf16 0 2 4096 2048 1 512 2048": 0,
+      "bf16 0 1 512 248320 512 2048": 277349888,
+      "bf16 0 0 248320 2048 1 512 248320": 338166272,
+      "bf16 0 2 248320 2048 1 512 2048": 0,
+      "bf16 0 1 1024 6144 1024 2048": 20972032,
+      "bf16 0 0 6144 2048 2 512 6144": 20972032,
+      "bf16 0 1 1024 2048 1024 6144": 20972032,
+      "bf16 0 0 2048 6144 2 512 2048": 20972032,
+      "bf16 0 1 1024 2048 1024 2048": 0,
+      "bf16 0 0 2048 2048 2 512 2048": 0,
+      "bf16 0 2 2048 6144 2 512 6144": 20972032,
+      "bf16 0 2 6144 2048 2 512 2048": 20972032,
+      "bf16 0 2 2048 2048 2 512 2048": 0,
+      "bf16 0 1 1024 16 1024 2048": 0,
+      "bf16 0 0 16 2048 2 512 16": 0,
+      "bf16 0 1 1024 4096 1024 2048": 20972032,
+      "bf16 0 0 4096 2048 2 512 4096": 20972032,
+      "bf16 0 1 1024 512 1024 2048": 0,
+      "bf16 0 0 512 2048 2 512 512": 0,
+      "bf16 0 2 16 2048 2 512 2048": 0,
+      "bf16 0 2 512 2048 2 512 2048": 0,
+      "bf16 0 2 4096 2048 2 512 2048": 20972032,
+      "bf16 0 1 1024 248320 1024 2048": 533726720,
+      "bf16 0 0 248320 2048 2 512 248320": 592445952,
+      "bf16 0 2 248320 2048 2 512 2048": 0,
+      "bf16 0 0 6144 2048 1 1024 6144": 20972032,
+      "bf16 0 0 2048 6144 1 1024 2048": 20972032,
+      "bf16 0 0 2048 2048 1 1024 2048": 0,
+      "bf16 0 2 2048 6144 1 1024 6144": 20972032,
+      "bf16 0 2 6144 2048 1 1024 2048": 20972032,
+      "bf16 0 2 2048 2048 1 1024 2048": 0,
+      "bf16 0 0 16 2048 1 1024 16": 0,
+      "bf16 0 0 4096 2048 1 1024 4096": 20972032,
+      "bf16 0 0 512 2048 1 1024 512": 0,
+      "bf16 0 2 16 2048 1 1024 2048": 0,
+      "bf16 0 2 512 2048 1 1024 2048": 0,
+      "bf16 0 2 4096 2048 1 1024 2048": 20972032,
+      "bf16 0 0 248320 2048 1 1024 248320": 592445952,
+      "bf16 0 2 248320 2048 1 1024 2048": 0
+    }
+  },
+  "aclnn_ops": {
+    "environment": {
+      "hardware": "910B4",
+      "arch": "DAV_2201",
+      "cann": "9.2.1",
+      "torch_npu": "2.10.0.post7",
+      "dispatch": "aclnn",
+      "cube_math_type": 0
+    },
+    "records": {
+      "[\"relu\",\"forward\",[[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnRelu isolated relu forward"
+      },
+      "[\"relu\",\"backward\",[[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnThresholdBackward isolated relu backward"
+      },
+      "[\"silu\",\"forward\",[[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnSilu isolated silu forward"
+      },
+      "[\"silu\",\"backward\",[[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnSiluBackward isolated silu backward"
+      },
+      "[\"gelu\",\"forward\",[[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnGelu isolated gelu forward"
+      },
+      "[\"gelu\",\"backward\",[[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnGeluBackward isolated gelu backward"
+      },
+      "[\"sigmoid\",\"forward\",[[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnSigmoid isolated sigmoid forward"
+      },
+      "[\"sigmoid\",\"backward\",[[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnSigmoidBackward isolated sigmoid backward"
+      },
+      "[\"rsqrt\",\"forward\",[[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnRsqrt isolated rsqrt forward"
+      },
+      "[\"mean_last\",\"forward\",[[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 1024,
+        "source": "aclnnMean isolated mean_last forward"
+      },
+      "[\"mean_last\",\"backward\",[[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 8704,
+        "source": "aclnnDivs isolated mean_last backward"
+      },
+      "[\"sum_dim\",\"forward\",[[[32,128],[128,1],\"bf16\",true]],{\"dim\":0}]": {
+        "bytes": 1024,
+        "source": "aclnnReduceSum isolated sum_dim forward"
+      },
+      "[\"mean_dim\",\"forward\",[[[32,128],[128,1],\"bf16\",true]],{\"dim\":0}]": {
+        "bytes": 1024,
+        "source": "aclnnMean isolated mean_dim forward"
+      },
+      "[\"mean_dim\",\"backward\",[[[32,128],[128,1],\"bf16\",true]],{\"dim\":0}]": {
+        "bytes": 8704,
+        "source": "aclnnDivs isolated mean_dim backward"
+      },
+      "[\"softmax\",\"forward\",[[[32,128],[128,1],\"bf16\",true]],{\"upcast_dtype\":null}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax forward"
+      },
+      "[\"softmax\",\"backward\",[[[32,128],[128,1],\"bf16\",true]],{\"upcast_dtype\":null}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax backward"
+      },
+      "[\"topk\",\"forward\",[[[32,128],[128,1],\"bf16\",true]],{\"k\":4}]": {
+        "bytes": 16785408,
+        "source": "aclnnTopkV2 isolated topk forward"
+      },
+      "[\"topk\",\"backward\",[[[32,128],[128,1],\"bf16\",true]],{\"k\":4}]": {
+        "bytes": 16778752,
+        "source": "aclnnInplaceScatter isolated topk backward"
+      },
+      "[\"add\",\"forward\",[[[32,128],[128,1],\"bf16\",true],[[32,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnAdd isolated add forward"
+      },
+      "[\"matmul\",\"forward\",[[[32,128],[128,1],\"bf16\",true],[[128,64],[64,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnMatmul isolated matmul forward"
+      },
+      "[\"bmm\",\"forward\",[[[4,32,128],[4096,128,1],\"bf16\",true],[[4,128,64],[8192,64,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnBatchMatMul isolated bmm forward"
+      },
+      "[\"layer_norm\",\"forward\",[[[32,128],[128,1],\"bf16\",true],[[128],[1],\"bf16\",true],[[128],[1],\"bf16\",true]],{}]": {
+        "bytes": 1536,
+        "source": "aclnnLayerNormWithImplMode isolated layer_norm forward"
+      },
+      "[\"layer_norm\",\"backward\",[[[32,128],[128,1],\"bf16\",true],[[128],[1],\"bf16\",true],[[128],[1],\"bf16\",true]],{}]": {
+        "bytes": 16810496,
+        "source": "aclnnLayerNormBackward isolated layer_norm backward"
+      },
+      "[\"embedding\",\"forward\",[[[32],[1],\"int64\",false],[[1024,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding forward"
+      },
+      "[\"embedding\",\"backward\",[[[32],[1],\"int64\",false],[[1024,128],[128,1],\"bf16\",true]],{}]": {
+        "bytes": 17319936,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding backward"
+      },
+      "[\"gather_last\",\"forward\",[[[32,128],[128,1],\"bf16\",true],[[32,4],[4,1],\"int64\",false]],{}]": {
+        "bytes": 16778752,
+        "source": "aclnnGather isolated gather_last forward"
+      },
+      "[\"gather_last\",\"backward\",[[[32,128],[128,1],\"bf16\",true],[[32,4],[4,1],\"int64\",false]],{}]": {
+        "bytes": 16778752,
+        "source": "aclnnScatterAdd isolated gather_last backward"
+      },
+      "[\"conv1d\",\"forward\",[[[2,16,32],[512,32,1],\"bf16\",true],[[32,16,3],[48,3,1],\"bf16\",true]],{}]": {
+        "bytes": 10240,
+        "source": "aclnnConvolution isolated conv1d forward"
+      },
+      "[\"conv1d\",\"backward\",[[[2,16,32],[512,32,1],\"bf16\",true],[[32,16,3],[48,3,1],\"bf16\",true]],{}]": {
+        "bytes": 19968,
+        "source": "aclnnConvolutionBackward isolated conv1d backward"
+      },
+      "[\"conv2d\",\"forward\",[[[2,16,16,16],[4096,256,16,1],\"bf16\",true],[[32,16,3,3],[144,9,3,1],\"bf16\",true]],{}]": {
+        "bytes": 52224,
+        "source": "aclnnConvolution isolated conv2d forward"
+      },
+      "[\"conv2d\",\"backward\",[[[2,16,16,16],[4096,256,16,1],\"bf16\",true],[[32,16,3,3],[144,9,3,1],\"bf16\",true]],{}]": {
+        "bytes": 80384,
+        "source": "aclnnConvolutionBackward isolated conv2d backward"
+      },
+      "[\"conv3d\",\"forward\",[[[2,16,4,16,16],[16384,1024,256,16,1],\"bf16\",true],[[32,16,2,2,2],[128,8,4,2,1],\"bf16\",true]],{}]": {
+        "bytes": 16939008,
+        "source": "aclnnConvolution isolated conv3d forward"
+      },
+      "[\"conv3d\",\"backward\",[[[2,16,4,16,16],[16384,1024,256,16,1],\"bf16\",true],[[32,16,2,2,2],[128,8,4,2,1],\"bf16\",true]],{}]": {
+        "bytes": 235520,
+        "source": "aclnnConvolutionBackward isolated conv3d backward"
+      },
+      "[\"batch_norm2d\",\"forward\",[[[2,16,16,16],[4096,256,16,1],\"bf16\",true],[[16],[1],\"bf16\",true],[[16],[1],\"bf16\",true]],{}]": {
+        "bytes": 3072,
+        "source": "aclnnBatchNorm isolated batch_norm2d forward"
+      },
+      "[\"max_pool2d\",\"forward\",[[[2,16,16,16],[4096,256,16,1],\"bf16\",true]],{\"kernel_size\":2,\"padding\":0,\"stride\":2}]": {
+        "bytes": 16777728,
+        "source": "aclnnMaxPool2dWithMask isolated max_pool2d forward"
+      },
+      "[\"max_pool2d\",\"backward\",[[[2,16,16,16],[4096,256,16,1],\"bf16\",true]],{\"kernel_size\":2,\"padding\":0,\"stride\":2}]": {
+        "bytes": 16777728,
+        "source": "aclnnMaxPool2dWithMaskBackward isolated max_pool2d backward"
+      },
+      "[\"adaptive_avg_pool2d\",\"forward\",[[[2,16,16,16],[4096,256,16,1],\"bf16\",true]],{\"output_size\":[1,1]}]": {
+        "bytes": 1024,
+        "source": "aclnnMean isolated adaptive_avg_pool2d forward"
+      },
+      "[\"adaptive_avg_pool2d\",\"backward\",[[[2,16,16,16],[4096,256,16,1],\"bf16\",true]],{\"output_size\":[1,1]}]": {
+        "bytes": 16896,
+        "source": "aclnnDivs isolated adaptive_avg_pool2d backward"
+      },
+      "[\"flash_attention\",\"forward\",[[[1,4,128,64],[32768,8192,64,1],\"bf16\",true],[[1,4,128,64],[32768,8192,64,1],\"bf16\",true],[[1,4,128,64],[32768,8192,64,1],\"bf16\",true]],{\"keep_prob\":1.0,\"layout\":\"BNSD\",\"num_heads\":4,\"scale\":0.125}]": {
+        "bytes": 17564672,
+        "source": "aclnnFlashAttentionScore isolated flash_attention forward"
+      },
+      "[\"flash_attention\",\"backward\",[[[1,4,128,64],[32768,8192,64,1],\"bf16\",true],[[1,4,128,64],[32768,8192,64,1],\"bf16\",true],[[1,4,128,64],[32768,8192,64,1],\"bf16\",true]],{\"keep_prob\":1.0,\"layout\":\"BNSD\",\"num_heads\":4,\"scale\":0.125}]": {
+        "bytes": 34998272,
+        "source": "aclnnFlashAttentionScoreGrad isolated flash_attention backward"
+      },
+      "[\"grad_add\",\"forward\",[[[1024,128],[1,1024],\"bf16\",false],[[1024,128],[128,1],\"bf16\",false]],{}]": {
+        "bytes": 264192,
+        "source": "aclnnAdd isolated grad_add.tn.1024.128 forward"
+      },
+      "[\"grad_add\",\"forward\",[[[1024,128],[128,1],\"bf16\",false],[[1024,128],[1,1024],\"bf16\",false]],{}]": {
+        "bytes": 264192,
+        "source": "aclnnAdd isolated grad_add.nt.1024.128 forward"
+      },
+      "[\"grad_add\",\"forward\",[[[1024,128],[128,1],\"bf16\",false],[[1024,128],[128,1],\"bf16\",false]],{}]": {
+        "bytes": 0,
+        "source": "aclnnAdd isolated grad_add.nn.1024.128 forward"
+      },
+      "[\"grad_add\",\"forward\",[[[151936,1024],[1,151936],\"bf16\",false],[[151936,1024],[1024,1],\"bf16\",false]],{}]": {
+        "bytes": 311166976,
+        "source": "aclnnAdd isolated grad_add.tn.151936.1024 forward"
+      },
+      "[\"grad_add\",\"forward\",[[[151936,1024],[1024,1],\"bf16\",false],[[151936,1024],[1,151936],\"bf16\",false]],{}]": {
+        "bytes": 311166976,
+        "source": "aclnnAdd isolated grad_add.nt.151936.1024 forward"
+      },
+      "[\"grad_add\",\"forward\",[[[151936,1024],[1024,1],\"bf16\",false],[[151936,1024],[1024,1],\"bf16\",false]],{}]": {
+        "bytes": 0,
+        "source": "aclnnAdd isolated grad_add.nn.151936.1024 forward"
+      },
+      "[\"grad_add\",\"forward\",[[[151936,2048],[1,151936],\"bf16\",false],[[151936,2048],[2048,1],\"bf16\",false]],{}]": {
+        "bytes": 622331904,
+        "source": "aclnnAdd isolated grad_add.tn.151936.2048 forward"
+      },
+      "[\"grad_add\",\"forward\",[[[151936,2048],[2048,1],\"bf16\",false],[[151936,2048],[1,151936],\"bf16\",false]],{}]": {
+        "bytes": 622331904,
+        "source": "aclnnAdd isolated grad_add.nt.151936.2048 forward"
+      },
+      "[\"grad_add\",\"forward\",[[[151936,2048],[2048,1],\"bf16\",false],[[151936,2048],[2048,1],\"bf16\",false]],{}]": {
+        "bytes": 0,
+        "source": "aclnnAdd isolated grad_add.nn.151936.2048 forward"
+      },
+      "[\"grad_add\",\"forward\",[[[248320,2048],[1,248320],\"bf16\",false],[[248320,2048],[2048,1],\"bf16\",false]],{}]": {
+        "bytes": 1017120768,
+        "source": "aclnnAdd isolated grad_add.tn.248320.2048 forward"
+      },
+      "[\"grad_add\",\"forward\",[[[248320,2048],[2048,1],\"bf16\",false],[[248320,2048],[1,248320],\"bf16\",false]],{}]": {
+        "bytes": 1017120768,
+        "source": "aclnnAdd isolated grad_add.nt.248320.2048 forward"
+      },
+      "[\"grad_add\",\"forward\",[[[248320,2048],[2048,1],\"bf16\",false],[[248320,2048],[2048,1],\"bf16\",false]],{}]": {
+        "bytes": 0,
+        "source": "aclnnAdd isolated grad_add.nn.248320.2048 forward"
+      },
+      "[\"embedding\",\"forward\",[[[1,512],[512,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.1024.1.512 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,512],[512,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 17114112,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.1024.1.512 backward"
+      },
+      "[\"embedding\",\"forward\",[[[1,1024],[1024,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.1024.1.1024 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,1024],[1024,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 17120256,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.1024.1.1024 backward"
+      },
+      "[\"embedding\",\"forward\",[[[1,2048],[2048,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.1024.1.2048 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,2048],[2048,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 17132544,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.1024.1.2048 backward"
+      },
+      "[\"embedding\",\"forward\",[[[1,4096],[4096,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.1024.1.4096 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,4096],[4096,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 17157120,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.1024.1.4096 backward"
+      },
+      "[\"embedding\",\"forward\",[[[2,512],[512,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.1024.2.512 forward"
+      },
+      "[\"embedding\",\"backward\",[[[2,512],[512,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 17120256,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.1024.2.512 backward"
+      },
+      "[\"embedding\",\"forward\",[[[4,512],[512,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.1024.4.512 forward"
+      },
+      "[\"embedding\",\"backward\",[[[4,512],[512,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 17132544,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.1024.4.512 backward"
+      },
+      "[\"embedding\",\"forward\",[[[2,2048],[2048,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.1024.2.2048 forward"
+      },
+      "[\"embedding\",\"backward\",[[[2,2048],[2048,1],\"int64\",false],[[151936,1024],[1024,1],\"bf16\",true]],{}]": {
+        "bytes": 17157120,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.1024.2.2048 backward"
+      },
+      "[\"embedding\",\"forward\",[[[1,512],[512,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.248320.2048.1.512 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,512],[512,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 17441792,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.248320.2048.1.512 backward"
+      },
+      "[\"embedding\",\"forward\",[[[1,1024],[1024,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.248320.2048.1.1024 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,1024],[1024,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 17447936,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.248320.2048.1.1024 backward"
+      },
+      "[\"embedding\",\"forward\",[[[1,2048],[2048,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.248320.2048.1.2048 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,2048],[2048,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 17460224,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.248320.2048.1.2048 backward"
+      },
+      "[\"embedding\",\"forward\",[[[1,4096],[4096,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.248320.2048.1.4096 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,4096],[4096,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 17484800,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.248320.2048.1.4096 backward"
+      },
+      "[\"embedding\",\"forward\",[[[2,512],[512,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.248320.2048.2.512 forward"
+      },
+      "[\"embedding\",\"backward\",[[[2,512],[512,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 17447936,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.248320.2048.2.512 backward"
+      },
+      "[\"embedding\",\"forward\",[[[4,512],[512,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.248320.2048.4.512 forward"
+      },
+      "[\"embedding\",\"backward\",[[[4,512],[512,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 17460224,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.248320.2048.4.512 backward"
+      },
+      "[\"embedding\",\"forward\",[[[2,2048],[2048,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.248320.2048.2.2048 forward"
+      },
+      "[\"embedding\",\"backward\",[[[2,2048],[2048,1],\"int64\",false],[[248320,2048],[2048,1],\"bf16\",true]],{}]": {
+        "bytes": 17484800,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.248320.2048.2.2048 backward"
+      },
+      "[\"embedding\",\"forward\",[[[1,512],[512,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.4096.1.512 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,512],[512,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 18097152,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.4096.1.512 backward"
+      },
+      "[\"embedding\",\"forward\",[[[1,1024],[1024,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.4096.1.1024 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,1024],[1024,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 18103296,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.4096.1.1024 backward"
+      },
+      "[\"embedding\",\"forward\",[[[1,2048],[2048,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.4096.1.2048 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,2048],[2048,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 18115584,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.4096.1.2048 backward"
+      },
+      "[\"embedding\",\"forward\",[[[1,4096],[4096,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.4096.1.4096 forward"
+      },
+      "[\"embedding\",\"backward\",[[[1,4096],[4096,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 18140160,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.4096.1.4096 backward"
+      },
+      "[\"embedding\",\"forward\",[[[2,512],[512,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.4096.2.512 forward"
+      },
+      "[\"embedding\",\"backward\",[[[2,512],[512,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 18103296,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.4096.2.512 backward"
+      },
+      "[\"embedding\",\"forward\",[[[4,512],[512,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.4096.4.512 forward"
+      },
+      "[\"embedding\",\"backward\",[[[4,512],[512,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 18115584,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.4096.4.512 backward"
+      },
+      "[\"embedding\",\"forward\",[[[2,2048],[2048,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 0,
+        "source": "aclnnEmbedding isolated embedding.151936.4096.2.2048 forward"
+      },
+      "[\"embedding\",\"backward\",[[[2,2048],[2048,1],\"int64\",false],[[151936,4096],[4096,1],\"bf16\",true]],{}]": {
+        "bytes": 18140160,
+        "source": "aclnnEmbeddingDenseBackward isolated embedding.151936.4096.2.2048 backward"
+      },
+      "[\"conv1d\",\"forward\",[[[1,6144,512],[3145728,1,6144],\"bf16\",true],[[6144,1,4],[4,4,1],\"bf16\",true]],{\"groups\":6144,\"padding\":3}]": {
+        "bytes": 13407744,
+        "source": "aclnnConvolution isolated conv1d.1.512 forward"
+      },
+      "[\"conv1d\",\"backward\",[[[1,6144,512],[3145728,1,6144],\"bf16\",true],[[6144,1,4],[4,4,1],\"bf16\",true]],{\"groups\":6144,\"padding\":3}]": {
+        "bytes": 20486144,
+        "source": "aclnnConvolutionBackward isolated conv1d.1.512 backward"
+      },
+      "[\"conv1d\",\"forward\",[[[2,6144,512],[3145728,1,6144],\"bf16\",true],[[6144,1,4],[4,4,1],\"bf16\",true]],{\"groups\":6144,\"padding\":3}]": {
+        "bytes": 26027520,
+        "source": "aclnnConvolution isolated conv1d.2.512 forward"
+      },
+      "[\"conv1d\",\"backward\",[[[2,6144,512],[3145728,1,6144],\"bf16\",true],[[6144,1,4],[4,4,1],\"bf16\",true]],{\"groups\":6144,\"padding\":3}]": {
+        "bytes": 39397376,
+        "source": "aclnnConvolutionBackward isolated conv1d.2.512 backward"
+      },
+      "[\"conv1d\",\"forward\",[[[1,6144,1024],[6291456,1,6144],\"bf16\",true],[[6144,1,4],[4,4,1],\"bf16\",true]],{\"groups\":6144,\"padding\":3}]": {
+        "bytes": 25990656,
+        "source": "aclnnConvolution isolated conv1d.1.1024 forward"
+      },
+      "[\"conv1d\",\"backward\",[[[1,6144,1024],[6291456,1,6144],\"bf16\",true],[[6144,1,4],[4,4,1],\"bf16\",true]],{\"groups\":6144,\"padding\":3}]": {
+        "bytes": 39360512,
+        "source": "aclnnConvolutionBackward isolated conv1d.1.1024 backward"
+      },
+      "[\"softmax\",\"forward\",[[[1,16,512,512],[4194304,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.1.16.512 forward"
+      },
+      "[\"softmax\",\"backward\",[[[1,16,512,512],[4194304,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.1.16.512 backward"
+      },
+      "[\"softmax\",\"forward\",[[[2,16,512,512],[4194304,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.2.16.512 forward"
+      },
+      "[\"softmax\",\"backward\",[[[2,16,512,512],[4194304,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.2.16.512 backward"
+      },
+      "[\"softmax\",\"forward\",[[[4,16,512,512],[4194304,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.4.16.512 forward"
+      },
+      "[\"softmax\",\"backward\",[[[4,16,512,512],[4194304,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.4.16.512 backward"
+      },
+      "[\"softmax\",\"forward\",[[[1,16,2048,2048],[67108864,4194304,2048,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.1.16.2048 forward"
+      },
+      "[\"softmax\",\"backward\",[[[1,16,2048,2048],[67108864,4194304,2048,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.1.16.2048 backward"
+      },
+      "[\"softmax\",\"forward\",[[[2,16,2048,2048],[67108864,4194304,2048,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.2.16.2048 forward"
+      },
+      "[\"softmax\",\"backward\",[[[2,16,2048,2048],[67108864,4194304,2048,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.2.16.2048 backward"
+      },
+      "[\"softmax\",\"forward\",[[[1,16,4096,4096],[268435456,16777216,4096,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.1.16.4096 forward"
+      },
+      "[\"softmax\",\"backward\",[[[1,16,4096,4096],[268435456,16777216,4096,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.1.16.4096 backward"
+      },
+      "[\"softmax\",\"forward\",[[[1,32,512,512],[8388608,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.1.32.512 forward"
+      },
+      "[\"softmax\",\"backward\",[[[1,32,512,512],[8388608,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.1.32.512 backward"
+      },
+      "[\"softmax\",\"forward\",[[[2,32,512,512],[8388608,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.2.32.512 forward"
+      },
+      "[\"softmax\",\"backward\",[[[2,32,512,512],[8388608,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.2.32.512 backward"
+      },
+      "[\"softmax\",\"forward\",[[[1,32,2048,2048],[134217728,4194304,2048,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.1.32.2048 forward"
+      },
+      "[\"softmax\",\"backward\",[[[1,32,2048,2048],[134217728,4194304,2048,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.1.32.2048 backward"
+      },
+      "[\"softmax\",\"forward\",[[[1,8,512,512],[2097152,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.1.8.512 forward"
+      },
+      "[\"softmax\",\"backward\",[[[1,8,512,512],[2097152,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.1.8.512 backward"
+      },
+      "[\"softmax\",\"forward\",[[[2,8,512,512],[2097152,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.2.8.512 forward"
+      },
+      "[\"softmax\",\"backward\",[[[2,8,512,512],[2097152,262144,512,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.2.8.512 backward"
+      },
+      "[\"softmax\",\"forward\",[[[1,8,1024,1024],[8388608,1048576,1024,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 512,
+        "source": "aclnnSoftmax isolated softmax.1.8.1024 forward"
+      },
+      "[\"softmax\",\"backward\",[[[1,8,1024,1024],[8388608,1048576,1024,1],\"bf16\",true]],{\"upcast_dtype\":\"fp32\"}]": {
+        "bytes": 0,
+        "source": "aclnnSoftmaxBackward isolated softmax.1.8.1024 backward"
+      }
+    }
+  },
+  "tied_grad_add": "out_of_place"
+}

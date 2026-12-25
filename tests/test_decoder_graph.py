@@ -135,6 +135,8 @@ class Rotary(nn.Module):
                                                          sharding_strategy="none"))
     assert ctx.graph["manifest"]["buffers"][0]["shape"] == [1]
     ops = ctx.graph["blocks"][1]["ops"]
+    rotary = [n["attrs"] for n in ops if n["id"].endswith(("q_rotary", "k_rotary"))]
+    assert rotary == [dict(workspace_path="rotary", rotary_dim=2)] * 2
     score = next(n for n in ops if n["id"].endswith(".scaled_scores"))
     assert score["inputs"] == ["layer.0.scores"]
     assert next(n for n in ops if n["op"] == "softmax")["inputs"] == score["outputs"]
@@ -193,6 +195,13 @@ class TinySparse(nn.Module):
         assert shapes["layer.1.weighted_rows"][0] == (batch, 7, 2, 16)
         original = predict(ctx, {"micro_batch": batch})
         assert original["peak_bytes"] > original["resident_lower_bound"]
+        comparison = predict(ctx, {"micro_batch": batch, "ep_size": 2, "fsdp_size": 1},
+                             include_ep_upper_bound=True)
+        for rank in comparison["ep_upper_bound"]["ranks"]:
+            rows = rank["dispatches"]["layer.1.dispatch"]
+            assert rows["rule"] == "distinct_top_k"
+            assert rows["sent_rows"] == batch * 7 * 2
+            assert rows["max_received_rows"] == batch * 7 * 4
 
 
 def test_mindspeed_all_to_all_exchanges_and_restores_head_axis(source):

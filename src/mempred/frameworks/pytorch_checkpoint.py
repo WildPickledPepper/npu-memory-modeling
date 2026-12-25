@@ -72,7 +72,8 @@ class EPRuntime:
         self.g = graph
         self.p = plan
 
-    def all_to_all(self, op_name: str, module: str, x_id: Optional[int], msg_bytes: int) -> Optional[int]:
+    def all_to_all(self, op_name: str, module: str, x_id: Optional[int], msg_bytes: int,
+                   shape: Tuple[int, ...] = (), dtype: Optional[str] = None) -> Optional[int]:
         if self.p.ep_size <= 1:
             return x_id
         return self.g.temp(
@@ -81,6 +82,7 @@ class EPRuntime:
             module=module,
             inputs=[x_id],
             category="comm_buffer",
-            dtype=self.p.compute_dtype,
+            shape=shape,
+            dtype=dtype or self.p.compute_dtype,
             external=True,
         )

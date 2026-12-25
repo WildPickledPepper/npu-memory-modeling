@@ -1,0 +1,7 @@
+case,micro_batch,sequence,checkpoint,reshard_after_forward,ga,global_batch,step,rank,physical_device,peak_phase,peak_B,min_rank_peak_B,max_reserved_B,max_replay_B,model
+B01,1,512,True,True,1,6,3,0,0,backward,15145272320,15137596928,21040726016,15123084278,Qwen3-8B
+B02,2,512,True,True,1,12,3,0,0,backward,15145285120,15137609728,22603104256,15123096558,Qwen3-8B
+B03,1,2048,True,True,1,6,3,0,0,backward,15299864064,15291081728,24324866048,15276435258,Qwen3-8B
+C01,1,512,True,True,1,6,3,0,0,backward,7679145984,7674899968,11188305920,7679136180,Qwen3.5-2B-text
+C02,2,512,True,True,1,12,3,0,0,backward,7679158784,7674912768,11184111616,7679148460,Qwen3.5-2B-text
+C03,1,1024,True,True,1,6,3,0,0,backward,7679150080,7674904064,11194597376,7679140276,Qwen3.5-2B-text

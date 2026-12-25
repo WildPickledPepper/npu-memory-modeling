@@ -89,6 +89,19 @@ def test_sequence_parallel_composes_with_cp_and_reuses_gather_buffer():
     assert graph.to_dict() == original
 
 
+def test_explicit_cp_lengths_keep_global_keys_and_local_queries():
+    graph = ModelGraphSpec.from_dict(decoder())
+    plan = replace(base(), cp_size=2, fsdp_size=2, cp_lengths=[6, 10])
+    for rank, length in enumerate((6, 10, 6, 10)):
+        memory, _, _ = _simulate_events(graph, replace(plan, rank=rank), None, {})
+        shapes = {b.name: b.shape for b in memory.blocks}
+        assert shapes["layer.0.q_proj"] == (1, length, 32)
+        assert shapes["layer.0.attn.scores"] == (1, 4, length, 16)
+        assert shapes["cp.all_gather.layer.0.attn.scores.1"] == (1, 4, 16, 8)
+    with pytest.raises(ValueError, match="global sequence"):
+        run_prediction(graph, replace(plan, cp_lengths=[3, 4]))
+
+
 def test_sequence_parallel_cli_and_invalid_topology(tmp_path):
     from mempred import extract_facts, apply_facts
     cfg = tmp_path/"args.json"
@@ -119,6 +132,13 @@ def test_moe_and_dense_automatic_space():
         assert any(r["choice"][axis] > 1 and "peak_bytes" in r for r in result["history"])
     direct = run_prediction(moe, plan)
     assert any("ep_disp" in e["op"] for e in direct.event_table)
+    stressed, _, _ = _simulate_events(moe, replace(plan, ep_routing="upper_bound"), None, {})
+    dispatch = stressed.ep_dispatches["layer.1.ep_disp"]
+    assert dispatch["sent_rows"] == 4 * moe.dims["B"] * moe.dims["S"]
+    assert dispatch["max_received_rows"] == 2 * dispatch["sent_rows"]
+    shapes = {b.name: b.shape for b in stressed.blocks}
+    assert shapes["layer.1.ep_disp.backward"][0] == dispatch["sent_rows"]
+    assert shapes["layer.1.exp_gu"][0] == dispatch["max_received_rows"]
     dense = search_configurations(decoder(), cards=4, space="auto", budget=6)
     assert "ep_size" not in dense["axes"] and "cpu_offload_params" not in dense["axes"]
     assert {"flash_attention", "loss_tile_tokens", "async_reduce_scatter_overlap", "wrap_blocks"} <= dense["axes"].keys()

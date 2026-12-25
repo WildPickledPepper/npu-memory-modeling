@@ -187,7 +187,8 @@ def _submit(out, state, response):
             raise ValueError(f"Invalid revision for {key}")
         if not isinstance(patch.get("plan", {}), dict) or not isinstance(patch.get("graph", {}), dict):
             raise ValueError("Expected a plan or graph object")
-        if patch.get("plan", {}).keys() & {"device_id", "rank", "world_size", "num_steps", "grad_accum_steps"}:
+        if patch.get("plan", {}).keys() & {"device_id", "rank", "rank_devices", "rank_order",
+                                          "world_size", "num_steps", "grad_accum_steps"}:
             raise ValueError("Change workload coordinates in a new manifest")
         state["revisions"][key] = patch
     return affected
@@ -335,7 +336,8 @@ def _run_case(root, folder, job, state, queue, summary, catalog, seal, diagnosti
         ctx = prepare_prediction_context(graph, plan, **kw) if patch else original
         rank = job.get("candidate_rank", ctx.plan.rank)
         review_args = dict(draft=original.graph, draft_plan=original.plan)
-        summary.update(dims=graph.get("dims"), rank=rank, device=ctx.plan.device_id,
+        device = ctx.plan.rank_devices[rank] if ctx.plan.rank_devices else ctx.plan.device_id
+        summary.update(dims=graph.get("dims"), rank=rank, device=device,
                        framework=ctx.plan.framework_profile, options=options)
         summary["locked"] = {k: v["value"] for k, v in facts["locked"].items()}
         summary["config"] = facts["request"].get("config")

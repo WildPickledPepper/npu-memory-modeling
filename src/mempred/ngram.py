@@ -82,7 +82,7 @@ def lower(dec, p, x, streams):
     product = op("product", "mul", key, query)
     product = op("groups", "view", product, shape=["B", "S", streams, h])
     reduced = op("sum", "sum_dim", product, dim=-1)
-    raw = op("scale", "scalar_pointwise", reduced)
+    raw = op("scale", "scalar_pointwise", reduced, workspace_path="scale")
     gate = op("gate", "sigmoid", op("root", "signed_sqrt", raw))
     gate = op("gate_view", "view", gate, shape=["B", "S", streams, 1])
     value = op("shared", "view", value, shape=["B", "S", 1, h])

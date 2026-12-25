@@ -105,7 +105,17 @@ class OptimizerRuntime:
             else:
                 for uname, gdata in self.ledger.group_bytes.items():
                     if gdata["moment"] > 0:
-                        half = gdata["moment"] // 2
+                        if "optimizer_elements" in gdata and self.p.optimizer.startswith("adamw"):
+                            elements = gdata["optimizer_elements"]
+                            labels = ("m", "v", "max_v") if self.p.amsgrad else ("m", "v")
+                            outputs = [(f"{uname}.{label}", "moment", elements * dtype_width(self.p.moment_dtype),
+                                        (elements,), self.p.moment_dtype) for label in labels]
+                        else:
+                            half = gdata["moment"] // 2
+                            outputs = [
+                                (f"{uname}.m", "moment", half, (gdata["shard_elements"],), self.p.moment_dtype),
+                                (f"{uname}.v", "moment", gdata["moment"] - half, (gdata["shard_elements"],), self.p.moment_dtype),
+                            ]
                         g_in = list(unit_runtime.accum_grads.get(uname, ())) if unit_runtime else []
                         if not g_in and unit_runtime:
                             g_in = list(unit_runtime.resident_grad_by_unit.get(uname, ()))
@@ -113,10 +123,7 @@ class OptimizerRuntime:
                             f"adam.init_state.{uname}",
                             module=uname,
                             inputs=g_in,
-                            outputs=[
-                                (f"{uname}.m", "moment", half, (gdata["shard_elements"],), self.p.moment_dtype),
-                                (f"{uname}.v", "moment", gdata["moment"] - half, (gdata["shard_elements"],), self.p.moment_dtype),
-                            ],
+                            outputs=outputs,
                             external=True,
                             resident=True,
                         )

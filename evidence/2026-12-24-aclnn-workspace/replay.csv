@@ -1,0 +1,16 @@
+case,rank,device,step,linear_sites,matched,before_B,after_B,counter_B,before_op,after_op,before_pct,after_pct
+A01,0,0,3,394,394,2051224904,2051224904,2417817088,grad.accumulate_tied.model.embed_tokens.weight,grad.accumulate_tied.model.embed_tokens.weight,-15.16211,-15.16211
+A02,0,0,3,394,394,2531994450,2531994450,2590321152,log_softmax.backward,log_softmax.backward,-2.25172,-2.25172
+A03,0,0,3,394,394,4467153746,4467153746,4526785024,log_softmax.backward,log_softmax.backward,-1.3173,-1.3173
+A04,0,0,3,394,394,4474243922,4474243922,4532826624,log_softmax.backward,log_softmax.backward,-1.29241,-1.29241
+A05,0,0,3,394,394,8350853970,8350853970,8406318080,log_softmax.backward,log_softmax.backward,-0.65979,-0.65979
+A06,0,0,3,394,394,8368696146,8368696146,8425175552,log_softmax.backward,log_softmax.backward,-0.67036,-0.67036
+A07,0,0,3,394,394,3326722898,3638944086,3810933248,log_softmax.backward,lm_head.lm_head.backward,-12.70582,-4.51305
+A08,0,0,3,394,394,2757551606,2758601718,2842676224,log_softmax.backward,lm_head.lm_head.backward,-2.99452,-2.95758
+A09,0,0,3,394,394,2103086408,2103086408,2470245888,grad.accumulate_tied.model.embed_tokens.weight,grad.accumulate_tied.model.embed_tokens.weight,-14.86328,-14.86328
+B01,0,0,3,506,506,15072659864,15072659864,15145272320,fsdp.foreach_reduce.embed_tokens.to_dtype,fsdp.foreach_reduce.embed_tokens.to_dtype,-0.47944,-0.47944
+B02,0,0,3,506,506,15072659864,15072659864,15145285120,fsdp.foreach_reduce.embed_tokens.to_dtype,fsdp.foreach_reduce.embed_tokens.to_dtype,-0.47952,-0.47952
+B03,0,0,3,506,506,15215101148,15215101148,15299864064,layer.0.probabilities.softmax.backward,layer.0.probabilities.softmax.backward,-0.55401,-0.55401
+C01,0,0,3,374,374,6645129040,6645129040,7679145984,grad.accumulate_tied.model.language_model.embed_tokens.weight,grad.accumulate_tied.model.language_model.embed_tokens.weight,-13.46526,-13.46526
+C02,0,0,3,374,374,6645129040,6645129040,7679158784,grad.accumulate_tied.model.language_model.embed_tokens.weight,grad.accumulate_tied.model.language_model.embed_tokens.weight,-13.4654,-13.4654
+C03,0,0,3,374,374,6645129040,6645129040,7679150080,grad.accumulate_tied.model.language_model.embed_tokens.weight,grad.accumulate_tied.model.language_model.embed_tokens.weight,-13.46531,-13.46531

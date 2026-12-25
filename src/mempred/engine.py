@@ -618,6 +618,14 @@ def _execute_simulation(graph_spec, plan, framework_spec, report_profile, *, led
                                          optimizer_source=audit.get("optimizer_source"))
     if baseline_events is not None:
         baseline_events.append((g, ledger, sweep))
+    if g.ep_dispatches:
+        audit["ep_dispatch_bounds"] = g.ep_dispatches
+    if g.backend.workspace_audit:
+        audit["workspace_coverage"] = g.backend.workspace_audit.report()
+    if g.backend.operator_records or g.backend.workspace_audit:
+        audit["unmatched_operator_phases"] = sorted(f"{op}.{phase}" for op, phase in g.backend.missed_ops)
+        if g.backend.missed_ops:
+            audit["warnings"].append("Unmatched ACLNN operator sites in " + ", ".join(audit["unmatched_operator_phases"]))
     steady_pk = sweep.steady_peak["peak_bytes"]
     budget = audit["hardware"]["budget"]["allocated_budget_bytes"]
     if budget is not None:
@@ -888,5 +896,8 @@ def _simulate_events(graph_spec, plan, framework_spec, backend, *, optimizer_sou
         raise ValueError(f"copy_temp rule(s) never executed: {sorted(unit_rt.unused_temporaries)}")
     if g.sp_gather_buffers:
         g.release("sp.release_gather_buffers", list(g.sp_gather_buffers.values()), module="runtime", external=True)
+    if g.backend.workspace_audit:
+        from .workspace_model import framework_events
+        framework_events(g, plan)
     sweep = g.sweep(expected_steady_bytes=ledger.resident_steady_bytes)
     return g, ledger, sweep

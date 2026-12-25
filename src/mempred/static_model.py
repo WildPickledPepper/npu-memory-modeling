@@ -14,22 +14,12 @@ from .schema import (
     StaticStorageEntry,
     dtype_width,
 )
+from .storage_layout import layouts, tensor_partition, zero_partitions
 
 
 def chunk_dim0_numel(shape: Tuple[int, ...], shards: int, shard_idx: int) -> Tuple[int, int]:
     """Return (logical_local_numel, padded_local_numel) for dim-0 FSDP2 torch.chunk sharding."""
-    if shards <= 1 or not shape:
-        n = 1
-        for d in shape:
-            n *= d
-        return n, n
-    d0 = shape[0]
-    tail = 1
-    for d in shape[1:]:
-        tail *= d
-    chunk_rows = math.ceil(d0 / shards)
-    local_rows = max(0, min(chunk_rows, d0 - shard_idx * chunk_rows))
-    return local_rows * tail, chunk_rows * tail
+    return tensor_partition(shape, shards, shard_idx)
 
 
 def effective_shape_after_tp_ep(p: ParameterSpec, plan: TrainingPlan) -> Tuple[Tuple[int, ...], str]:
@@ -39,12 +29,25 @@ def effective_shape_after_tp_ep(p: ParameterSpec, plan: TrainingPlan) -> Tuple[T
     rule_parts: List[str] = []
     eff_ep = rs.effective_ep_for_param(p, plan.ep_size)
     if p.is_expert and eff_ep > 1:
-        if shape[0] % eff_ep != 0:
+        if plan.ep_expert_counts:
+            if (eff_ep != plan.ep_size or plan.ep_rank is None or sum(plan.ep_expert_counts) != shape[0]):
+                raise ValueError(f"{p.name}: expert ownership does not match the EP mesh")
+            shape[0] = plan.ep_expert_counts[plan.ep_rank]
+        elif shape[0] % eff_ep != 0:
             raise ValueError(f"Expert tensor {p.name} dim0={shape[0]} not divisible by ep_size={eff_ep}")
-        shape[0] //= eff_ep
+        else:
+            shape[0] //= eff_ep
         rule_parts.append(f"EP/{eff_ep}")
     eff_tp = rs.effective_tp_for_param(p, plan.tp_size)
-    if eff_tp > 1 and p.tp_axis is not None:
+    widths = (plan.tp_splits or {}).get(p.name)
+    if widths:
+        axis = 0 if p.tp_axis == "col" else 1
+        if (p.is_expert or not p.tp_axis or eff_tp != plan.tp_size
+                or axis >= len(shape) or sum(widths) != shape[axis]):
+            raise ValueError(f"{p.name}: invalid TP split for shape {p.shape}")
+        shape[axis] = widths[plan.tp_rank]
+        rule_parts.append(f"TP_{p.tp_axis}/{eff_tp}[{plan.tp_rank}]")
+    elif eff_tp > 1 and p.tp_axis is not None:
         if p.tp_axis == "col":
             axis = 1 if p.is_expert else 0
             shape[axis] = math.ceil(shape[axis] / eff_tp)
@@ -241,6 +244,8 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
     """Compute exact per-rank 7-item static resident memory ledger (Y1..Y7 + CPU host)."""
     rs = plan.resolved_runtime_spec()
     params = _effective_parameters(manifest, plan)
+    if plan.tp_splits and set(plan.tp_splits) - {p.name for p in manifest.parameters if not p.tied_to}:
+        raise ValueError("tp_splits must reference parameter owners")
     stage_map = group_pp_stage_map(manifest, plan)
     w_bytes_default = dtype_width(plan.weight_dtype)
     m_bytes_default = dtype_width(plan.moment_dtype)
@@ -248,18 +253,26 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
     main_width = dtype_width(plan.main_grad_dtype or plan.grad_dtype)
     scale_bytes = dtype_width(plan.quant_scale_dtype)
 
-    dp_world = plan.world_size // (plan.tp_size * plan.pp_size * plan.cp_size)
-    dp_rank = (plan.rank // (plan.tp_size * plan.pp_size * plan.cp_size)) % max(1, dp_world)
-    fsdp_idx = dp_rank % max(1, plan.fsdp_size)
-    from .storage_layout import layouts
+    dp_rank = plan.dp_rank
+    native_fsdp2 = (plan.framework_profile == "pytorch_2.10_fsdp2"
+                    and plan.sharding_strategy in ("fsdp2", "hsdp"))
+    zero = plan.framework_profile == f"deepspeed_{plan.sharding_strategy}"
+    zero_flat = zero and plan.sharding_strategy in ("zero1", "zero2")
+    zero3 = zero and plan.sharding_strategy == "zero3"
     items = []
-    if plan.framework_profile == "pytorch_2.10_fsdp1" or plan.grad_bucket_elements:
+    if plan.framework_profile == "pytorch_2.10_fsdp1" or plan.grad_bucket_elements or zero_flat:
         for p in params:
             if not p.host_only and not p.tied_to:
                 size = math.prod(effective_shape_after_tp_ep(p, plan)[0])
                 items.append((p, size, *(_local_divisor(plan, rs, p, k)
                                          for k in ("weight", "gradient", "optimizer"))))
     flat, storage_layouts = layouts(items, plan, dp_rank)
+    zero_counts, zero_pad = {}, {}
+    if zero_flat:
+        zero_counts, partitions = zero_partitions(items, plan, dp_rank)
+        storage_layouts.extend(partitions)
+        for group in partitions:
+            zero_pad[group["spans"][-1]["name"]] = group["padded_elements"] - group["elements"]
     opt_counts = {s["name"]: s["local_elements"] for b in storage_layouts
                   if b["kind"] == "gradient_bucket" and b["shards"] > 1 for s in b["spans"]}
 
@@ -315,14 +328,28 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
             local_total *= d
 
         w_div = 1 if p.host_only else _local_divisor(plan, rs, p, "weight")
-        w_idx = fsdp_idx % w_div if w_div > 1 else 0
-        logical_w_numel, padded_w_numel = chunk_dim0_numel(eff_shape, w_div, w_idx)
+        # With contiguous EP groups, ranks holding the same expert are EP strides apart.
+        ep = rs.effective_ep_for_param(p, plan.ep_size) if p.is_expert else 1
+        turbo_expert = (p.is_expert and rs.framework == "fsdpturbo"
+                        and rs.shard_divisor_override_for_param(p) is not None)
+        owner_rank = (plan.stage_rank if turbo_expert else dp_rank) // ep
+        axis = None if zero3 else int(turbo_expert and len(eff_shape) > 1)
+        if axis == 1 and eff_shape[axis] % w_div:
+            raise ValueError(f"{p.name}: native FSDP Shard(1) requires even sharding")
+        w_idx = owner_rank % w_div
+        logical_w_numel, padded_w_numel = tensor_partition(eff_shape, w_div, w_idx, axis)
+        padded_w_numel += zero_pad.get(p.name, 0)
         if p.name in flat:
             logical_w_numel, padded_w_numel = flat[p.name]
         if not p.host_only:
             add_group(p.module_group, "compute_elements", local_total)
             shard_elements = padded_w_numel if p.name in flat else logical_w_numel
             add_group(p.module_group, "shard_elements", shard_elements)
+            if native_fsdp2 or zero3:
+                # FSDPParam keeps a padded backing tensor and exposes a narrow view.
+                # Round each parameter before packing a collective, never the group sum.
+                add_group(p.module_group, "padded_shard_elements", padded_w_numel)
+                add_group(p.module_group, "gather_elements", padded_w_numel * w_div)
             if p.trainable and not plan.inference_only:
                 add_group(p.module_group, "trainable_compute_elements", local_total)
                 add_group(p.module_group, "trainable_shard_elements", shard_elements)
@@ -386,17 +413,23 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
             continue
 
         opt_div = _local_divisor(plan, rs, p, "optimizer")
-        opt_idx = fsdp_idx % opt_div if opt_div > 1 else 0
-        _, padded_opt_numel = chunk_dim0_numel(eff_shape, opt_div, opt_idx)
+        opt_idx = owner_rank % opt_div
+        logical_opt, padded_opt = tensor_partition(eff_shape, opt_div, opt_idx, axis)
+        # Adam creates its states with zeros_like(param) on the local view.
+        opt_numel = logical_opt if native_fsdp2 else padded_opt
         if p.name in flat:
             # With original parameters the optimizer sees views of real elements only.
-            padded_opt_numel = flat[p.name][0 if plan.fsdp_flat_alignment else 1]
+            opt_numel = flat[p.name][0 if plan.fsdp_flat_alignment else 1]
         elif p.name in opt_counts:
-            padded_opt_numel = opt_counts[p.name]
+            opt_numel = opt_counts[p.name]
+        elif p.name in zero_counts:
+            opt_numel = zero_counts[p.name]
+        if native_fsdp2:
+            add_group(p.module_group, "optimizer_elements", opt_numel)
         opt_dev = "cpu" if plan.effective_cpu_offload_optimizer else "device"
 
         if plan.master_dtype == "fp32" and plan.weight_dtype != "fp32":
-            m_master = padded_opt_numel * 4
+            m_master = opt_numel * 4
             cap_master += m_master
             add_group(p.module_group, "master_capacity", m_master)
             if opt_dev == "cpu":
@@ -422,14 +455,17 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
         opt_bytes = 0
         if plan.optimizer.startswith("adamw"):
             mult = 3 if plan.amsgrad else 2
-            opt_bytes = padded_opt_numel * m_bytes_default * mult
+            opt_bytes = opt_numel * m_bytes_default * mult
         elif plan.optimizer == "sgd":
-            opt_bytes = padded_opt_numel * m_bytes_default if plan.sgd_momentum > 0 else 0
+            opt_bytes = opt_numel * m_bytes_default if plan.sgd_momentum > 0 else 0
+        elif plan.optimizer == "adafactor" and zero:
+            opt_bytes = opt_numel * m_bytes_default
         elif plan.optimizer == "adafactor":
             sharded_shape = list(eff_shape)
             if opt_div > 1 and sharded_shape:
-                sharded_shape[0] = math.ceil(sharded_shape[0] / opt_div)
-            opt_bytes = _adafactor_factor_bytes(tuple(sharded_shape), m_bytes_default)
+                sharded_shape[0] = ((logical_opt if native_fsdp2 else padded_opt)
+                                    // math.prod(eff_shape[1:]))
+            opt_bytes = _adafactor_factor_bytes(tuple(sharded_shape), m_bytes_default) if opt_numel else 0
 
         if opt_bytes > 0:
             cap_opt += opt_bytes
@@ -455,8 +491,17 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
             )
 
         grad_div = _local_divisor(plan, rs, p, "gradient")
-        grad_idx = fsdp_idx % grad_div if grad_div > 1 else 0
-        _, padded_g_numel = chunk_dim0_numel(eff_shape, grad_div, grad_idx)
+        grad_idx = owner_rank % grad_div
+        logical_g_numel, padded_g_numel = tensor_partition(eff_shape, grad_div, grad_idx, axis)
+        if zero_flat and plan.sharding_strategy == "zero2":
+            padded_g_numel = zero_counts[p.name]
+            add_group(p.module_group, "reduce_output_elements", padded_g_numel)
+        if native_fsdp2 or zero3:
+            # foreach_reduce casts the whole packed output before as_strided
+            # exposes individual gradients. Those views retain the backing storage.
+            add_group(p.module_group, "reduce_input_elements", padded_g_numel * grad_div)
+            add_group(p.module_group, "reduce_output_elements", padded_g_numel)
+            add_group(p.module_group, "logical_gradient_elements", logical_g_numel)
         if p.name in flat:
             padded_g_numel = flat[p.name][1]
         g_bytes = padded_g_numel * g_bytes_default
@@ -562,6 +607,15 @@ def compute_static_ledger(manifest: ModelManifest, plan: TrainingPlan) -> Static
     steady_total = y1 + y2 + y3 + y4 + y5 + y6 + y7
     init_total = steady_total - y3
     unknowns: List[str] = list(manifest.unknown_items)
+    if zero_flat:
+        unknowns.append("ZeRO-1/2 assumes one flat optimizer group per dense/expert partition in manifest "
+                        "order, aligned to two elements per rank. Verify group order, per-parameter padding "
+                        "and round-robin reordering.")
+    if plan.ep_size > 1:
+        unknowns.append("Verify expert mesh ordering and rank-local dispatcher traffic.")
+    if plan.tp_splits or plan.cp_lengths:
+        unknowns.append("Declared uneven TP/CP widths assume variable-size collectives without extra "
+                        "packing buffers. Verify the selected backend.")
     if plan.base_runtime_bytes == 0:
         unknowns.append("Vendor BLAS/CANN persistent context workspace not modeled unless base_runtime_bytes is configured.")
     unknowns.append("Allocator reserved caching/fragmentation overhead is not empirically fitted; only physical lower bound (>= allocated) is reported.")

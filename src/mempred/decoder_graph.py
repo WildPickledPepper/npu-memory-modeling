@@ -374,7 +374,7 @@ class _Decoder:
             base_key = self.split("key_plain", packed, 0, plain)
             v = self.split("value", packed, plain, plain + vd)
             rope = self.heads("rope", self.split("key_rope", a, rank, rank + kd), 1, kd)
-            rope = self.emit("k_rotary", "scalar_pointwise", rope)
+            rope = self.emit("k_rotary", "scalar_pointwise", rope, workspace_path="rotary")
             rope = self.emit("key_broadcast", "expand", rope, shape=["B", n, "S", kd])
             k = self.emit("key_expand", "cat", base_key, rope, dim=-1)
             kv = n
@@ -396,9 +396,11 @@ class _Decoder:
                 parts.append(self.heads(tag, y, count, width, norm if norm + ".weight" in self.params else None))
             q, k, v = parts
         indexer = [k for k in self.params if k.startswith(p + "indexer.")]
-        q = self.emit("q_rotary", "scalar_pointwise", q)
-        if p + "kv_a_proj_with_mqa.weight" not in self.params:
-            k = self.emit("k_rotary", "scalar_pointwise", k)
+        latent = p + "kv_a_proj_with_mqa.weight" in self.params and not self.factory
+        rotation = dict(workspace_path="rotary", rotary_dim=kd if latent else rotary_width(self.cfg, d))
+        q = self.emit("q_rotary", "scalar_pointwise", q, **rotation)
+        if not latent:
+            k = self.emit("k_rotary", "scalar_pointwise", k, **rotation)
         mask = []
         flash = self.sig.get("attention", "eager") == "flash"
         if indexer:
@@ -421,7 +423,7 @@ class _Decoder:
             if indexer and self.sparse.get("flash"):
                 q, k, v = [self.emit(t + "_contiguous", "contiguous", value)
                            for t, value in zip("qkv", (q, k, v))]
-                mask = [self.emit("blocked", "scalar_pointwise", *mask)]
+                mask = [self.emit("blocked", "scalar_pointwise", *mask, workspace_path="blocked")]
             y = self.emit("flash", "flash_attention", q, k, v, *mask, num_heads=n)
         else:
             if n != kv:
@@ -431,7 +433,8 @@ class _Decoder:
             if self.scale_site:
                 score = self.emit("scaled_scores", "scalar_pointwise", score, attention_scale=True)
             if mask:
-                score = self.emit("masked_scores", "scalar_pointwise", score, *mask, identity_grad=True)
+                score = self.emit("masked_scores", "scalar_pointwise", score, *mask, identity_grad=True,
+                                  workspace_path="masked_scores")
             probs = self.emit("probabilities", "softmax", score, upcast_dtype=None if self.factory else "fp32")
             if not self.factory:
                 probs = self.emit("probs_cast", "cast", probs, dtype="compute")
@@ -491,7 +494,7 @@ class _Decoder:
             scores = self.emit("router_scores", "sqrt_softplus", scores)
             weights = self.emit("selected_weights", "gather_last", scores, indices)
             weights = self.emit("normalized_weights", "divide_sum", weights, dim=-1)
-            weights = self.emit("route_weights", "scalar_pointwise", weights)
+            weights = self.emit("route_weights", "scalar_pointwise", weights, workspace_path="scale")
             rows = self.emit("route", "gather_rows", x, indices)
             self.unknown.append("Hash routing uses the token-to-expert table. Verify scoring precision and scale.")
         elif method in ("sigmoid", "softmax"):
@@ -525,7 +528,7 @@ class _Decoder:
                 prob = self.emit("shared_sigmoid", "sigmoid", self.linear(p, "shared_expert_gate", x))
                 shared = self.emit("shared_mul", "mul", shared, prob)
             y = self.emit("shared_add", "add", shared, y)
-        self.unknown.append("Expert routing assumes balanced dropless top-k and grouped execution. "
+        self.unknown.append("Expert routing assumes dropless top-k and grouped execution. "
                             "Verify router scratch, expert skew, auxiliary loss and dispatch implementation.")
         return y
 
@@ -557,7 +560,8 @@ class _Decoder:
         fp = op("input_float", "cast", x, dtype="fp32")
         g = op("groups", "view", fp, shape=grouped)
         var = op("variance", "mean_last", op("square", "square", g))
-        inv = op("inverse", "rsqrt", op("eps", "scalar_pointwise", var, identity_grad=True))
+        inv = op("inverse", "rsqrt", op("eps", "scalar_pointwise", var, identity_grad=True,
+                                       workspace_path="epsilon"))
         norm = op("flatten", "view", op("norm", "mul", g, inv), shape=flat)
         scaled = op("hc_norm", "weight_mul", norm, params=[weight])
         return op("cast", "cast", scaled, dtype="compute")
@@ -572,15 +576,15 @@ class _Decoder:
             return self.linear(base, slot, value, tag + "." + slot)
 
         z = self.grouped_norm(tag, x, base + "hc_norm.weight", streams)
-        down = op("scale", "scalar_pointwise", project("input_mix_weight_down", z))
+        down = op("scale", "scalar_pointwise", project("input_mix_weight_down", z), workspace_path="scale")
         up = project("input_mix_weight_up", op("silu", "silu", down))
         gate = op("gate", "view", op("sigmoid", "sigmoid", up), shape=grouped)
         product = op("product", "mul", gate, op("features", "view", z, shape=grouped))
         mixed = self.emit(tag, "mean_dim", product, dim=-2)
         if not inject:
             return mixed, None
-        raw = op("inject_scale", "scalar_pointwise", project("block_inject_weight", z))
-        return mixed, op("injection", "scalar_pointwise", op("inject_gate", "sigmoid", raw))
+        raw = op("inject_scale", "scalar_pointwise", project("block_inject_weight", z), workspace_path="scale")
+        return mixed, op("injection", "scalar_pointwise", op("inject_gate", "sigmoid", raw), workspace_path="scale")
 
     def layer(self, i, x, prefix, streams):
         self.layer_index = i

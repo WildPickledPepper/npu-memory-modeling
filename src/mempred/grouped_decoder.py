@@ -45,9 +45,10 @@ def attention(dec, p, x):
     q = dec.norm(p+"q_a_norm", dec.linear(p, "q_a_proj", x))
     q = dec.heads("q", dec.linear(p, "q_b_proj", q), heads, d)
     q = dec.emit("q_b_norm", "rmsnorm", q, upcast_dtype="fp32")
-    q = dec.emit("q_rotary", "scalar_pointwise", q)
+    rotation = dict(workspace_path="rotary", rotary_dim=dec.cfg.get("qk_rope_head_dim") or d)
+    q = dec.emit("q_rotary", "scalar_pointwise", q, **rotation)
     kv = dec.norm(p+"kv_norm", dec.linear(p, "kv_proj", x))
-    kv = dec.emit("kv_rotary", "scalar_pointwise", dec.heads("kv", kv, 1, d))
+    kv = dec.emit("kv_rotary", "scalar_pointwise", dec.heads("kv", kv, 1, d), **rotation)
     # expand(..., 1, groups, ...) -> reshape retains a stride-zero head axis for a single KV head.
     k, v = [dec.emit(tag, "expand", kv, shape=["B", heads, "S", d]) for tag in ("k_repeat", "v_repeat")]
     scores = dec.emit("scores", "matmul", q, k, transpose_b=True)
@@ -59,7 +60,7 @@ def attention(dec, p, x):
     if dec.cfg.get("attention_dropout"):
         probs = dec.emit("dropout", "dropout", probs, p=dec.cfg["attention_dropout"])
     y = dec.emit("context", "matmul", probs, v)
-    y = dec.emit("inverse_rotary", "scalar_pointwise", y)
+    y = dec.emit("inverse_rotary", "scalar_pointwise", y, **rotation)
     y = dec.emit("transpose", "transpose", y, dim0=1, dim1=2)
     y = dec.emit("grouped", "reshape", y, shape=["B", "S", groups, heads*d//groups])
     y = dec.emit("o_a_proj", "group_linear", y, params=[p+"o_a_proj.weight"], groups=groups)
@@ -89,15 +90,17 @@ def mix(dec, tag, x, weights, streams, inject):
     z = op("input_norm", "rmsnorm", fp)
     row = op("projection", "stream_projection", z, params=params, streams=streams, inject=inject)
     pre = dec.split(tag+".pre", row, 0, streams) if inject else row
-    pre = op("pre_eps", "scalar_pointwise", op("pre_gate", "sigmoid", pre), identity_grad=True)
+    pre = op("pre_eps", "scalar_pointwise", op("pre_gate", "sigmoid", pre), identity_grad=True,
+             workspace_path="epsilon")
     pre = op("pre_view", "view", pre, shape=["B", "S", streams, 1])
     pending = None
     if inject:
         post = dec.split(tag+".post", row, streams, 2*streams)
-        post = op("post_scale", "scalar_pointwise", op("post_gate", "sigmoid", post))
+        post = op("post_scale", "scalar_pointwise", op("post_gate", "sigmoid", post), workspace_path="scale")
         comb = dec.split(tag+".combine", row, 2*streams, (2+streams)*streams)
         comb = op("matrix", "view", comb, shape=["B", "S", streams, streams])
-        comb = op("eps", "scalar_pointwise", op("softmax", "softmax", comb), identity_grad=True)
+        comb = op("eps", "scalar_pointwise", op("softmax", "softmax", comb), identity_grad=True,
+                  workspace_path="epsilon")
         for i in range(2*count-1):
             comb = op(f"normalize.{i}", "divide_sum", comb, dim=-2 if i % 2 == 0 else -1)
         pending = post, comb

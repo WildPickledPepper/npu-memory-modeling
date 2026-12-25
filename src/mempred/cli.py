@@ -222,6 +222,8 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     modes = p_pred.add_mutually_exclusive_group()
     modes.add_argument("--quick", action="store_true", help="Diagnostic only: omit alternative simulations")
     modes.add_argument("--peak-only", action="store_true", help="Seal primary simulation without sensitivity trials")
+    modes.add_argument("--all-ranks", action="store_true",
+                       help="Write an unsealed all-rank diagnostic summary to OUT/ranks.json")
     p_pred.add_argument("--options", type=Path, help="One configuration (a search history choice)")
     p_pred.add_argument("--global-batch", type=int, help="Fixed examples per update when applying options")
     p_pred.add_argument("--plan", type=Path, required=True)
@@ -251,7 +253,10 @@ def main(argv=None, *, include_benchmarks=True) -> int:
     p_hw = sub.add_parser("hardware-capabilities", help="Inspect device rules and evidence")
     query = sub.add_parser("query-matmul-workspace", help="Query ACLNN workspace on a matching Ascend host")
     query.add_argument("--summary", type=Path, required=True)
-    query.add_argument("--node", required=True)
+    selection = query.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--node", help="One bias-free linear backward site")
+    selection.add_argument("--all-linear", action="store_true",
+                           help="Batch eligible ND linear calls into a reusable --hardware-profile")
     query.add_argument("--device", type=int, required=True)
     query.add_argument("--math-type", type=int, required=True)
     query.add_argument("--query-tool", type=Path, required=True, help="Locally compiled trusted metadata probe")
@@ -323,11 +328,21 @@ def main(argv=None, *, include_benchmarks=True) -> int:
         parser.error("--model-config requires --model-source")
 
     if args.cmd == "query-matmul-workspace":
-        from .matmul_workspace import query_record
+        from .matmul_workspace import query_profile, query_record, validate_cache
         from subprocess import TimeoutExpired
         try:
-            _write_new(args.out, query_record(_read(args.summary), args.node, args.query_tool,
-                                              args.device, args.math_type))
+            summary = _read(args.summary)
+            if args.all_linear:
+                profile, skipped = query_profile(summary, args.query_tool, args.device, args.math_type)
+                validate_cache(profile)
+                _write_new(args.out, profile)
+                print(f"{len(profile['aclnn_matmul']['queries'])} distinct ACLNN queries, "
+                      f"{len(skipped)} skipped linear sites")
+                for name, reason in skipped:
+                    print(f"{name}: {reason}", file=sys.stderr)
+            else:
+                _write_new(args.out, query_record(summary, args.node, args.query_tool,
+                                                  args.device, args.math_type))
         except (KeyError, TypeError, OSError, ValueError, TimeoutExpired) as exc:
             parser.error(str(exc))
         return 0
@@ -423,7 +438,7 @@ def main(argv=None, *, include_benchmarks=True) -> int:
             else:
                 row = report["history"][number]
                 print(label, row["sharding_strategy"], f"#{number} {row['peak_bytes'] / GIB:.5f} GiB")
-        print(f"Best evaluated peak: {best['peak_bytes'] / GIB:.5f} GiB on rank {best['worst_rank']} "
+        print(f"Best evaluated peak: {best['peak_bytes'] / GIB:.5f} GiB on ranks {best['worst_ranks']} "
               f"at {best['trigger']['op']}")
         print(f"Cards {report['cards']}, global batch {report['global_batch']}, microbatch {best['micro_batch']}, "
               f"accumulation {best['grad_accum_steps']}, framework {best['framework']} {best['framework_version']}, "
@@ -682,6 +697,40 @@ def main(argv=None, *, include_benchmarks=True) -> int:
                 print(json.dumps({"error": "safetensors_mismatch", "safetensors_check": chk}, indent=2, ensure_ascii=False), file=sys.stderr)
                 return 2
         try:
+            if args.all_ranks:
+                from .prediction import predict
+                from .graph_review import review_blockers
+                report = predict(context, _read(args.options) if args.options else None,
+                                 include_ep_upper_bound=True)
+                report["purpose"] = "diagnostic"
+                pending = {}
+                for row in report.get("ranks", []):
+                    review = row["evidence"].get("graph_review", {})
+                    reasons = review_blockers(review)
+                    if reasons or review.get("status") == "draft":
+                        pending[str(row["rank"])] = reasons or ["draft"]
+                report["review_blockers"] = pending
+                args.out.mkdir(parents=True, exist_ok=True)
+                _write_new(args.out/"ranks.json", report)
+                if report["status"] != "estimated":
+                    print(report["unresolved"], file=sys.stderr)
+                    return 1
+                for row in report["ranks"]:
+                    print(f"Rank {row['rank']} device {row['physical_device']} stage {row['stage']} "
+                          f"peak {row['peak_bytes']/GIB:.5f} GiB at {row['trigger']['op']}")
+                if "ep_routing" in report:
+                    print(f"EP routing: {report['ep_routing']}")
+                upper = report.get("ep_upper_bound")
+                if upper and upper["status"] == "estimated":
+                    print(f"Independent EP row upper bounds: modeled peak {upper['peak_bytes']/GIB:.5f} GiB "
+                          f"on ranks {upper['worst_ranks']}. Excludes unmodeled allocations.")
+                elif upper:
+                    print(f"EP upper bound unresolved: {upper['unresolved']}", file=sys.stderr)
+                print(f"Diagnostic only. Highest ranks {report['worst_ranks']}, "
+                      f"spread {report['rank_spread_bytes']} bytes. Report {args.out/'ranks.json'}")
+                if pending:
+                    print(f"Pending review: {pending}", file=sys.stderr)
+                return 1 if pending and args.require_graph_review else 0
             result = predict_rank(context, _read(args.options) if args.options else None, rank=plan.rank,
                                   quick=args.quick, sensitivity=not args.peak_only)
         except (OSError, ValueError, KeyError, TypeError) as exc:

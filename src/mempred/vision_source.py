@@ -179,7 +179,7 @@ def add_vision(dec, cfg, image, text, owner):
             part = dec.emit(tag + "_view", "view", part, shape=[1, patches, heads, h//heads])
             part = dec.emit(tag + "_heads", "transpose", part, dim0=1, dim1=2)
             if j < 2:
-                part = dec.emit(tag + "_rope", "scalar_pointwise", part)
+                part = dec.emit(tag + "_rope", "scalar_pointwise", part, workspace_path="rotary")
             parts.append(part)
         q, k, v = parts
         scores = dec.emit("scores", "matmul", q, k, transpose_b=True)

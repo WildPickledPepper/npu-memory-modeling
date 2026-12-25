@@ -371,6 +371,10 @@ def _validate_fixed(context, graph, plan, framework, choice):
               "micro_batch": graph.dims.get("B", shape[0] if shape else 1),
               "checkpoint": any(b.checkpoint for b in graph.blocks)}
     for key, value in context.training_requirements.items():
+        if key in ("rank_order", "rank_devices", "cp_lengths", "tp_splits", "ep_expert_counts", "ep_dispatch_splits"):
+            if key not in values or _digest(values[key]) != _digest(value):
+                raise ValueError(f"Fixed training requirement {key} was not preserved")
+            continue
         if key not in values or values[key] != value or type(values[key]) is not type(value):
             raise ValueError(f"Fixed training requirement {key}={value!r} was not preserved")
 
@@ -509,8 +513,8 @@ def prepare_candidate(context, candidate_config=None, *, rank=None):
         raise ValueError("Invalid rank")
     ranks = []
     for i in range(plan.world_size) if rank is None else (rank,):
-        stage = i // (plan.tp_size * plan.cp_size) % plan.pp_size
-        local = replace(plan, rank=i, pp_stage=stage) if rank is None or i != plan.rank else plan
+        stage = plan.rank_slot(i) // (plan.tp_size * plan.cp_size) % plan.pp_size
+        local = replace(plan, rank=i, pp_stage=stage) if rank is None or i != plan.rank or plan.rank_order else plan
         program = context.framework_spec if not switched else None
         if context.framework_factory:
             program = context.framework_factory(deepcopy(graph), deepcopy(local))
@@ -617,11 +621,16 @@ def _summary(row):
     assumptions = audit["assumptions"]
     unknown = list(dict.fromkeys([*(s for s in result.unknown_items if s not in assumptions), *_pending(audit)]))
     evidence = {k: audit[k] for k in ("candidate", "optimizer_source", "attention_source", "graph_review",
-                                      "tile_schedule") if k in audit}
+                                      "tile_schedule", "ep_dispatch_bounds", "workspace_coverage") if k in audit}
     if any(key in audit["execution_rules"]["rules"] for key in (
             "methods", "targets", "reduce_owner", "flat_handle", "zero_bucket", "gradient_layout")):
         evidence["execution_rules"] = audit["execution_rules"]
-    return dict(rank=result.rank, stage=row.plan.pp_stage, peak_bytes=peak["peak_bytes"], trigger=trigger,
+    plan = row.plan
+    return dict(rank=result.rank, stage=plan.pp_stage, peak_bytes=peak["peak_bytes"], trigger=trigger,
+                physical_device=plan.rank_devices[result.rank] if plan.rank_devices else None,
+                tp_rank=plan.tp_rank, cp_rank=plan.cp_rank,
+                dp_rank=plan.dp_rank, fsdp_rank=plan.dp_rank % plan.fsdp_size,
+                ep_rank=plan.ep_rank,
                 nearest_workspace=audit["nearest_workspace"],
                 **_event_counts(result, row.plan),
                 cold_bytes=result.cold_peak["peak_bytes"], steady_bytes=result.steady_peak["peak_bytes"],
@@ -630,30 +639,72 @@ def _summary(row):
                 evidence=evidence)
 
 
-def predict(context, candidate_config=None):
+def _ep_stress(point):
+    """Diagnostic replay using a new local layout, without changing the reviewed plan or cache."""
+    rows = []
+    assumptions = {}
+    for row in point._ranks:
+        graph, plan, _, _ = row.inputs
+        layout = lower_parallel(graph, replace(plan, ep_routing="upper_bound"))
+        result = _summary(replace(row, layout=layout))
+        assumptions.update(dict.fromkeys(layout[1]))
+        rows.append({k: result[k] for k in ("rank", "physical_device", "ep_rank", "peak_bytes",
+                                             "cold_bytes", "steady_bytes", "trigger")} |
+                    {"dispatches": result["evidence"].get("ep_dispatch_bounds", {})})
+    peak = max(r["peak_bytes"] for r in rows)
+    report = dict(status="estimated", purpose="diagnostic", scope="independent_rank_max_received_rows",
+                  ranks=rows, peak_bytes=peak, worst_ranks=[r["rank"] for r in rows if r["peak_bytes"] == peak],
+                  cold_bytes=max(r["cold_bytes"] for r in rows), steady_bytes=max(r["steady_bytes"] for r in rows),
+                  assumptions=list(assumptions))
+    budget = point.resolved_config["hardware"]["budget"]["allocated_budget_bytes"]
+    if budget is not None:
+        report["allocated_headroom_bytes"] = budget - peak
+    return report
+
+
+def predict(context, candidate_config=None, *, include_ep_upper_bound=False):
     """Return a compact JSON-ready summary. Invalid inputs fail, missing implementations have no numeric peak."""
     try:
         point = _point(context, candidate_config)
-        if point._summary:
-            return deepcopy(point._summary)
-        rows = [_summary(row) for row in point._ranks]
+        result = deepcopy(point._summary) if point._summary else _predict_point(point)
     except UnmodeledConfiguration as exc:
-        return dict(status="unresolved", peak_bytes=None, rank_peaks=[], peak_attribution=None,
+        return dict(status="unresolved", peak_bytes=None, rank_peaks=[], worst_ranks=[], peak_attribution=None,
                     resident_lower_bound=None, cpu_memory_bytes=None, resolved_config=None,
                     assumptions=[], unresolved=[str(exc)])
+    plan = point._ranks[0].inputs[1]
+    if (include_ep_upper_bound and plan.ep_size > 1 and not plan.ep_dispatch_splits
+            and plan.ep_routing != "upper_bound"):
+        try:
+            result["ep_upper_bound"] = _ep_stress(point)
+        except UnmodeledConfiguration as exc:
+            result["ep_upper_bound"] = dict(status="unresolved", peak_bytes=None, unresolved=[str(exc)])
+    return result
+
+
+def _predict_point(point):
+    rows = [_summary(row) for row in point._ranks]
     worst = max(rows, key=lambda r: r["peak_bytes"])
+    cold = max(r["cold_bytes"] for r in rows)
+    steady = max(r["steady_bytes"] for r in rows)
     competitors = [dict(r["nearest_workspace"], rank=r["rank"],
                         additional_bytes_to_exceed=worst["peak_bytes"] - r["nearest_workspace"]["event_peak_bytes"] + 1)
                    for r in rows if r["nearest_workspace"]]
     result = dict(point.static, status="estimated", metric_scope="logical_device_allocated_bytes",
                   nearest_workspace=min(competitors, key=lambda r: r["additional_bytes_to_exceed"], default=None),
                   peak_bytes=worst["peak_bytes"], worst_rank=worst["rank"],
+                  worst_ranks=[r["rank"] for r in rows if r["peak_bytes"] == worst["peak_bytes"]],
+                  steady_worst_ranks=[r["rank"] for r in rows if r["steady_bytes"] == steady],
+                  cold_worst_ranks=[r["rank"] for r in rows if r["cold_bytes"] == cold],
+                  rank_spread_bytes=worst["peak_bytes"] - min(r["peak_bytes"] for r in rows),
                   rank_peaks=[r["peak_bytes"] for r in rows], peak_attribution=worst["trigger"],
-                  cold_bytes=max(r["cold_bytes"] for r in rows), steady_bytes=max(r["steady_bytes"] for r in rows),
+                  cold_bytes=cold, steady_bytes=steady,
                   ranks=rows, assumptions=list(dict.fromkeys(s for r in rows for s in r["assumptions"])),
                   unresolved=list(dict.fromkeys(s for r in rows for s in r["unresolved"])))
     budget = result["resolved_config"]["hardware"]["budget"]["allocated_budget_bytes"]
     if budget is not None:
         result["allocated_headroom_bytes"] = budget - result["peak_bytes"]
+    plan = point._ranks[0].inputs[1]
+    if plan.ep_size > 1:
+        result["ep_routing"] = "explicit" if plan.ep_dispatch_splits else plan.ep_routing or "balanced"
     point._summary.update(deepcopy(result))
     return result

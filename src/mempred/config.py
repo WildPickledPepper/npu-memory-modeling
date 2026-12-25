@@ -117,6 +117,13 @@ class TrainingPlan:
     cp_comm_type: Optional[str] = None
     fsdp_root_reshard_after_forward: Optional[bool] = None
     sequence_parallel: bool = False
+    rank_devices: Optional[Tuple[int, ...]] = None
+    rank_order: Optional[Tuple[int, ...]] = None
+    tp_splits: Optional[Dict[str, Tuple[int, ...]]] = None
+    cp_lengths: Optional[Tuple[int, ...]] = None
+    ep_expert_counts: Optional[Tuple[int, ...]] = None
+    ep_dispatch_splits: Optional[Dict[str, Tuple[Tuple[int, ...], ...]]] = None
+    ep_routing: Optional[str] = None
 
     def __post_init__(self) -> None:
         for value in (self.grad_bucket_elements, self.grad_bucket_alignment):
@@ -216,6 +223,52 @@ class TrainingPlan:
 
         if self.rank >= self.world_size:
             raise ValueError("rank must be < world_size")
+        for field in ("rank_order", "rank_devices"):
+            mapping = getattr(self, field)
+            if mapping is None:
+                continue
+            if (not isinstance(mapping, (list, tuple)) or len(mapping) != self.world_size
+                    or any(type(i) is not int or i < 0 for i in mapping)
+                    or (field == "rank_order" and set(mapping) != set(range(self.world_size)))):
+                raise ValueError(f"Invalid {field} for world_size={self.world_size}")
+            object.__setattr__(self, field, tuple(mapping))
+        if self.rank_devices is not None:
+            object.__setattr__(self, "device_id", self.rank_devices[self.rank])
+        if self.rank_order is not None:
+            object.__setattr__(self, "pp_stage", self.rank_slot(self.rank) // (self.tp_size*self.cp_size) % self.pp_size)
+
+        def widths(name, values, size):
+            if (size < 2 or not isinstance(values, (list, tuple)) or len(values) != size
+                    or any(type(v) is not int or v <= 0 for v in values)):
+                raise ValueError(f"{name} requires one positive width per participating rank")
+            return tuple(values)
+
+        if self.tp_splits is not None:
+            if not isinstance(self.tp_splits, dict) or not self.tp_splits or any(
+                    not isinstance(k, str) or not k for k in self.tp_splits):
+                raise ValueError("tp_splits must be keyed by parameter owner")
+            object.__setattr__(self, "tp_splits", {k: widths(k, v, self.tp_size) for k, v in self.tp_splits.items()})
+        if self.cp_lengths is not None:
+            object.__setattr__(self, "cp_lengths", widths("cp_lengths", self.cp_lengths, self.cp_size))
+        if self.ep_expert_counts is not None:
+            object.__setattr__(self, "ep_expert_counts", widths("ep_expert_counts", self.ep_expert_counts, self.ep_size))
+        if self.ep_routing not in (None, "balanced", "upper_bound"):
+            raise ValueError("ep_routing must be balanced or upper_bound")
+        if self.ep_routing is not None and self.ep_dispatch_splits is not None:
+            raise ValueError("Choose ep_routing or ep_dispatch_splits, not both")
+        if self.ep_dispatch_splits is not None:
+            splits = self.ep_dispatch_splits
+            if not isinstance(splits, dict) or not splits or self.ep_size < 2:
+                raise ValueError("ep_dispatch_splits requires a dispatch mapping and ep_size > 1")
+            normalized = {}
+            for key, matrix in splits.items():
+                if (not isinstance(key, str) or not key or not isinstance(matrix, (tuple, list))
+                        or len(matrix) != self.ep_size or any(
+                            not isinstance(row, (tuple, list)) or len(row) != self.ep_size
+                            or any(type(v) is not int or v < 0 for v in row) for row in matrix)):
+                    raise ValueError("Expected one nonnegative EP source-by-destination matrix per dispatch")
+                normalized[key] = tuple(tuple(row) for row in matrix)
+            object.__setattr__(self, "ep_dispatch_splits", normalized)
         if self.pp_stage >= self.pp_size:
             raise ValueError("pp_stage must be < pp_size")
 
@@ -287,6 +340,35 @@ class TrainingPlan:
     def reduction_dtype(self, unit: str) -> str:
         return (self.unit_reduce_dtypes or {}).get(unit, self.reduce_dtype)
 
+    def rank_slot(self, rank: int) -> int:
+        """Mesh order from outer to inner is DP, PP, CP, TP."""
+        return rank if self.rank_order is None else self.rank_order.index(rank)
+
+    @property
+    def dp_rank(self) -> int:
+        return self.rank_slot(self.rank) // (self.tp_size * self.cp_size * self.pp_size)
+
+    @property
+    def tp_rank(self) -> int:
+        return self.rank_slot(self.rank) % self.tp_size
+
+    @property
+    def cp_rank(self) -> int:
+        return self.rank_slot(self.rank) // self.tp_size % self.cp_size
+
+    @property
+    def stage_rank(self) -> int:
+        stride = self.tp_size * self.cp_size
+        return self.dp_rank * stride + self.rank_slot(self.rank) % stride
+
+    @property
+    def ep_rank(self) -> Optional[int]:
+        if self.runtime_spec and self.runtime_spec.framework == "fsdpturbo":
+            return self.stage_rank % self.ep_size
+        if (self.dp_replicas * self.fsdp_size) % self.ep_size:
+            return None
+        return self.dp_rank % self.ep_size
+
     @property
     def accumulation_is_default(self) -> bool:
         return isinstance(self.grad_accum_steps, _ImplicitAccumulation)
@@ -353,7 +435,9 @@ class TrainingPlan:
             d["grad_accum_steps"] = int(self.grad_accum_steps)
         for key in ("main_grad_dtype", "unit_reduce_dtypes", "gradient_as_bucket_view", "fsdp_root_unit",
                     "fsdp_flat_alignment", "fsdp_root_reshard_after_forward", "zero_ipg_elements",
-                    "grad_bucket_elements", "grad_bucket_alignment", "overlap_grad_reduce"):
+                    "grad_bucket_elements", "grad_bucket_alignment", "overlap_grad_reduce",
+                    "rank_devices", "rank_order", "ep_dispatch_splits", "ep_expert_counts", "tp_splits",
+                    "cp_lengths", "ep_routing"):
             if d[key] is None:
                 d.pop(key)
         if not self.disable_implicit_prefetch_units:

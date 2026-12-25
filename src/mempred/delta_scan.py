@@ -106,7 +106,7 @@ def lower(dec, p, inputs, contract):
     shape = ["B", "S", heads, v]
     fp = op("norm_float", "cast", y, dtype="fp32")
     var = op("variance", "mean_last", op("square", "square", fp))
-    inv = op("inverse", "rsqrt", op("eps", "scalar_pointwise", var, identity_grad=True))
+    inv = op("inverse", "rsqrt", op("eps", "scalar_pointwise", var, identity_grad=True, workspace_path="epsilon"))
     norm = op("normalized", "mul", fp, inv)
     norm = op("norm_weight", "weight_mul", op("normalized_cast", "cast", norm, dtype="compute"),
               params=[p + "norm.weight"])

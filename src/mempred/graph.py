@@ -25,6 +25,7 @@ class StorageBlock:
     module: str
     device: str = "device"
     released: bool = False
+    grad_layout: Optional[str] = None
 
 
 @dataclass
@@ -58,6 +59,7 @@ class MemoryGraph:
         self.backend = BackendAllocations(backend)
         self.auto_cp = False
         self.sp_gather_buffers: Dict[str, int] = {}
+        self.ep_dispatches: Dict[str, Dict[str, Any]] = {}
         self.events: List[Event] = []
         self.blocks: List[StorageBlock] = []
         self.step: int = 0

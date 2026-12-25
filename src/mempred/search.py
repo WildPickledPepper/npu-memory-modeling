@@ -84,9 +84,13 @@ def _automatic_space(graph, plan, total, symbolic, allow_offload, strategies, fr
         space["cp_size"] = [d for d in divisors if seq % d == 0]
     if any(p.is_expert for p in graph.manifest.parameters) and any(n.op == "ep_all_to_all" for n in nodes):
         space["ep_size"] = [d for d in divisors if all(p.shape[0] % d == 0 for p in graph.manifest.parameters if p.is_expert)]
-        if _EFSDP in available and len(space["ep_size"]) > 1:
-            space[_EFSDP] = [d for d in divisors if any(
-                plan.world_size % (ep * d) == 0 for ep in space["ep_size"] if ep > 1)]
+    for field, fixed in (("ep_size", plan.ep_expert_counts or plan.ep_dispatch_splits),
+                         ("cp_size", plan.cp_lengths), ("tp_size", plan.tp_splits)):
+        if fixed:
+            space[field] = [getattr(plan, field)]
+    if _EFSDP in available and any(ep > 1 for ep in space.get("ep_size", ())):
+        space[_EFSDP] = [d for d in divisors if any(
+            plan.world_size % (ep * d) == 0 for ep in space["ep_size"] if ep > 1)]
     groups = graph.manifest.module_groups()
     if not plan.pp_stage_groups and len(groups) > 1 and not any(p.tied_to for p in graph.manifest.parameters):
         space["pp_size"] = [d for d in divisors if d <= len(groups)]
@@ -264,6 +268,9 @@ def _evaluate(point, host):
         "recommendation_eligible": not blocked, "review_blockers": blocked,
         "review_status": {rank: review.get("status") for rank, review in reviews.items()},
         "peak_bytes": result["peak_bytes"], "worst_rank": result["worst_rank"],
+        "worst_ranks": result["worst_ranks"], "rank_spread_bytes": result["rank_spread_bytes"],
+        "steady_worst_ranks": result["steady_worst_ranks"], "cold_worst_ranks": result["cold_worst_ranks"],
+        "rank_devices": [r["physical_device"] for r in ranks],
         "nearest_workspace": result["nearest_workspace"],
         "trigger": result["peak_attribution"], "rank_peaks_bytes": result["rank_peaks"],
         "cold_bytes": result["cold_bytes"], "steady_bytes": result["steady_bytes"],
@@ -526,8 +533,11 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
     if plan.op_workspace_bytes == 0:
         assumptions.append("No extra plan-level op_workspace_bytes. Operator-specific graph allocations still apply.")
     if "ep_size" in axes or plan.ep_size > 1:
-        assumptions.append("Expert parallelism evenly partitions experts within DP, except FSDPTurbo "
-                           "which uses a separate expert mesh per stage without a dense TP divisor.")
+        assumptions.append("Expert parallelism uses declared expert counts or equal partitions within DP. "
+                           "FSDPTurbo uses a separate expert mesh per stage without a dense TP divisor.")
+        if plan.ep_routing == "upper_bound":
+            assumptions.append("For EP > 1, rank configurations by independently maximizing received rows "
+                               "on each rank. Unknown kernel and allocator overheads remain outside the estimate.")
     if "pp_size" in axes and "pp_schedule" not in axes and plan.pp_schedule == "none":
         assumptions.append("New pipeline stages use 1F1B with contiguous placement.")
     if "micro_batch" in axes and len(axes["micro_batch"]) > 1:
@@ -761,7 +771,7 @@ def search_configurations(model_graph, plan=None, *, cards=None, global_batch=No
             updates[index] = checked
         return updates
 
-    context = ["shared-prediction-v3", ctx.fingerprint(), [digest for _, digest in ctx.model_files],
+    context = ["shared-prediction-v4", ctx.fingerprint(), [digest for _, digest in ctx.model_files],
                host_capacity_bytes, capabilities, device, automatic, pins, baselines, [catalog[f] for f in pins],
                framework_factory is not None, context_id]
     report = optimize_configurations(

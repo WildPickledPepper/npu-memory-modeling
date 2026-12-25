@@ -111,6 +111,61 @@ def test_cannot_consume_inflight_output_through_alias(tmp_path):
         run_prediction(graph(), plan, framework_spec=program(tmp_path, plan, backward=events))
 
 
+@pytest.mark.parametrize("shards,replicas", [(3, 1), (6, 1), (3, 2)])
+def test_fsdp2_local_optimizer_and_padded_collectives(shards, replicas):
+    model = graph()
+    plan = TrainingPlan(framework_profile="pytorch_2.10_fsdp2", sharding_strategy="hsdp" if replicas > 1 else "fsdp2",
+                        world_size=shards*replicas, fsdp_size=shards, fsdp_mesh_ndim=2 if replicas > 1 else 1,
+                        reduce_dtype="fp32", optimizer="adamw_foreach")
+    local_moments = []
+    for rank in range(plan.world_size):
+        result = run_prediction(model, replace(plan, rank=rank), quick=True)
+        ledger = result.static_ledger
+        events = {r["op"]: r for r in result.event_table if r["step"] == 2}
+        # Each tensor is independently chunked. Six ranks include wholly empty shards.
+        table_rows = ([3, 3, 1] if shards == 3 else [2, 2, 2, 1, 0, 0])
+        proj_rows = [1]*3 + [0]*(shards-3)
+        idx = rank % shards
+        logical = (table_rows[idx]+proj_rows[idx])*3
+        packed = (table_rows[0]+proj_rows[0])*3
+        assert ledger.y1_weight == logical*2
+        assert ledger.y7_padding_meta == (packed-logical)*2
+        assert ledger.y3_optimizer == logical*4
+        assert ledger.model_state_capacity_bytes["gradient"] == packed*2
+        local_moments.append(ledger.y3_optimizer)
+        for name, rows in (("table", table_rows), ("proj", proj_rows)):
+            group = ledger.group_bytes[name]
+            assert group["optimizer_elements"] == group["logical_gradient_elements"] == rows[idx]*3
+            assert group["padded_shard_elements"] == rows[0]*3
+            assert events[f"fsdp.all_gather.{name}"]["alloc_bytes"] == rows[0]*3*shards*2
+            assert events[f"fsdp.alloc_all_gather_outputs.{name}"]["alloc_bytes"] == rows[0]*3*shards*2
+            assert events[f"fsdp.foreach_reduce.{name}"]["alloc_bytes"] == rows[0]*3*shards*4
+            assert events[f"fsdp.reduce_scatter.{name}"]["alloc_bytes"] == rows[0]*3*4
+            assert events[f"fsdp.foreach_reduce.{name}.to_dtype"]["alloc_bytes"] == rows[0]*3*2
+        if logical:
+            assert events["adamw._foreach_sqrt_and_update"]["alloc_bytes"] == logical*2
+        else:
+            assert "adamw._foreach_sqrt_and_update" not in events
+        assert result.event_table[-1]["after_bytes"] == ledger.resident_steady_bytes
+    assert sum(local_moments) == replicas*(7+3)*3*4
+
+
+def test_fsdp2_pads_before_grouping_with_offload_and_frozen_weights():
+    model = graph(group=True)
+    model = replace(model, manifest=replace(model.manifest, parameters=(
+        model.manifest.parameters[0], replace(model.manifest.parameters[1], trainable=False))))
+    plan = TrainingPlan(framework_profile="pytorch_2.10_fsdp2", world_size=4, fsdp_size=4,
+                        rank=3, cpu_offload_params=True, cpu_offload_optimizer=True)
+    result = run_prediction(model, plan, quick=True)
+    group = result.static_ledger.group_bytes["root"]
+    assert group["gather_elements"] == (2+1)*3*4
+    assert group["reduce_input_elements"] == 2*3*4
+    assert group["optimizer_elements"] == 3
+    assert result.static_ledger.cpu_resident_bytes == (2+1)*3*2 + 3*4
+    staging = next(r for r in result.event_table if r["op"] == "h2d.staging.root")
+    assert staging["alloc_bytes"] == (2+1)*3*2
+
+
 def test_flat_handle_padding_and_shard_intersection():
     p = TrainingPlan(framework_profile="pytorch_2.10_fsdp1", sharding_strategy="fsdp1",
                      world_size=4, fsdp_size=4, fsdp_root_unit="root")

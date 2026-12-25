@@ -7,11 +7,15 @@ from .optimizer import UnmodeledConfiguration
 
 def local_view(shape, target, layout):
     """Map global view sizes along token and head axes, then require equal numel."""
-    tp, cp, seq = layout
+    tp, cp, seq, *local = layout
     out = list(target)
     if cp > 1:
         if len(out) >= 3 and out[1] == seq:
-            out[1] //= cp
+            out[1] = local[0] if local else seq // cp
+        elif local and len(out) == 2 and out[0] > 0 and not out[0] % seq:
+            out[0] = out[0] // seq * local[0]
+        elif local:
+            raise UnmodeledConfiguration("Cannot infer uneven sequence layout for this view")
         elif len(out) == 2 and out[0] > 0 and out[0] % cp == 0:
             out[0] //= cp
         elif len(out) == 3 and len(shape) == 2 and out[1] > 0 and out[1] % cp == 0:
@@ -98,6 +102,9 @@ def validate_parallel(graph, plan):
             raise UnmodeledConfiguration("Sequence-parallel expert dispatch needs an explicit local graph")
     if tp > 1:
         rs = plan.resolved_runtime_spec()
+        widths = plan.tp_splits or {}
+        if set(widths) - {p.name for p in graph.manifest.parameters if not p.tied_to}:
+            raise ValueError("tp_splits must reference active parameter owners")
         if rs.tp_default_all_params:
             for key in ("NH", "KV_H", "num_attention_heads", "num_key_value_heads"):
                 if graph.dims.get(key, 0) % tp:
@@ -105,33 +112,179 @@ def validate_parallel(graph, plan):
         for p in graph.manifest.parameters:
             size = rs.effective_tp_for_param(p, tp)
             axis = (1 if p.is_expert else 0) if p.tp_axis == "col" else -1
-            if p.tp_axis and p.shape[axis] % size:
+            if p.name in widths:
+                from .static_model import effective_shape_after_tp_ep
+                effective_shape_after_tp_ep(p, plan)
+            elif p.tp_axis and p.shape[axis] % size and p.tied_to not in widths:
                 raise ValueError(f"{p.name} does not split evenly across TP ranks")
-    if cp > 1 and (sequence_length(graph) or 0) % cp:
+    if plan.cp_lengths:
+        if sum(plan.cp_lengths) != sequence_length(graph):
+            raise ValueError("cp_lengths must cover the global sequence")
+        if plan.sequence_parallel or cp_policy(graph, plan)["cp_comm_type"] != "all_gather":
+            raise UnmodeledConfiguration("Explicit CP lengths require variable-size all-gather without SP")
+    elif cp > 1 and (sequence_length(graph) or 0) % cp:
         raise ValueError("Sequence length must be divisible by cp_size")
     if cp > 1:
         cp_policy(graph, plan)
     if plan.ep_size > 1:
-        if any(p.is_expert and p.shape[0] % plan.ep_size for p in graph.manifest.parameters):
+        if plan.ep_expert_counts:
+            experts = [p for p in graph.manifest.parameters if p.is_expert]
+            if not experts or any(p.shape[0] != sum(plan.ep_expert_counts) for p in experts):
+                raise ValueError("ep_expert_counts must cover the model experts")
+        elif any(p.is_expert and p.shape[0] % plan.ep_size for p in graph.manifest.parameters):
             raise ValueError("Expert tensor counts must be divisible by ep_size")
 
 
+def _bound_dispatch(graph, plan, ops, start, combine, producers):
+    """Annotate one independently stressed destination, keeping the return shape local."""
+    send = ops[start]
+    live = set(send.outputs)
+    projections = []
+    for i in range(start + 1, len(ops)):
+        op = ops[i]
+        if (not op.inputs or not live.issuperset(op.inputs)
+                or op.op not in ("grouped_matmul", "slice", "silu", "silu_mul", "mul", "cast",
+                                 "sigmoid", "dropout", "contiguous", "clone", "scalar_pointwise")
+                or (op.op == "slice" and op.attrs.get("dim", -1) not in (-1, 1))):
+            raise UnmodeledConfiguration(f"{send.id}: EP bound needs row-preserving grouped expert operations")
+        live.update(op.outputs)
+        if op.op == "grouped_matmul":
+            projections.append(i)
+    if not projections or combine.inputs[0] not in live:
+        raise UnmodeledConfiguration(f"{send.id}: cannot trace grouped experts to combine")
+
+    rs = plan.resolved_runtime_spec()
+    sizes = set()
+    for i in projections:
+        op = ops[i]
+        weight = graph.manifest.resolve_owner_param(op.params[0])
+        if not weight.is_expert or rs.effective_ep_for_param(weight, plan.ep_size) != plan.ep_size:
+            raise UnmodeledConfiguration(f"{op.id}: verify expert ownership on the EP mesh")
+        sizes.add(weight.shape[0])
+    if len(sizes) != 1:
+        raise UnmodeledConfiguration(f"{send.id}: inconsistent routed expert counts")
+    total = sizes.pop()
+    local = plan.ep_expert_counts[plan.ep_rank] if plan.ep_expert_counts else total // plan.ep_size
+    route = producers.get(send.inputs[0])
+    indices = producers.get(route.inputs[1]) if route and route.op == "gather_rows" else None
+    # A table lookup need not select distinct experts. Only tighten for distinct top-k.
+    ks = [send.attrs["top_k"]] if "top_k" in send.attrs else []
+    if indices and indices.op == "topk":
+        ks.append(indices.attrs["k"])
+    pack = False
+    for i in projections:
+        op = ops[i]
+        k = op.attrs.get("top_k", 1)
+        if type(k) is not int or k < 1:
+            raise UnmodeledConfiguration(f"{op.id}: invalid expert top-k")
+        if k > 1:
+            ks.append(k)
+            if not op.attrs.get("already_routed"):
+                if i != start + 1 or (route and route.op == "gather_rows"):
+                    raise UnmodeledConfiguration(f"{op.id}: ambiguous token expansion")
+                # Older graphs expand at the first projection. Move that expansion
+                # to dispatch so both directions of the exchange carry routed rows.
+                pack = True
+                ops[i] = replace(op, attrs=dict(op.attrs, already_routed=True))
+    if any(type(k) is not int or not 1 <= k <= total or k != ks[0] for k in ks):
+        raise UnmodeledConfiguration(f"{send.id}: inconsistent expert top-k")
+    distinct = indices.op == "topk" if indices else pack or "top_k" in send.attrs
+    info = dict(local_experts=local, total_experts=total, pack=pack,
+                top_k=ks[0] if distinct else None)
+    ops[start] = replace(send, attrs=dict(send.attrs, _ep_bound=info))
+    return replace(combine, attrs=dict(combine.attrs, _ep_return=send.id))
+
+
+def _expert_layout(graph, plan):
+    """Pair each annotated dispatch with its inverse. Counts are post-routing rows."""
+    splits = plan.ep_dispatch_splits
+    upper = plan.ep_routing == "upper_bound" and plan.ep_size > 1
+    if not splits and not upper:
+        return graph, (["EP split counts missing. Assume equal sent and received rows per rank."]
+                       if plan.ep_size > 1 else [])
+    if plan.ep_rank is None:
+        raise UnmodeledConfiguration("EP splits require complete expert groups inside DP")
+    if upper and plan.cp_lengths and len(set(plan.cp_lengths)) > 1 and (
+            plan.runtime_spec and plan.runtime_spec.framework == "fsdpturbo"):
+        raise UnmodeledConfiguration("EP bound needs equal source rows across the stage expert mesh")
+    producers = {out: n for b in graph.blocks for n in b.ops for out in n.outputs} if upper else {}
+    used, blocks = set(), []
+    for block in graph.blocks:
+        pending, ops = None, []
+        for node in block.ops:
+            if node.op == "ep_all_to_all":
+                if len(node.inputs) != 1 or len(node.outputs) != 1:
+                    raise UnmodeledConfiguration("EP splits need a single routed row tensor")
+                direction = node.attrs.get("direction", "dispatch")
+                if upper:
+                    if direction == "dispatch" and pending is None:
+                        pending = len(ops)
+                        used.add(node.id)
+                    elif direction == "combine" and pending is not None:
+                        node = _bound_dispatch(graph, plan, ops, pending, node, producers)
+                        pending = None
+                    else:
+                        raise UnmodeledConfiguration(f"{node.id}: expected paired EP dispatch and combine")
+                    ops.append(node)
+                    continue
+                if direction == "dispatch":
+                    if pending is not None or node.id not in splits:
+                        raise UnmodeledConfiguration(f"{node.id}: need a matrix for each non-nested dispatch")
+                    matrix = splits[node.id]
+                    source_rows = [sum(row) for row in matrix]
+                    dest_rows = list(map(sum, zip(*matrix)))
+                    if len(set(source_rows)) != 1 or min(dest_rows) < 1:
+                        raise UnmodeledConfiguration("Unequal source batches or empty expert ranks need explicit graphs")
+                    sent, received = source_rows[plan.ep_rank], dest_rows[plan.ep_rank]
+                    pending = (received, sent)
+                    used.add(node.id)
+                elif direction == "combine" and pending is not None:
+                    sent, received = pending
+                    pending = None
+                else:
+                    raise UnmodeledConfiguration(f"{node.id}: missing matching dispatch")
+                node = replace(node, attrs=dict(node.attrs, _ep_rows=(sent, received)))
+            elif (not upper and pending and node.op == "grouped_matmul"
+                  and node.attrs.get("top_k", 1) > 1 and not node.attrs.get("already_routed")):
+                raise UnmodeledConfiguration("EP splits require token expansion before dispatch")
+            ops.append(node)
+        if pending is not None:
+            raise UnmodeledConfiguration("Expert dispatch and combine must be paired in the same block")
+        blocks.append(replace(block, ops=tuple(ops)))
+    if upper:
+        if not used:
+            raise UnmodeledConfiguration("EP upper bound requires explicit dispatch and combine")
+        return replace(graph, blocks=tuple(blocks)), [
+            "EP upper bound on received rows per rank independently, assuming equal source batches and "
+            "unpadded grouped execution. No capacity or drop limits applied. Rank maxima need not coexist. "
+            "Peak estimates exclude unknown packing, allocator and kernel workspace effects."]
+    if used != set(splits):
+        raise ValueError("Unused EP dispatch splits: " + str(sorted(set(splits)-used)))
+    return replace(graph, blocks=tuple(blocks)), [
+        "EP uses declared source-by-destination row counts repeated across steps and replica groups. "
+        "Verify the routing scenario, packing and workspace."]
+
+
 def lower_parallel(graph, plan):
-    """One local shape program per homogeneous rank. Keep the exported graph global."""
+    """Build the local shape program without mutating the exported graph."""
     validate_parallel(graph, plan)
+    graph, notes = _expert_layout(graph, plan)
     if plan.tp_size == plan.cp_size == 1:
-        return graph, [], False
+        return graph, notes, False
     nodes = [n for b in graph.blocks for n in b.ops]
     explicit = {n.attrs.get("parallel_group") for n in nodes if n.op == "custom_op"}
+    if ("CP" in explicit and plan.cp_lengths) or ("TP" in explicit and plan.tp_splits):
+        raise UnmodeledConfiguration("Explicit communication already controls local splits")
     for group, size in (("TP", plan.tp_size), ("CP", plan.cp_size)):
         if group in explicit and graph.dims.get(group, size) != size:
             raise ValueError(f"Explicit {group} graph disagrees with plan")
     tp = 1 if "TP" in explicit else plan.tp_size
     cp = 1 if "CP" in explicit else plan.cp_size
-    notes = [f"{group}: user-supplied local operations, no automatic communication inserted."
-             for group in ("TP", "CP") if group in explicit]
+    notes.extend(f"{group}: user-supplied local operations, no automatic communication inserted."
+                 for group in ("TP", "CP") if group in explicit)
     inputs = graph.inputs
     seq = sequence_length(graph)
+    local_seq = plan.cp_lengths[plan.cp_rank] if plan.cp_lengths else None
     sites = {}
     ulysses = False
     if cp > 1:
@@ -140,7 +293,7 @@ def lower_parallel(graph, plan):
             raise UnmodeledConfiguration("Automatic CP needs a sequence dimension S and recognizable attention")
         def split(t):
             if len(t.shape) >= 2 and t.shape[1] == seq:
-                return replace(t, shape=(t.shape[0], seq // cp, *t.shape[2:]))
+                return replace(t, shape=(t.shape[0], local_seq or seq // cp, *t.shape[2:]))
             return t
         inputs = tuple(map(split, inputs))
         if inputs == graph.inputs:
@@ -178,6 +331,7 @@ def lower_parallel(graph, plan):
             if w.tp_axis != "row" or rs.effective_tp_for_param(w, tp) == 1:
                 ce_inputs.add(n.inputs[0])
     split_by = {}
+    widths_by = {}
     sharded_tokens = set()
     if sp and not any(n.op == "embedding" for n in nodes):
         sharded_tokens = {t.name for t in inputs if len(t.shape) == 3 and t.shape[1] == seq // cp}
@@ -192,6 +346,10 @@ def lower_parallel(graph, plan):
             attrs = dict(node.attrs)
             names = list(node.inputs)
             factor = split_by.get(names[0], 1) if names else 1
+            widths = widths_by.get(names[0]) if names else None
+            if widths and node.op not in ("cast", "contiguous", "dropout", "clone", "scalar_pointwise",
+                                          "linear", "cross_entropy", "silu", "sigmoid"):
+                raise UnmodeledConfiguration(f"{node.id}: unsupported nonuniform TP consumer")
             axis = None
             if tp > 1 and node.params:
                 p = owners[node.params[0]]
@@ -200,6 +358,12 @@ def lower_parallel(graph, plan):
                 size = rs.effective_tp_for_param(p, tp)
                 if size > 1 and p.tp_axis:
                     axis = p.tp_axis
+                    declared = (plan.tp_splits or {}).get(p.name)
+                    if axis == "row" and widths != declared:
+                        raise ValueError(f"{node.id}: row and column TP widths disagree")
+                    if declared and node.op not in ("embedding", "linear", "chunked_cross_entropy"):
+                        raise UnmodeledConfiguration(f"{node.id}: TP split needs an explicit operator rule")
+                    widths = declared if axis == "col" and node.op == "linear" else None
                     used_tp = True
                     if size != tp:
                         raise UnmodeledConfiguration(f"{node.id}: heterogeneous TP groups need explicit local placement")
@@ -228,7 +392,7 @@ def lower_parallel(graph, plan):
                 if local_tokens or scatter:
                     sharded_tokens.update(node.outputs)
             if node.op in ("view", "reshape"):
-                attrs["_local_view"] = (factor, cp, seq)
+                attrs["_local_view"] = (factor, cp, seq, local_seq) if local_seq else (factor, cp, seq)
             elif node.op == "slice":
                 dim = attrs.get("dim", -1)
                 if factor > 1 and dim in (2, -1):
@@ -238,7 +402,7 @@ def lower_parallel(graph, plan):
                                 raise ValueError(f"{node.id}: uneven local slice")
                             attrs[key] //= factor
                 elif cp > 1 and dim == 1 and attrs.get("end") == seq:
-                    attrs["end"] //= cp
+                    attrs["end"] = local_seq or seq // cp
             elif node.op in ("repeat_kv", "flash_attention"):
                 for key in ("num_heads", "num_kv_heads"):
                     if key in attrs:
@@ -252,6 +416,8 @@ def lower_parallel(graph, plan):
                     raise UnmodeledConfiguration(f"{node.id}: custom operator lacks a local shape rule")
                 out = attrs["outputs"][0]
                 shape = list(out["shape"])
+                if local_seq:
+                    raise UnmodeledConfiguration(f"{node.id}: custom token layout needs an explicit CP shape")
                 if len(shape) <= axis_cp or shape[axis_cp] % cp:
                     raise UnmodeledConfiguration(f"{node.id}: uneven token partition")
                 shape[axis_cp] //= cp
@@ -286,8 +452,11 @@ def lower_parallel(graph, plan):
                 if names[i] in reserved:
                     raise ValueError(f"Conflicting generated name {names[i]}")
                 reserved.add(names[i])
+                gather = dict(group="cp", size=cp, seq=seq)
+                if local_seq:
+                    gather.update(local_extent=local_seq, global_extent=seq)
                 ops.append(OpNode(f"cp.all_gather.{node.id}.{i}", "parallel_gather",
-                                  (source,), (names[i],), attrs={"group": "cp", "size": cp, "seq": seq}))
+                                  (source,), (names[i],), attrs=gather))
             if axis:
                 if node.op not in ("linear", "grouped_matmul", "embedding", "chunked_cross_entropy"):
                     raise UnmodeledConfiguration(f"{node.id}: cannot infer TP behavior of {node.op}")
@@ -315,12 +484,16 @@ def lower_parallel(graph, plan):
                     raise ValueError(f"Conflicting generated name {name}")
                 reserved.add(name)
                 ops.append(replace(local, outputs=(name,)))
-                local = OpNode(f"tp.all_gather.{node.id}", "parallel_gather", (name,), node.outputs,
-                               attrs={"group": "tp", "size": tp})
+                gather = dict(group="tp", size=tp)
+                if widths:
+                    gather.update(local_extent=widths[plan.tp_rank], global_extent=sum(widths))
+                local = OpNode(f"tp.all_gather.{node.id}", "parallel_gather", (name,), node.outputs, attrs=gather)
                 factor = 1
             ops.append(local)
             for out in node.outputs:
                 split_by[out] = factor
+                if factor > 1 and widths:
+                    widths_by[out] = widths
         blocks.append(replace(block, ops=tuple(ops)))
     if tp > 1 and not used_tp:
         raise UnmodeledConfiguration("No tensor-parallel parameter axes in the model manifest")
