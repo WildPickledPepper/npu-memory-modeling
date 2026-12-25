@@ -128,6 +128,8 @@ python skills/npu-memory-search/scripts/train_qwen3.py --check-only --job output
 
 ## 预测口径与验证
 
+**历史显存预测 Benchmark** 包含 [161 份训练配置](benchmarks/history/inputs.jsonl)和 [494 个逐卡实测峰值](benchmarks/history/peaks.csv)。只把配置交给预测器，预测完成后用 `python benchmarks/score_history.py predictions.csv` 分口径评分。数据范围、提交格式与缺测说明见[基准说明](benchmarks/README.md)。
+
 [Qwen3-32B 八卡上机验证](experiments/2026-12-21-qwen3-search-validation/README.md)已封存 12 组预测，提供分组采样、运行前检查和逐进程对账脚本，尚未上机。
 
 峰值按每张卡同一时刻存活的存储计算，口径为逻辑分配量（`allocated`）。分配器保留量（`reserved`）、进程占用和整卡占用分别统计。即使预测峰值低于卡容量，分配器碎片、通信库和未覆盖的算子工作区仍可能导致显存不足。
